@@ -15,6 +15,10 @@
 - `content` — empty foundation for the M3+ idea/project registry.
 - `exports` — registered prototype exports; future export jobs.
 
+## M2.1 variant
+
+`export_prototypes_m21` pins the v6 fixtures and byte-equivalent snapshot lineage, renders phone-first HTML/SVG, validates headline support and footer overlap, writes 1080?1350 PNGs plus 390?488 mobile previews, and generates v6/M2.1 comparison contact sheets. The v6 exporter and files remain intact.
+
 ## Data flow
 
 1. `sync_data` fetches seasons, teams, current/previous team-season rows, player-season rows, game-list and game-team-list.

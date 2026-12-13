@@ -1,62 +1,40 @@
-# Design System — M2 Prototypes
+# Design System — M2.1
 
-## Canvas
+## Canvas and hierarchy
 
-- 1080 × 1350 px primary portrait.
-- 64 px safe margin.
-- Dark editorial surface; no website chrome.
-- Brand logo top-left; series label; issue/date; footer source and sample.
+- 1080 × 1350 px for Instagram/Facebook feed.
+- 64–72 px safe margins.
+- One verified basketball finding per graphic.
+- One large chart or comparison table; no dashboard panels or chips.
+- Huge condensed headline; supporting subhead; direct highlight labels; concise footer.
+- Detailed methods live in `metadata.json`, not on the poster.
 
-## Wednesday — STAT DROP
+## Palettes
 
-| Token | Value |
-|---|---|
-| Background | `#0B1120` |
-| Surface | `#111C30` |
-| Primary | `#F97316` |
-| Highlight | `#FBBF24` |
-| Secondary | `#FB923C` |
-| Text | `#F8FAFC` |
-| Muted | `#94A3B8` |
-| Grid | `#263449` |
+### Wednesday — STAT DROP
 
-Visual direction: orange-led, large numerical highlights, analytical scatter/ranking, minimal decoration.
+`#0B1120` background · `#111C30` surface · `#F97316` primary · `#FBBF24` highlight · `#FB923C` secondary · `#F8FAFC` text · `#94A3B8` muted · `#263449` grid.
 
-## Sunday — MATCHUP WATCH
+### Sunday — MATCHUP WATCH
 
-| Token | Value |
-|---|---|
-| Background | `#081426` |
-| Surface | `#10233D` |
-| Primary | `#38BDF8` |
-| Highlight | `#2DD4BF` |
-| Secondary | `#60A5FA` |
-| Text | `#F8FAFC` |
-| Muted | `#94A3B8` |
-| Grid | `#203B55` |
-
-Visual direction: blue/turquoise, side-by-side comparisons, confirmed fixture date and round, positional and form context.
+`#081426` background · `#10233D` surface · `#38BDF8` primary · `#2DD4BF` highlight · `#60A5FA` secondary · `#F8FAFC` text · `#94A3B8` muted · `#203B55` grid.
 
 ## Typography
 
-M2 uses the existing production-compatible local stack: **Bahnschrift** for condensed headlines and **Segoe UI** for supporting text. Numbers are tabular. The React editor can adopt Inter/Barlow through bundled @fontsource packages in M3 without changing the visual hierarchy.
+M2.1 uses the production-compatible local stack: **Bahnschrift** for condensed headlines and **Segoe UI** for supporting text, with tabular numerals. Headline sizes are 82–112 px; body/subhead 32–34 px; chart labels 22–24 px; values 30–54 px. This keeps key text readable in a phone feed.
 
 ## Marks and imagery
 
-- Official Catch & Stats logo is preserved.
-- Team marks are branded abbreviations from API `code`/`tv_code`.
-- Player marks use initials where no licensed photograph exists.
-- No team colors are invented; series palettes carry the identity.
-- No external scraping, no unlicensed logo/photo downloads.
+- Official Catch & Stats logo preserved.
+- Team marks are large branded abbreviations from API `code`/`tv_code`; full team names accompany them.
+- Player names and values are direct on the chart.
+- No authentic team logos/photos/team colors exist in the current system; no invented colors or external scraping.
 - Licensed upload paths: `data/assets/teams/<team_id>/`, `data/assets/players/<player_id>/`.
 
-## M2 prototype set
+## M2.1 rules
 
-1. Wednesday — Pace vs PPP Differential (scatter, 20 teams).
-2. Wednesday — Usage vs True Shooting (scatter, qualified players).
-3. Wednesday — Three-Point Snipers (scatter + ranked top four, 25 3PA floor).
-4. Sunday — Team Matchup (dynamic fixture, six-stat comparison).
-5. Sunday — Positional Matchup (guards/forwards/centers, team-possession denominator).
-6. Sunday — Recent Form (last five completed games, PPP differential per 100).
-
-No ORTG vs DRTG scatter exists in the set.
+- No ORTG vs DRTG scatter.
+- No “Matchup Edge” claim in positional content; positional values are descriptive only.
+- Recent-form charts use a shared relative G1–G5 order, while each team’s own dates/opponents are shown separately.
+- Sunday numbering is generated as MATCHUP 01/02/03 from the Sunday payload order.
+- Rankings/leads are scoped to the exact metric and sample (e.g. 25-attempt 3P sample).
