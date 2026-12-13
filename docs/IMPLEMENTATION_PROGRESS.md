@@ -1,6 +1,7 @@
 # Catch & Stats Studio — Implementation Progress
 
-Last updated: 2026-12-13 20:50 EET
+Last updated: 2026-12-13 21:00 EET
+Base commit: `4a13b63`
 Current milestone: **M2 complete — awaiting explicit visual approval**
 Current phase: **Phase 3 visual prototype gate**
 Next action: **User review of the six PNGs. Do not begin M3 or mass templates.**
@@ -54,6 +55,8 @@ The full 90-idea library, full editor, carousel builder, captions, export histor
 - [x] `verify_workspace` returns `ok: true`.
 - [x] Frontend `tsc --noEmit` and `vite build` pass.
 - [x] HTTP smoke: `/`, `/asset-library/`, `/legacy/`, `/legacy/calendar/`, API health/dashboard, static JS/CSS, legacy asset, new branding asset all return 200.
+- [x] All ten Studio navigation routes load with one page heading and zero console errors.
+- [x] Data Manager sync button tested in Chromium: completes successfully and updates the dashboard.
 - [x] No publishing, no production backend edits, no pushes, no credential exposure.
 
 ## Selected fixtures for M2
@@ -87,7 +90,9 @@ Each export has a corresponding `html/` source and `mobile/` preview in the same
 | `python manage.py export_prototypes` | 6/6 valid, 1080×1350, no DOM overflow |
 | `npm run typecheck` | pass |
 | `npm run build` | pass |
-| Playwright route crawl | 0 console errors |
+| Playwright dashboard/DM/Asset/Ideas/Matchup/Exports crawl | 0 console errors |
+| Playwright all ten navigation routes | all load; 0 console errors |
+| Data Manager sync button | success; dashboard updated |
 | CSRF-protected sync POST | 200; new snapshot created |
 | Legacy asset URL | 200 image/png |
 

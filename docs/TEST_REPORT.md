@@ -15,7 +15,8 @@ Environment: Windows, Python 3.12.10, Django 5.2.18, Node 24, Playwright Chromiu
 | `.\.venv\Scripts\python.exe studio\manage.py export_prototypes` | 6/6 valid, 1080×1350, no DOM overflow |
 | `npm.cmd run typecheck` | pass |
 | `npm.cmd run build` | pass; `app.js` 214 KB, `app.css` 13 KB |
-| Playwright route crawl (`/`, `/asset-library/`, `/data`, `/matchups`, `/ideas`, `/exports`) | 0 console errors |
+| Playwright route crawl (all ten navigation routes) | all load; 0 console errors |
+| Data Manager sync button click | success; no console errors; dashboard updated |
 | CSRF-protected `POST /studio-api/v1/sync/` | 200; snapshot id 2; identical counts and zero issues |
 | Legacy `/legacy/`, `/legacy/calendar/`, `/legacy/credentials/`, `/legacy/publish/` | 200 |
 | Legacy asset `/assets/teams/olympiacos-piraeus/posts/01_feed_4x5.png` | 200 image/png |
