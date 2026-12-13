@@ -1,0 +1,12 @@
+One league. Twenty completely different offenses.
+
+This is every EuroLeague team's share of offense by position — guards, forwards, centers — sorted by net rating.
+
+League average: 46.0% guards / 35.4% forwards / 18.6% centers. The range around it is huge: center share runs from 8.2% (Valencia) to 36.7% (Besiktas). Paris gets 62.3% of its offense from guards. Olympiacos, the best net rating in the league (+12.10), is forward-led at 56.1%.
+
+Across 20 teams, center share vs net rating is r = −0.14. The mix is identity, not destiny.
+
+2026-27 · 14 games · source: Catch & Stats
+Net = ORtg − DRtg
+
+#EuroLeague #BasketballAnalytics #CatchAndStats #EuroLeagueStats #BasketballData #DataViz #PositionlessBasketball #SportsAnalytics #Olympiacos #ValenciaBasket #CrvenaZvezda #Besiktas #ParisBasketball #HapoelTelAviv #Baskonia #BasketballTactics

@@ -1,0 +1,51 @@
+{% extends "library/base.html" %}
+{% block title %}Ομάδες{% endblock %}
+{% block content %}
+<div class="between">
+  <div>
+    <h1>Ομάδες <small>{{ rows|length }}</small></h1>
+    <p class="meta">Ένα σημείο για όλα: videos, εικόνες, κείμενα και posting.</p>
+  </div>
+  <a class="btn ghost" href="/calendar/">Ημερολόγιο →</a>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><span>Ομάδες</span><b>{{ kpi.teams }}</b></div>
+  <div class="kpi"><span>Videos</span><b>{{ kpi.videos }}</b></div>
+  <div class="kpi"><span>Εικόνες</span><b>{{ kpi.images }}</b></div>
+  <div class="kpi{% if kpi.posted %} hot{% endif %}"><span>Ανεβασμένα</span><b>{{ kpi.posted }}</b></div>
+  <div class="kpi"><span>Χρειάζονται fix</span><b>{{ kpi.fix }}</b></div>
+</div>
+
+<form method="get" class="toolbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="Αναζήτηση ομάδας…">
+  <input type="hidden" name="src" value="{{ src }}">
+  <div class="chips">
+    <a class="chip {% if f == 'all' %}active{% endif %}" href="?f=all&src={{ src }}{% if q %}&q={{ q }}{% endif %}">Όλες</a>
+    <a class="chip {% if f == 'pending' %}active{% endif %}" href="?f=pending&src={{ src }}{% if q %}&q={{ q }}{% endif %}">Ανανέβαστα</a>
+    <a class="chip {% if f == 'ready' %}active{% endif %}" href="?f=ready&src={{ src }}{% if q %}&q={{ q }}{% endif %}">Έτοιμες</a>
+    <a class="chip {% if f == 'attention' %}active{% endif %}" href="?f=attention&src={{ src }}{% if q %}&q={{ q }}{% endif %}">Θέλουν αλλαγή</a>
+  </div>
+  <div class="chips" style="margin-left:auto">
+    <a class="chip {% if src == 'teams' %}active{% endif %}" href="?src=teams&f={{ f }}">2026-27</a>
+    <a class="chip {% if src == 'R14' %}active{% endif %}" href="?src=R14&f={{ f }}">R14 packs</a>
+  </div>
+  <button class="ghost sm" type="submit">Αναζήτηση</button>
+</form>
+
+<div class="grid">
+{% for r in rows %}
+  <a class="card" href="/teams/{{ r.team.slug }}/">
+    <div class="card-top">
+      <strong>{{ r.team.short|default:r.team.name }}</strong>
+      <span class="src">{{ r.team.source }}</span>
+    </div>
+    <div class="card-meta">{{ r.team.record }} · PTF {{ r.team.ptf|default:"—" }}/{{ r.team.allowed|default:"—" }}</div>
+    <div class="bar"><span style="width:{% if r.total %}{% widthratio r.posted r.total 100 %}{% else %}0{% endif %}%"></span></div>
+    <div class="card-meta">{{ r.posted }}/{{ r.total }} ανεβασμένα{% if r.fix %} · <b class="fix">{{ r.fix }} fix</b>{% endif %}</div>
+  </a>
+{% empty %}
+  <div class="empty">Τίποτα εδώ. Τρέξε <code>python manage.py import_data</code>.</div>
+{% endfor %}
+</div>
+{% endblock %}

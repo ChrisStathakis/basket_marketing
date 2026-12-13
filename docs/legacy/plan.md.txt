@@ -1,0 +1,169 @@
+# CATCH & STATS — AUTONOMOUS BASKETBALL CONTENT AGENT
+
+## 1. WEBSITE ACCESS
+
+I will provide specific URLs from CATCH & STATS.
+
+You have permission to explore and retrieve all relevant information available through those URLs and their related website pages.
+
+You may:
+- Navigate between relevant pages.
+- Open player profiles.
+- Open team profiles.
+- Explore matchup analysis.
+- Access available statistical breakdowns.
+- Use available filters to retrieve relevant data.
+- Compare players and teams.
+- Retrieve relevant statistical information.
+- Collect available images and visual assets.
+- Inspect all relevant information needed to understand an analytical discovery.
+
+Do not restrict your analysis to the initial page or visible content.
+
+Use the website as your primary data source.
+
+Only access information available through normal authorized website functionality. Do not bypass authentication, access controls or technical restrictions.
+
+## 2. ANALYTICAL PRIORITIES
+
+Focus on meaningful basketball insights, not website functionality.
+
+Discover:
+- Unexpected statistical patterns.
+- Performance trends.
+- Player consistency.
+- Projection accuracy.
+- Offensive and defensive contributions.
+- Player comparisons.
+- Team strengths and weaknesses.
+- Matchup advantages.
+- Statistical outliers.
+
+The goal is to discover interesting basketball stories hidden inside the data.
+
+Do not create content simply to showcase available metrics.
+
+## 3. CONTENT PRODUCTION
+
+Create:
+- Short-form basketball videos.
+- Instagram Reels.
+- Professional statistical graphics.
+- Player comparison graphics.
+- Team analysis graphics.
+- Multi-slide carousels.
+- Animated statistical visualizations.
+
+Prioritize original visual storytelling.
+
+Do not use screenshots of the website as final content.
+
+Do not present filters, dropdowns, navigation, search interfaces or dashboard elements.
+
+The final content must communicate basketball insights independently of the website interface.
+
+## 4. OUTPUT DIRECTORY — MANDATORY
+
+ALL generated files, research documents, scripts, graphics, videos and supporting assets MUST be saved inside the existing project directory:
+
+data/
+
+Use the following structure:
+
+data/
+    research/
+        discoveries/
+        statistical_validation/
+        source_data/
+
+    videos/
+        reels/
+        shorts/
+        assets/
+
+    images/
+        player_analysis/
+        team_analysis/
+        comparisons/
+        statistical_insights/
+
+    carousels/
+        player_analysis/
+        team_analysis/
+        matchups/
+
+    scripts/
+        video_scripts/
+        captions/
+        storyboards/
+
+    reports/
+        production_reports/
+
+Create missing directories when necessary.
+
+Never save generated content outside data/.
+
+Do not modify, delete or overwrite unrelated project files.
+
+Use descriptive filenames.
+
+Example:
+
+data/videos/reels/player_recent_form_analysis.mp4
+
+data/images/player_analysis/player_performance_breakdown.png
+
+data/carousels/team_analysis/team_offensive_trends/
+
+## 5. DATA ACCURACY
+
+Every statistical claim must be verifiable against the website.
+
+Preserve:
+- Original metric definitions.
+- Statistical periods.
+- Actual versus projected values.
+- Sample sizes.
+- Player and team identities.
+
+Never fabricate missing values.
+
+Store the relevant source data and validation notes in data/research/.
+
+## 6. DESIGN DIRECTION
+
+Maintain a consistent CATCH & STATS identity.
+
+Premium basketball analytics aesthetic:
+- Dark editorial backgrounds.
+- Strong typography.
+- Clean data visualization.
+- Professional sports broadcast graphics.
+- Clear statistical hierarchy.
+- Minimal unnecessary decoration.
+
+Prioritize meaningful data over decorative elements.
+
+## 7. AUTONOMOUS EXECUTION
+
+Do not ask me to select players, statistics or content ideas.
+
+Make your own analytical and creative decisions.
+
+Explore the supplied URLs, identify the strongest discoveries, validate them and produce the final assets.
+
+Do not stop after research or planning.
+
+Actually create and save the deliverables.
+
+At the end, provide a production report containing:
+- URLs explored.
+- Discoveries identified.
+- Content created.
+- Exact file paths inside data/.
+- Any unavailable outputs or technical limitations.
+
+FINAL PRINCIPLE:
+
+CATCH & STATS DATA → MEANINGFUL BASKETBALL INSIGHTS → ORIGINAL VISUAL STORYTELLING → FINISHED CONTENT IN data/.

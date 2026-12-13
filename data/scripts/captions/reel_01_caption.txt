@@ -1,0 +1,18 @@
+There is no winning position mix.
+
+20 teams. 14 games. Three completely different ways to build an offense:
+· Paris — 62.3% of offense from guards
+· Olympiacos — 56.1% from forwards
+· Besiktas — 36.7% from centers
+
+All three lead the league in scoring at their own position group. Only one is near the top of the table.
+
+Valencia (8.2% center share) and Crvena Zvezda (8.8%) barely score through centers — and own the two best center defenses in the league. Besiktas runs the highest center share and sits at 6-8.
+
+Center share vs net rating across 20 teams: r = −0.14.
+
+The mix is identity. Not destiny.
+
+Data: Catch & Stats · 2026-27 · 14 games.
+
+#EuroLeague #BasketballAnalytics #CatchAndStats #EuroLeagueStats #BasketballData #PositionlessBasketball #TeamBuilding #RosterConstruction #Olympiacos #ValenciaBasket #CrvenaZvezda #Besiktas

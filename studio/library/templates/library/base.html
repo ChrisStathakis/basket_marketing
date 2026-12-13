@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Studio{% endblock %} · Catch &amp; Stats</title>
+<link rel="stylesheet" href="/static/library/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/legacy/">
+    <img src="/static/library/logo.png" alt="">
+    <span>CATCH<b>&amp;</b>STATS<em>LEGACY</em></span>
+  </a>
+  <nav>
+    <a href="/legacy/" class="{% if request.path == '/legacy/' %}active{% endif %}">Ομάδες</a>
+    <a href="/legacy/calendar/" class="{% if request.path == '/legacy/calendar/' %}active{% endif %}">Ημερολόγιο</a>
+    <a href="/legacy/publish/" class="{% if request.path == '/legacy/publish/' %}active{% endif %}">Δημοσίευση</a>
+    <a href="/legacy/credentials/" class="{% if request.path == '/legacy/credentials/' %}active{% endif %}">Credentials</a>
+    <a href="/">New Studio</a>
+  </nav>
+  <div class="topbar-right"><span class="dot" id="sociald-dot"></span><span>sociald</span></div>
+</header>
+
+<main>{% block content %}{% endblock %}</main>
+
+{% if messages %}
+<div class="toasts">
+  {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
+</div>
+{% endif %}
+
+<script src="/static/library/app.js"></script>
+<script>
+  fetch('/health/sociald/').then(r => r.json()).then(d => {
+    const el = document.getElementById('sociald-dot');
+    if (el) el.classList.add(d.ok ? 'on' : 'off');
+  }).catch(() => {});
+</script>
+</body>
+</html>

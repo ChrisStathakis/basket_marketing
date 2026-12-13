@@ -1,0 +1,21 @@
+claim,paovalue,osfpvalue,source,endpoint
+PAO record 15GP,11-4,,catchandstats.com,/api/teams/team/13/season-history (season=6)
+OSFP record 15GP,,12-3,catchandstats.com,/api/teams/team/12/season-history (season=6)
+PAO PPG 85.7,85.73,,catchandstats.com,/api/games/game-team-list (team=13 avg standingScore)
+OSFP PPG 90.9,,90.87,catchandstats.com,/api/games/game-team-list (team=12 avg standingScore)
+PAO FG% 47.5,47.5,,catchandstats.com,game-team-list totals fgm/fga
+OSFP FG% 50.2,,50.2,catchandstats.com,game-team-list totals fgm/fga
+PAO 2P% 56.3,56.3,,catchandstats.com,game-team-list totals
+OSFP 2P% 60.6,,60.6,catchandstats.com,game-team-list totals
+PAO 3P% 35.7,35.7,,catchandstats.com,game-team-list totals
+OSFP 3P% 34.6,,34.6,catchandstats.com,game-team-list totals
+PAO FT% 74.4,74.41,,catchandstats.com,game-team-list totals
+OSFP FT% 75.4,,75.42,catchandstats.com,game-team-list totals
+Nunn 18.9 PPG 33.3 USG 67.8 TS,18.89/33.3/67.8,,catchandstats.com,/api/players/player-team-season team=13
+Vezenkov 19.8 PPG 25.9 USG 70.5 TS,,19.80/25.9/70.5,catchandstats.com,/api/players/player-team-season team=12
+Rogkavopoulos 87.3 TS 66.7 3P,87.3/66.7,,catchandstats.com,player-team-season team=13
+Fall FT 30.8,30.8,,catchandstats.com,player-team-season team=13 free_throws_percent
+Ndiaye FT 48.6,,48.6,catchandstats.com,player-team-season team=12 free_throws_percent
+No ORtg/DRtg/Net used,excluded by request,,,user constraint
+ast_pct returns 0 — used APG/A-TO instead,known endpoint gap,,,player-team-season ast_pct=0
+GP per player not exposed,use per-game avg with caveat,,,player-team-season has no GP field

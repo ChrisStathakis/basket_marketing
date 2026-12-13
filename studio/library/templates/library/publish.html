@@ -1,0 +1,62 @@
+{% extends "library/base.html" %}
+{% block title %}Δημοσίευση{% endblock %}
+{% block content %}
+<div class="between">
+  <div>
+    <h1>Δημοσίευση</h1>
+    <p class="meta">Συνδέσεις και κατάσταση του posting service.</p>
+  </div>
+</div>
+
+<div class="grid" style="margin-top:22px">
+  <div class="card">
+    <div class="card-top">
+      <strong>Browser posting</strong>
+      {% if sociald.ok %}<span class="badge ready">online</span>{% else %}<span class="badge needs_fix">offline</span>{% endif %}
+    </div>
+    <div class="card-meta">Chrome profile: <code>{{ sociald.profile|default:"—" }}</code></div>
+    <div class="card-meta">{{ sociald_url }}</div>
+    <div class="aactions" style="margin-top:10px">
+      <a class="btn ghost sm" href="{{ sociald_url }}" target="_blank" rel="noopener">Άνοιξε το sociald</a>
+      <a class="btn ghost sm" href="{{ sociald_url }}/login?platform=instagram" target="_blank" rel="noopener">Login IG</a>
+      <a class="btn ghost sm" href="{{ sociald_url }}/login?platform=facebook" target="_blank" rel="noopener">Login FB</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-top">
+      <strong>Meta (API)</strong>
+      {% if accts.meta and accts.meta.is_active %}<span class="badge ready">connected</span>{% else %}<span class="badge">off</span>{% endif %}
+    </div>
+    <div class="card-meta">FB Page + IG business + long-lived token. Τα IG media θέλουν δημόσιο URL.</div>
+    <div class="card-meta"><code>pages_manage_posts</code> · <code>instagram_content_publish</code></div>
+    <div class="aactions" style="margin-top:10px"><a class="btn ghost sm" href="/credentials/">Συμπλήρωσε πεδία</a></div>
+  </div>
+
+  <div class="card">
+    <div class="card-top">
+      <strong>YouTube</strong>
+      {% if accts.youtube and accts.youtube.is_active %}<span class="badge ready">connected</span>{% else %}<span class="badge">off</span>{% endif %}
+    </div>
+    <div class="card-meta">Google Cloud → YouTube Data API v3 → OAuth client.</div>
+    <div class="card-meta">Redirect: <code>{{ yt_redirect }}</code></div>
+    <div class="aactions" style="margin-top:10px">
+      {% if accts.youtube %}<a class="btn sm" href="/publish/youtube/authorize/">Σύνδεση με Google</a>{% endif %}
+      <a class="btn ghost sm" href="/credentials/">Credentials</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-top"><strong>TikTok</strong><span class="badge">manual</span></div>
+    <div class="card-meta">{{ tiktok_note }}</div>
+  </div>
+</div>
+
+<h2>Πώς ποστάρει το browser</h2>
+<div class="card">
+  <p class="meta" style="margin-top:0">1. Άνοιξε το sociald και κάνε login μία φορά (IG + FB).</p>
+  <p class="meta">2. Πήγαινε σε ομάδα → video/εικόνα → <b>Instagram</b> ή <b>Facebook</b>.</p>
+  <p class="meta">3. Άφησε το <b>dry-run</b> για έλεγχο, ξετίκαρε για πραγματικό post.</p>
+  <p class="meta" style="margin-bottom:0">Screenshots & log: <code>catchandstats_promo/publish/</code></p>
+</div>
+{% endblock %}

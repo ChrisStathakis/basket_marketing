@@ -1,0 +1,46 @@
+claim_id,claim,value,source_endpoint,source_fields,method,status
+C01,Teams in sample,20,/api/teams/team-season/list/?season=6&page_size=200,count,API response,verified
+C02,Completed games per team,14,/api/teams/team/{id}/season-history/,games,all 20 rows,verified
+C03,League guard share of offense,46.0%,/api/teams/team-season/list/?season=6,guard_points_per_possession / position sum,mean of 20 teams,verified
+C04,League forward share of offense,35.4%,/api/teams/team-season/list/?season=6,forward_points_per_possession / position sum,mean of 20 teams,verified
+C05,League center share of offense,18.6%,/api/teams/team-season/list/?season=6,center_points_per_possession / position sum,mean of 20 teams,verified
+C06,Center share range,8.2% to 36.7%,/api/teams/team-season/list/?season=6,position shares,min/max,verified
+C07,Guard share range,23.5% to 62.3%,/api/teams/team-season/list/?season=6,position shares,min/max,verified
+C08,Forward share range,14.2% to 57.8%,/api/teams/team-season/list/?season=6,position shares,min/max,verified
+C09,Correlation center share vs net rating,-0.139,/api/teams/team-season/list/?season=6,center share and ORtg-DRtg,Pearson n=20,verified
+C10,Correlation guard share vs net rating,-0.099,/api/teams/team-season/list/?season=6,guard share and ORtg-DRtg,Pearson n=20,verified
+C11,Olympiacos net rating and record,+12.10 and 11-3,team-season list and season-history,offensive_rating 117.93; defensive_rating 105.83; wins 11; losses 3,subtraction and record,verified
+C12,Baskonia net rating and record,-14.36 and 2-12,team-season list and season-history,offensive_rating 104.60; defensive_rating 118.96; wins 2; losses 12,subtraction and record,verified
+C13,Valencia center share,8.2%,team-season list,center_points_per_possession 0.0959 / 1.1699,division,verified
+C14,Valencia center defense and rank,0.1745 and #2,team-season list,allowed_center_points_per_possession,ascending rank,verified
+C15,Crvena Zvezda center share,8.8%,team-season list,center_points_per_possession 0.0972 / 1.1085,division,verified
+C16,Crvena Zvezda center defense and rank,0.1728 and #1,team-season list,allowed_center_points_per_possession,ascending rank,verified
+C17,Besiktas center share,36.7%,team-season list,center_points_per_possession 0.4108 / 1.1187,division,verified
+C18,Besiktas center defense and rank,0.1882 and #6,team-season list,allowed_center_points_per_possession,ascending rank,verified
+C19,Panathinaikos defensive ranks,G #1 F #3 C #13,team-season list,allowed position points per possession,ascending rank,verified
+C20,Fenerbahce defensive ranks,G #2 F #1 C #14,team-season list,allowed position points per possession,ascending rank,verified
+C21,Panathinaikos center defense,0.2165,team-season list,allowed_center_points_per_possession,raw value,verified
+C22,Fenerbahce center defense,0.2203,team-season list,allowed_center_points_per_possession,raw value,verified
+C23,PAO center gap vs Crvena,0.0437 pts/poss and 3.28 pts per 75,derived,0.2165 - 0.1728; x75,subtraction,verified
+C24,Fener center gap vs Crvena,0.0475 pts/poss and 3.56 pts per 75,derived,0.2203 - 0.1728; x75,subtraction,verified
+C25,Paris guard share,62.3%,team-season list,guard_points_per_possession 0.7065 / 1.1344,division,verified
+C26,Paris guard offense and rank,0.7065 and #1,team-season list,guard_points_per_possession,descending rank,verified
+C27,Paris guard defense and rank,0.5667 and #18,team-season list,allowed_guard_points_per_possession,ascending rank,verified
+C28,Paris net and record,-1.21 and 8-6,team-season list and season-history,ORtg 113.45 minus DRtg 114.66; 8 wins 6 losses,subtraction and record,verified
+C29,Hapoel guard share,59.1%,team-season list,guard_points_per_possession 0.6859 / 1.1608,division,verified
+C30,Hapoel guard offense and rank,0.6859 and #2,team-season list,guard_points_per_possession,descending rank,verified
+C31,Hapoel forward offense and rank,0.2166 and #18,team-season list,forward_points_per_possession,descending rank,verified
+C32,Hapoel net and record,+2.06 and 7-7,team-season list and season-history,ORtg 116.08 minus DRtg 114.02; 7 wins 7 losses,subtraction and record,verified
+C33,Baskonia guard share,23.5%,team-season list,guard_points_per_possession 0.2430 / 1.0366,division,verified
+C34,Baskonia guard offense and rank,0.2430 and #20,team-season list,guard_points_per_possession,descending rank,verified
+C35,Baskonia forward share,57.8%,team-season list,forward_points_per_possession 0.5990 / 1.0366,division,verified
+C36,Baskonia center defense and rank,0.2851 and #20,team-season list,allowed_center_points_per_possession,ascending rank,verified
+C37,Olympiacos forward share,56.1%,team-season list,forward_points_per_possession 0.6614 / 1.1793,division,verified
+C38,Olympiacos guard offense and rank,0.3344 and #19,team-season list,guard_points_per_possession,descending rank,verified
+C39,League average guard defense,0.5193,derived,mean allowed_guard_points_per_possession,mean of 20,verified
+C40,League average possessions,76.6,derived,mean avg_possessions,mean of 20,verified
+C41,Site NET column,renders +0.0 for all 20,rendered /team-advanced-stats,page display,visual + text capture,known display defect
+C42,AVG PTF definition,fantasy-point average not margin,API team-season list,team_average_fantasy_points,field inspection,verified
+C43,Anadolu Efes position-defense sum vs total,1.1105 vs 1.1207 (diff -0.0102),team-season list,allowed position values vs allowed_points_per_possession,sum comparison,source anomaly - disclosed
+C44,Baskonia position-offense sum vs total,1.0358 vs 1.0460 (diff -0.0102),team-season list,position values vs points_per_possession,sum comparison,source anomaly - disclosed
+C45,Baskonia guard share on three-position sum vs total,23.5% vs 23.2%,derived,0.2430/1.0358 vs 0.2430/1.0460,division,disclosed alternative

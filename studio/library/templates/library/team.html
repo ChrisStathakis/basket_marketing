@@ -1,0 +1,145 @@
+{% extends "library/base.html" %}
+{% block title %}{{ team.short|default:team.name }}{% endblock %}
+{% block content %}
+<p class="meta"><a href="/">← Ομάδες</a> · <a href="/calendar/">Ημερολόγιο</a></p>
+
+<div class="team-head">
+  <div class="between">
+    <div>
+      <h1>{{ team.name }}</h1>
+      <p class="meta">{{ team.record }}{% if team.players %} · {{ team.players }} players{% endif %}{% if team.ortg %} · ORtg {{ team.ortg }} / DRtg {{ team.drtg }} / pace {{ team.pace }}{% endif %}</p>
+      <div class="grades">
+        <span class="pill">PTF <b>{{ team.ptf|default:"—" }}</b></span>
+        <span class="pill">Allowed <b>{{ team.allowed|default:"—" }}</b></span>
+        <span class="pill">Δ <b>{{ team.differential|default:"—" }}</b></span>
+      </div>
+    </div>
+    {% if team.url %}<a class="btn ghost" href="{{ team.url }}" target="_blank" rel="noopener">Άνοιξε στο site ↗</a>{% endif %}
+  </div>
+</div>
+
+<div class="tabs">
+  <a class="tab {% if tab == 'reel' %}active{% endif %}" href="?tab=reel">Videos <span class="n">{{ counts.reel|default:0 }}</span></a>
+  <a class="tab {% if tab == 'post' %}active{% endif %}" href="?tab=post">Εικόνες <span class="n">{{ counts.post|default:0 }}</span></a>
+  <a class="tab {% if tab == 'screen' %}active{% endif %}" href="?tab=screen">Screens <span class="n">{{ counts.screen|default:0 }}</span></a>
+  <a class="tab {% if tab == 'docs' %}active{% endif %}" href="?tab=docs">Κείμενα <span class="n">{{ docs|length }}</span></a>
+</div>
+
+{% if tab == 'docs' %}
+  {% for key, doc in docs.items %}
+  <details {% if key == "captions" %}open{% endif %}>
+    <summary>{{ doc.get_doc_display }} <span class="dim">· {{ doc.updated_at|date:"d/m H:i" }}</span></summary>
+    <form method="post" class="doc-form">{% csrf_token %}
+      <input type="hidden" name="action" value="doc_save">
+      <input type="hidden" name="doc" value="{{ doc.doc }}">
+      <textarea name="body" spellcheck="false">{{ doc.body }}</textarea>
+      <div class="row"><button type="submit">Αποθήκευση</button><span class="dim">γράφει και στο αρχείο</span></div>
+    </form>
+  </details>
+  {% empty %}<div class="empty">Χωρίς κείμενα.</div>{% endfor %}
+{% else %}
+  <div class="assets">
+  {% for gk, glist in groups.items %}{% if gk == tab %}
+    {% for a in glist %}
+    <div class="asset status-{{ a.status }}{% if a.posted %} posted{% endif %}"
+         data-id="{{ a.id }}" data-label="{{ a.label }}" data-status="{{ a.status }}"
+         data-note="{{ a.note }}" data-sched="{{ a.scheduled_for|date:'Y-m-d\TH:i' }}"
+         data-platforms="{{ a.platforms }}" data-posted="{% if a.posted %}1{% else %}0{% endif %}">
+      <div class="preview">
+        {% if a.kind == "reel" %}
+          <video controls preload="metadata" src="{{ a.url }}"></video>
+        {% elif a.relpath|slice:"-4:" == ".csv" or a.relpath|slice:"-4:" == ".txt" or a.relpath|slice:"-3:" == ".md" %}
+          <a class="filelink" href="{{ a.url }}" target="_blank" rel="noopener">{{ a.label }}</a>
+        {% else %}
+          <a href="{{ a.url }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ a.url }}" alt="{{ a.label }}"></a>
+        {% endif %}
+        {% if a.width and a.height %}<span class="ratio">{{ a.width }}×{{ a.height }}</span>{% endif %}
+      </div>
+      <div class="abody">
+        <div class="alabel">{{ a.label }}</div>
+        <div class="ameta">
+          {% if a.duration %}<span>{{ a.duration|floatformat:1 }}s</span>{% endif %}
+          {% if a.size %}<span>{{ a.size|filesizeformat }}</span>{% endif %}
+          <span class="badge {{ a.status }}">{{ a.status }}</span>
+          {% if a.posted %}<span class="badge posted">posted</span>{% endif %}
+          {% with last=a.publish_logs.first %}{% if last %}<span>τελευταίο: {{ last.platform }} · {{ last.created_at|date:"d/m H:i" }}</span>{% endif %}{% endwith %}
+        </div>
+        <div class="aactions">
+          <button class="btn sm" type="button" data-post="instagram">Instagram</button>
+          <button class="btn ghost sm" type="button" data-post="facebook">Facebook</button>
+          <button class="iconbtn" type="button" data-edit title="Επεξεργασία">⋯</button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endif %}{% endfor %}
+  </div>
+  {% if not groups|length %}<div class="empty">Κανένα asset — τρέξε <code>python manage.py import_data</code>.</div>{% endif %}
+{% endif %}
+
+<dialog id="dlg-publish">
+  <form method="post" action="/publish/browser/" data-confirm="Να γίνει πραγματικό post (όχι dry-run);">
+    {% csrf_token %}
+    <div class="dlg-head">
+      <strong>Δημοσίευση · <span data-post-platform>Instagram</span></strong>
+      <button class="iconbtn" type="button" data-close>✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="hidden" name="id" value="">
+      <input type="hidden" name="platform" value="instagram">
+      <div class="field">
+        <span class="lbl">Asset</span>
+        <div data-post-label class="meta">—</div>
+      </div>
+      <div class="field">
+        <span class="lbl">Caption</span>
+        <div class="meta">Παίρνεται αυτόματα από το <code>captions.md</code> της ομάδας.</div>
+      </div>
+      <label class="pfs"><input type="checkbox" name="dry" value="1" checked> Dry-run (ανεβάζει, σταματάει πριν το Share)</label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="ghost" data-close>Άκυρο</button>
+      <button type="submit">Δημοσίευση</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-edit">
+  <form method="post">
+    {% csrf_token %}
+    <div class="dlg-head">
+      <strong>Επεξεργασία <span class="dim" data-edit-label></span></strong>
+      <button class="iconbtn" type="button" data-close>✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="hidden" name="action" value="asset_save">
+      <input type="hidden" name="id" value="">
+      <div class="field">
+        <label for="e-status">Κατάσταση</label>
+        <select id="e-status" name="status">
+          {% for s in statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="e-note">Σημείωση</label>
+        <input id="e-note" type="text" name="note" value="">
+      </div>
+      <div class="field">
+        <label for="e-sched">Προγραμματισμός</label>
+        <input id="e-sched" type="datetime-local" name="scheduled_for" value="">
+      </div>
+      <div class="field">
+        <span class="lbl">Πλατφόρμες</span>
+        <div class="pfs">
+          {% for p in platforms %}<label><input type="checkbox" name="pf_{{ p }}" value="{{ p }}"> {{ p }}</label>{% endfor %}
+        </div>
+      </div>
+      <label class="pfs"><input type="checkbox" name="posted"> Ανέβηκε ✓</label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="ghost" data-close>Άκυρο</button>
+      <button type="submit">Αποθήκευση</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

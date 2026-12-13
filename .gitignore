@@ -1,0 +1,51 @@
+# Local secrets and databases
+.env
+*.env
+studio/studio/local_settings.py
+studio/db.sqlite3
+studio/db.sqlite3-*
+*.sqlite3
+*.sqlite3-*
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / frontend
+node_modules/
+**/node_modules/
+studio/frontend/dist/
+studio/static/studio/assets/
+
+# Archives and generated media
+archive/
+data/snapshots/
+data/exports/
+data/normalized/
+data/projects/
+data/assets/teams/
+data/assets/players/
+data/assets/uploads/
+data/reports/
+posts/
+reels/
+carousel/
+
+# Logs
+*.log
+logs/
+
+# Legacy large media and generated data (preserved on disk, not in Git)
+data/teams/
+data/players/
+data/images/
+data/carousels/
+data/videos/
+data/scripts/build/tmp/
+data/research/source_data/
+data/social-series.html

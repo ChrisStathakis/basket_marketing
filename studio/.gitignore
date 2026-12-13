@@ -1,0 +1,8 @@
+# local only — credentials live in db.sqlite3
+db.sqlite3
+db.sqlite3-*
+*.log
+__pycache__/
+*.py[cod]
+/staticfiles/
+.env

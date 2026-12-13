@@ -1,0 +1,38 @@
+{% extends "library/base.html" %}
+{% block title %}Ημερολόγιο{% endblock %}
+{% block content %}
+<div class="between">
+  <div>
+    <h1>Ημερολόγιο</h1>
+    <p class="meta">Τι είναι προγραμματισμένο και τι περιμένει.</p>
+  </div>
+  <a class="btn ghost" href="/">← Ομάδες</a>
+</div>
+
+<h2>Προγραμματισμένα <span class="dim">· {{ sched|length }}</span></h2>
+<div class="table-wrap">
+  <table>
+    <tr><th>Πότε</th><th>Ομάδα</th><th>Asset</th><th>Πλατφόρμες</th><th>Status</th><th>Ανέβηκε</th></tr>
+    {% for a in sched %}
+    <tr class="{% if a.posted %}posted{% endif %}">
+      <td>{{ a.scheduled_for|date:"D d/m H:i" }}</td>
+      <td><a href="/teams/{{ a.team.slug }}/">{{ a.team.short|default:a.team.name }}</a></td>
+      <td><a href="/teams/{{ a.team.slug }}/">{{ a.label }}</a> <span class="dim">({{ a.kind }})</span></td>
+      <td>{{ a.platforms|default:"—" }}</td>
+      <td><span class="badge {{ a.status }}">{{ a.status }}</span></td>
+      <td>{% if a.posted %}<span class="badge posted">✓</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+    </tr>
+    {% empty %}<tr><td colspan="6" class="dim">Τίποτα προγραμματισμένο.</td></tr>{% endfor %}
+  </table>
+</div>
+
+<h2>Έτοιμα χωρίς ημερομηνία <span class="dim">· {{ unsched|length }}</span></h2>
+<div class="grid">
+  {% for a in unsched %}
+  <a class="card" href="/teams/{{ a.team.slug }}/?tab={{ a.kind }}">
+    <div class="card-top"><strong>{{ a.team.short|default:a.team.name }}</strong><span class="src">{{ a.kind }}</span></div>
+    <div class="card-meta">{{ a.label }}</div>
+  </a>
+  {% empty %}<div class="empty">Κανένα.</div>{% endfor %}
+</div>
+{% endblock %}
