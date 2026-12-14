@@ -260,6 +260,8 @@ interface M4Counts {
   available: number
   partial: number
   blocked: number
+  missing_source?: number
+  missing_ingestion?: number
   implementation_gaps: number
   favorites: number
   rendered?: number
@@ -1725,8 +1727,10 @@ function m4Tone(status: string): 'ok' | 'partial' | 'blocked' {
 function M4StatusPill({ status, label }: { status: string; label?: string }) {
   const fallback = status === 'available' ? 'Available'
     : status === 'partial' ? 'Partial data'
-      : status === 'blocked_implementation_gap' ? 'Implementation gap'
-        : 'Blocked: missing data'
+      : status === 'blocked_missing_source' ? 'Blocked: missing source field'
+        : status === 'blocked_missing_ingestion' ? 'Blocked: missing ingestion'
+          : status === 'blocked_implementation_gap' ? 'Implementation gap'
+            : 'Blocked: missing data'
   return <span className={`m4-status ${m4Tone(status)}`}>{label || fallback}</span>
 }
 
@@ -1995,7 +1999,7 @@ function M4IdeasPage() {
         <div className="m4-count"><span>Registered</span><b>{counts?.registered ?? '—'}</b><small>{counts ? `${counts.canonical} canonical · ${counts.custom} custom` : 'M4 registry'}</small></div>
         <div className="m4-count ok"><span>Available</span><b>{counts?.available ?? '—'}</b><small>Calculation + render</small></div>
         <div className="m4-count partial"><span>Partial data</span><b>{counts?.partial ?? '—'}</b><small>Labelled coverage</small></div>
-        <div className="m4-count blocked"><span>Blocked</span><b>{counts?.blocked ?? '—'}</b><small>Missing datasets</small></div>
+        <div className="m4-count blocked"><span>Blocked</span><b>{counts?.blocked ?? '—'}</b><small>{counts ? `${counts.missing_source ?? 0} source · ${counts.missing_ingestion ?? 0} ingestion` : 'Honest blockers'}</small></div>
         <div className="m4-count"><span>Implementation gaps</span><b>{counts?.implementation_gaps ?? '—'}</b><small>No calculator missing</small></div>
         <div className="m4-count"><span>Favorites</span><b>{counts?.favorites ?? '—'}</b><small>Saved in this workspace</small></div>
       </div>
@@ -2035,7 +2039,9 @@ function M4IdeasPage() {
             <option value="">All statuses</option>
             <option value="available">Available</option>
             <option value="partial">Partial data</option>
-            <option value="blocked">Blocked</option>
+            <option value="blocked">Blocked (all)</option>
+            <option value="missing_source">Missing source field</option>
+            <option value="missing_ingestion">Missing ingestion</option>
             <option value="implementation_gap">Implementation gap</option>
           </select>
         </label>
@@ -2069,8 +2075,8 @@ function M4IdeasPage() {
         </div>
       )}
       <div className="panel m4-library-note">
-        <div className="panel-head"><h2>How the registry stays honest</h2><span>68 available · 8 partial · 14 blocked</span></div>
-        <p className="muted">Available ideas calculate from the frozen snapshot and have a supported visualization. Partial ideas disclose the missing or derived field. Blocked ideas require datasets that are not normalized, such as historical player seasons or player game logs. The count of implementation gaps is reported separately and is zero in this build.</p>
+        <div className="panel-head"><h2>How the registry stays honest</h2><span>80 available · 2 partial · 8 blocked</span></div>
+        <p className="muted">Available ideas calculate from the frozen snapshot and have a supported visualization. Partial ideas disclose the missing or derived field. Blocked ideas separate a missing source field from missing ingestion or cache. The count of absent calculators is reported separately and is zero in this build.</p>
         <p className="muted small">Canonical titles and metric mappings come from <code>data/social-series.html</code>. The runtime registry is committed as <code>studio/content/idea_registry.json</code>. Sunday ideas always resolve a confirmed upcoming fixture from the selected week.</p>
         <div className="m3-action-row"><Link href="/discover" className="text-link">Open the discovery console →</Link><Link href="/ideas/archive" className="text-link">M2.2 archive →</Link></div>
       </div>

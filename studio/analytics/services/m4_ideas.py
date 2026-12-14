@@ -830,393 +830,595 @@ def calc_team_ranked(spec: dict, bundle: dict, config: dict) -> dict:
     ))
 
 
+def _history_payload(bundle: dict) -> dict:
+    return bundle.get("history") or {}
+
+
+def _completed_league_seasons(bundle: dict) -> list[dict]:
+    rows = [
+        row for row in (_history_payload(bundle).get("seasons") or [])
+        if row.get("season") and (row.get("avg_pace") is not None or row.get("avg_ppp") is not None)
+    ]
+    return sorted(rows, key=lambda row: row.get("season") or "")
+
+
+def _history_window(bundle: dict, config: dict, default: int = 10, minimum: int = 2) -> list[dict]:
+    rows = _completed_league_seasons(bundle)
+    if not rows:
+        return []
+    try:
+        count = int(config.get("seasons", default) or default)
+    except (TypeError, ValueError):
+        count = default
+    count = max(minimum, min(count, len(rows)))
+    return rows[-count:]
+
+
+def _history_team_rows(bundle: dict) -> list[dict]:
+    return _history_payload(bundle).get("team_seasons") or []
+
+
+def _history_player_rows(bundle: dict) -> list[dict]:
+    return _history_payload(bundle).get("player_seasons") or []
+
+
+def _history_team_pair(bundle: dict, config: dict) -> tuple[dict, dict, dict, set[int]] | None:
+    seasons = _completed_league_seasons(bundle)
+    if len(seasons) < 2:
+        return None
+    first, second = seasons[-2], seasons[-1]
+    lookup = {first["season"]: {}, second["season"]: {}}
+    min_games = safe_float(config.get("min_games"), 5) or 5
+    for entry in _history_team_rows(bundle):
+        season = entry.get("season")
+        if season in lookup and entry.get("team_id") is not None:
+            if (safe_float(entry.get("games")) or 0) < min_games:
+                continue
+            lookup[season][int(entry["team_id"])] = entry
+    common = set(lookup[first["season"]]) & set(lookup[second["season"]])
+    return first, second, lookup, common
+
+
+def _history_team_target(config: dict, lookup: dict, first: dict, second: dict, common: set[int], metric: str = "ppp_diff") -> int | None:
+    if not common:
+        return None
+    selected = config.get("highlight_team_ids") or []
+    if selected:
+        try:
+            team_id = int(selected[0])
+        except (TypeError, ValueError):
+            team_id = None
+        if team_id in common:
+            return team_id
+    def gap(team_id: int) -> float:
+        before = lookup[first["season"]][team_id].get(metric)
+        after = lookup[second["season"]][team_id].get(metric)
+        if before is None or after is None:
+            return -1
+        return abs(after - before)
+    return max(common, key=gap)
+
+
+def _history_team_share_shift(lookup: dict, first: dict, second: dict, team_id: int) -> float:
+    before = lookup[first["season"]][team_id].get("shares") or {}
+    after = lookup[second["season"]][team_id].get("shares") or {}
+    return sum(
+        abs((after.get(key) or 0) - (before.get(key) or 0))
+        for key in ("guard_share", "forward_share", "center_share")
+    )
+
+
+def calc_league_pace_history(spec: dict, bundle: dict, config: dict) -> dict:
+    seasons = _history_window(bundle, config, default=10, minimum=8)
+    if len(seasons) < 8:
+        return _blocked_result(
+            spec,
+            "A decade-of-pace view requires at least eight completed seasons; fewer are cached.",
+            "blocked_missing_ingestion",
+        )
+    points = [season.get("avg_pace") for season in seasons]
+    if any(value is None for value in points):
+        return _blocked_result(spec, "At least one completed season has no league pace value.", "blocked_missing_data")
+    labels = [season["season_label"] for season in seasons]
+    first, last = points[0], points[-1]
+    peak = max(seasons, key=lambda season: season.get("avg_pace") or 0)
+    low = min(seasons, key=lambda season: season.get("avg_pace") or 999)
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"A Decade of Pace: {first:.1f} to {last:.1f}",
+        subtitle=f"League average pace across {len(seasons)} completed seasons. Fastest: {peak['season_label']} {peak['avg_pace']:.1f}; slowest: {low['season_label']} {low['avg_pace']:.1f}.",
+        findings=[
+            f"{first_label}: {first:.1f} league average pace." if (first_label := labels[0]) else "",
+            f"{labels[-1]}: {last:.1f} league average pace.",
+            f"Range: {min(points):.1f} to {max(points):.1f} across {len(seasons)} completed seasons.",
+        ],
+        sample_count=f"{len(seasons)} seasons",
+        sample_rest=f"{labels[0]} to {labels[-1]} | completed seasons",
+        units="league average pace",
+        qualifications=_base_qualifications(spec, config, None, [
+            "Completed seasons only; the active partial season is excluded.",
+            "League pace is the mean of imported team-season pace values.",
+        ]),
+        warnings=[],
+        chart_data={
+            "band": {"left": labels[0], "middle": "LEAGUE PACE", "right": labels[-1]},
+            "x_labels": labels,
+            "x_label_step": 2,
+            "series": [{"label": "League pace", "color": "var(--primary)", "points": points, "highlight": True}],
+            "x_label": "COMPLETED SEASON",
+            "y_label": "LEAGUE AVERAGE PACE",
+            "fmt": "dec1",
+            "note": "Completed seasons only.",
+        },
+        distinctiveness=_effect_score(abs(last - first) * 2),
+        reliability=95,
+    ))
+
+
+def calc_league_three_history(spec: dict, bundle: dict, config: dict) -> dict:
+    seasons = _history_window(bundle, config, default=10, minimum=8)
+    if len(seasons) < 8:
+        return _blocked_result(
+            spec,
+            "At least eight completed seasons with team-game three-point attempts are required.",
+            "blocked_missing_ingestion",
+        )
+    points = [season.get("three_attempts_per_game") for season in seasons]
+    if any(value is None for value in points):
+        return _blocked_result(spec, "At least one completed season has no team-game three-point attempts.", "blocked_missing_data")
+    labels = [season["season_label"] for season in seasons]
+    first, last = points[0], points[-1]
+    change = last - first
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"The Three-Point Revolution: {first:.1f} to {last:.1f} Attempts per Team Game",
+        subtitle=f"{labels[0]} to {labels[-1]}; {change:+.1f} three-point attempts per team game across {len(seasons)} completed seasons.",
+        findings=[
+            f"{labels[0]}: {first:.1f} three-point attempts per team game.",
+            f"{labels[-1]}: {last:.1f} three-point attempts per team game.",
+            f"League three-point attempt rate: {seasons[0].get('three_rate'):.1%} to {seasons[-1].get('three_rate'):.1%} of field-goal attempts." if seasons[0].get("three_rate") is not None and seasons[-1].get("three_rate") is not None else "Three-point attempt rate is unavailable for at least one season.",
+        ],
+        sample_count=f"{len(seasons)} seasons",
+        sample_rest=f"{labels[0]} to {labels[-1]} | completed seasons",
+        units="three-point attempts per team game",
+        qualifications=_base_qualifications(spec, config, None, [
+            "Completed seasons only; the active partial season is excluded.",
+            "Totals are normalized by observed team games so changing team counts do not inflate the trend.",
+        ]),
+        warnings=[],
+        chart_data={
+            "band": {"left": labels[0], "middle": "LEAGUE 3PA", "right": labels[-1]},
+            "x_labels": labels,
+            "x_label_step": 2,
+            "series": [{"label": "3PA per team game", "color": "var(--highlight)", "points": points, "highlight": True}],
+            "x_label": "COMPLETED SEASON",
+            "y_label": "3PA PER TEAM GAME",
+            "fmt": "dec1",
+            "note": "Completed seasons only; team-game denominator.",
+        },
+        distinctiveness=_effect_score(abs(change) * 3),
+        reliability=95,
+    ))
+
+
 def calc_team_history_slope(spec: dict, bundle: dict, config: dict) -> dict:
     params = spec["params"]
-    teams = [team for team in bundle.get("teams") or [] if team.get("previous")]
-    metrics = params.get("metrics", [])
-    if not teams:
-        return _blocked_result(spec, "No team has a matching prior-season row.", "blocked_missing_data")
+    pair = _history_team_pair(bundle, config)
+    if not pair:
+        return _blocked_result(spec, "Two completed team seasons are not cached.", "blocked_missing_ingestion")
+    first, second, lookup, common = pair
+    before_label = first["season_label"]
+    after_label = second["season_label"]
     if params.get("mode") == "improvers":
-        metric_key = metrics[0]
         rows = []
-        current_metric = "ppp_diff_per100"
-        for team in teams:
-            before = _team_metric(team, "ppp_diff_per100")
-            prev_diff = team.get("previous", {}).get("ppp_diff")
-            after = before
-            before = prev_diff * 100 if prev_diff is not None else None
+        for team_id in common:
+            before_entry = lookup[first["season"]][team_id]
+            after_entry = lookup[second["season"]][team_id]
+            before = before_entry.get("ppp_diff")
+            after = after_entry.get("ppp_diff")
             if before is None or after is None:
                 continue
-            rows.append({"label": team["short"], "before": before, "after": after,
-                         "change": after - before, "team": team})
+            before_value, after_value = before * 100, after * 100
+            rows.append({
+                "label": after_entry.get("short") or before_entry.get("short") or str(team_id),
+                "before": before_value,
+                "after": after_value,
+                "change": after_value - before_value,
+            })
         rows.sort(key=lambda row: row["change"], reverse=True)
         rows = rows[:10]
         if not rows:
-            return _blocked_result(spec, "No team has comparable current and prior PPP differentials.", "blocked_missing_data")
+            return _blocked_result(spec, "No team has comparable PPP differentials in both completed seasons.", "blocked_missing_data")
         highlight = {row["label"] for row in rows[:3]}
         top = rows[0]
-        z = _z_score([row["change"] for row in rows], top["change"])
+        second_row = rows[1] if len(rows) > 1 else top
         return _available_result(spec, _make_result(
             spec,
             headline=f"{top['label']} Makes the Biggest PPP Differential Jump",
-            subtitle=f"{top['label']} move {top['change']:+.1f} per 100 from 2025–26 to 2026–27; next: {rows[1]['label']} {rows[1]['change']:+.1f}.",
-            findings=[f"{row['label']}: {row['before']:+.1f} → {row['after']:+.1f} ({row['change']:+.1f})." for row in rows[:3]],
+            subtitle=f"{top['label']} move {top['change']:+.1f} per 100 from {before_label} to {after_label}; next: {second_row['label']} {second_row['change']:+.1f}.",
+            findings=[f"{row['label']}: {row['before']:+.1f} to {row['after']:+.1f} ({row['change']:+.1f})." for row in rows[:3]],
             sample_count=f"{len(rows)} teams",
-            sample_rest="2025–26 vs 2026–27 · normalized team seasons",
+            sample_rest=f"{before_label} vs {after_label} | completed team seasons",
             units="PPP differential per 100 possessions",
-            qualifications=_base_qualifications(spec, config, None, ["Team-level implementation; player season history is unavailable."]),
-            warnings=[spec.get("status_note") or "Team-level implementation across two normalized seasons."],
+            qualifications=_base_qualifications(spec, config, None, [
+                "Team-level implementation; player season history is not used.",
+                "Completed seasons only; the active partial season is excluded.",
+            ]),
+            warnings=[spec.get("status_note") or "Team-level implementation across two completed seasons."],
             chart_data={
                 "rows": [
                     {"label": row["label"], "before": row["before"], "after": row["after"], "highlight": row["label"] in highlight}
                     for row in rows
                 ],
-                "before_label": "2025–26",
-                "after_label": "2026–27",
+                "before_label": before_label,
+                "after_label": after_label,
                 "fmt": "signed1",
-                "note": spec.get("status_note", ""),
+                "note": "Completed seasons only.",
             },
-            distinctiveness=_effect_score(z),
-            reliability=_reliability(len(rows), 20, True),
+            distinctiveness=_effect_score(_z_score([row["change"] for row in rows], top["change"])),
+            reliability=_reliability(len(rows), 18, True),
         ))
-    # Focused team: compare selected metrics before/after for one team.
-    focus = _highlight_teams(bundle, config, teams, None, None, None, 1)
-    share_metrics = [metric for metric in metrics if metric.endswith("_share")]
-
-    def previous_share(team, metric):
-        pos = (team.get("previous") or {}).get("positional") or {}
-        key = {
-            "guard_share": "guard_points_per_possession",
-            "forward_share": "forward_points_per_possession",
-            "center_share": "center_points_per_possession",
-        }.get(metric)
-        if not key:
-            return None
-        total = sum((pos.get(item) or 0) for item in (
-            "guard_points_per_possession", "forward_points_per_possession", "center_points_per_possession"
-        ))
-        return (pos.get(key) or 0) / total if total else None
-
-    if focus:
-        target = focus[0]
-    elif share_metrics:
-        target = max(
-            teams,
-            key=lambda team: sum(
-                abs((team.get("shares", {}).get(metric) or 0) - (previous_share(team, metric) or 0))
-                for metric in share_metrics
-            ),
-        )
-    else:
-        target = max(
-            teams,
-            key=lambda team: abs((team.get("ppp_diff") or 0) - (team.get("previous", {}).get("ppp_diff") or 0)),
-        )
-    previous = target.get("previous") or {}
-    rows = []
-    for metric in metrics:
-        before = None
-        if metric == "ppp_diff_per100":
-            before = (previous.get("ppp_diff") * 100) if previous.get("ppp_diff") is not None else None
-        elif metric == "pace":
-            before = previous.get("pace")
-        elif metric == "ppp":
-            before = previous.get("ppp")
-        elif metric in ("guard_share", "forward_share", "center_share"):
-            before = previous_share(target, metric)
+    share_metrics = [metric for metric in params.get("metrics", []) if metric.endswith("_share")]
+    if share_metrics:
+        selected = config.get("highlight_team_ids") or []
+        if selected:
+            try:
+                target_id = int(selected[0])
+            except (TypeError, ValueError):
+                target_id = None
         else:
-            before = None
-        after = _team_metric(target, metric)
-        if before is not None and after is not None:
-            rows.append({"label": metric.replace("_", " ").upper(), "before": before, "after": after})
-    if not rows:
-        return _blocked_result(spec, "No comparable prior-season metric is available for this team.", "blocked_missing_data")
-    changes = [abs(row["after"] - row["before"]) for row in rows]
-    fmt = "pct1" if all(row["label"].endswith("SHARE") for row in rows) else "dec2"
-    headline = f"{target['short']}: Then and Now" if spec["id"] == 79 else f"{target['short']}: A Year Apart"
-    subtitle = f"2025-26 to 2026-27 | {len(rows)} comparable metrics | {target['short']} identity check."
-    label_all = all(row["label"].endswith("SHARE") for row in rows)
-    if label_all:
-        colors = ["var(--primary)", "var(--highlight)", "var(--text)", "var(--muted)"]
-        short_labels = {"GUARD SHARE": "GUARDS", "FORWARD SHARE": "FORWARDS", "CENTER SHARE": "CENTERS"}
-        for index, row in enumerate(rows):
-            row["color"] = colors[index % len(colors)]
-            row["short_label"] = short_labels.get(row["label"], row["label"])
-            row["highlight"] = False
-    if spec["params"].get("indexed"):
-        indexed_rows = []
-        for row in rows:
-            raw_before, raw_after = row["before"], row["after"]
-            index_after = (raw_after / raw_before * 100) if raw_before else None
-            indexed_rows.append({
-                "label": row["label"],
-                "before": 100.0,
-                "after": index_after,
-                "raw_before": raw_before,
-                "raw_after": raw_after,
+            target_id = None
+        if target_id not in common:
+            target_id = max(common, key=lambda team_id: _history_team_share_shift(lookup, first, second, team_id)) if common else None
+        if target_id is None:
+            return _blocked_result(spec, "No team has comparable positional shares in both completed seasons.", "blocked_missing_data")
+        before = lookup[first["season"]][target_id].get("shares") or {}
+        after = lookup[second["season"]][target_id].get("shares") or {}
+        rows = []
+        colors = ["var(--primary)", "var(--highlight)", "var(--text)"]
+        short_labels = {"guard_share": "GUARDS", "forward_share": "FORWARDS", "center_share": "CENTERS"}
+        for index, metric in enumerate(("guard_share", "forward_share", "center_share")):
+            before_value, after_value = before.get(metric), after.get(metric)
+            if before_value is None or after_value is None:
+                continue
+            rows.append({
+                "label": metric.replace("_", " ").upper(),
+                "short_label": short_labels[metric],
+                "before": before_value,
+                "after": after_value,
+                "color": colors[index % len(colors)],
+                "highlight": False,
             })
-        rows = [row for row in indexed_rows if row["after"] is not None]
-        fmt = "dec1"
-        findings = [
-            f"{row['label']}: {m4_charts.fmt_value(row['raw_before'], 'dec2')} to "
-            f"{m4_charts.fmt_value(row['raw_after'], 'dec2')} (index {row['after']:.1f})."
-            for row in rows
-        ]
-        note = "Indexed to 2025-26 = 100 so different units share one axis."
-    else:
-        findings = [f"{row['label']}: {m4_charts.fmt_value(row['before'], fmt)} to {m4_charts.fmt_value(row['after'], fmt)}." for row in rows]
-        note = ""
+        if not rows:
+            return _blocked_result(spec, "No positional share pair is available for the selected team.", "blocked_missing_data")
+        target = lookup[second["season"]][target_id]
+        change = sum(abs(row["after"] - row["before"]) for row in rows)
+        return _available_result(spec, _make_result(
+            spec,
+            headline=f"{target.get('short')}: Then and Now",
+            subtitle=f"{before_label} to {after_label} | {len(rows)} positional shares | {target.get('short')} identity check.",
+            findings=[
+                f"{row['label']}: {row['before'] * 100:.1f}% to {row['after'] * 100:.1f}%."
+                for row in rows
+            ],
+            sample_count="1 team",
+            sample_rest=f"{before_label} vs {after_label} | completed seasons",
+            units="share of positional scoring",
+            qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; the active partial season is excluded."]),
+            warnings=[],
+            chart_data={
+                "rows": rows,
+                "before_label": before_label,
+                "after_label": after_label,
+                "fmt": "pct1",
+                "label_all": True,
+                "note": "Completed seasons only; values are shares of team positional scoring.",
+            },
+            distinctiveness=_effect_score(change * 100),
+            reliability=80,
+        ))
+    # Focused team: compare the configured metrics before/after for one team.
+    target_id = _history_team_target(config, lookup, first, second, common, "ppp_diff")
+    if target_id is None:
+        return _blocked_result(spec, "No team has comparable metrics in both completed seasons.", "blocked_missing_data")
+    target = lookup[second["season"]][target_id]
+    rows = []
+    for metric in params.get("metrics", []):
+        before_entry = lookup[first["season"]][target_id]
+        after_entry = lookup[second["season"]][target_id]
+        if metric == "ppp_diff_per100":
+            before = before_entry.get("ppp_diff")
+            after = after_entry.get("ppp_diff")
+            before = before * 100 if before is not None else None
+            after = after * 100 if after is not None else None
+        elif metric == "pace":
+            before, after = before_entry.get("pace"), after_entry.get("pace")
+        elif metric == "ppp":
+            before, after = before_entry.get("ppp"), after_entry.get("ppp")
+        else:
+            before, after = None, None
+        if before is None or after is None:
+            continue
+        rows.append({"label": metric.replace("_", " ").upper(), "before": before, "after": after})
+    if not rows:
+        return _blocked_result(spec, "No comparable completed-season metric is available for this team.", "blocked_missing_data")
+    changes = [abs(row["after"] - row["before"]) for row in rows]
     return _available_result(spec, _make_result(
         spec,
-        headline=headline,
-        subtitle=subtitle,
-        findings=findings,
+        headline=f"{target.get('short')}: A Year Apart",
+        subtitle=f"{before_label} to {after_label} | {len(rows)} comparable metrics | {target.get('short')} identity check.",
+        findings=[f"{row['label']}: {m4_charts.fmt_value(row['before'], 'dec2')} to {m4_charts.fmt_value(row['after'], 'dec2')}." for row in rows],
         sample_count="1 team",
-        sample_rest="2025-26 vs 2026-27 | two normalized seasons",
-        units="season metrics; indexed to 2025-26 = 100 where units differ",
-        qualifications=_base_qualifications(spec, config, None),
+        sample_rest=f"{before_label} vs {after_label} | completed seasons",
+        units="season metrics",
+        qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; the active partial season is excluded."]),
         warnings=[],
         chart_data={
             "rows": rows,
-            "before_label": "2025-26",
-            "after_label": "2026-27",
-            "fmt": fmt,
-            "label_all": label_all,
-            "note": note,
+            "before_label": before_label,
+            "after_label": after_label,
+            "fmt": "dec2",
+            "note": "Completed seasons only.",
         },
-        distinctiveness=_effect_score(max(changes) * (100 if fmt == "pct1" else 1)),
-        reliability=_reliability(2, 10, True),
+        distinctiveness=_effect_score(max(changes)),
+        reliability=80,
     ))
 
-def calc_team_history_table(spec: dict, bundle: dict, config: dict) -> dict:
-    teams = [team for team in bundle.get("teams") or [] if team.get("previous")]
-    if not teams:
-        return _blocked_result(spec, "No team has a matching prior-season row.", "blocked_missing_data")
-    metrics = spec["params"].get("metrics", ["pace", "ppp", "ppp_diff_per100"])
 
-    def previous_value(team, metric):
-        previous = team.get("previous") or {}
+def calc_team_history_table(spec: dict, bundle: dict, config: dict) -> dict:
+    pair = _history_team_pair(bundle, config)
+    if not pair:
+        return _blocked_result(spec, "Two completed team seasons are not cached.", "blocked_missing_ingestion")
+    first, second, lookup, common = pair
+    if not common:
+        return _blocked_result(spec, "No team has matching rows in both completed seasons.", "blocked_missing_data")
+    metrics = spec["params"].get("metrics", ["pace", "ppp", "ppp_diff_per100"])
+    before_label, after_label = first["season_label"], second["season_label"]
+
+    def value(entry: dict, metric: str):
         if metric == "ppp_diff_per100":
-            value = previous.get("ppp_diff")
-            return value * 100 if value is not None else None
+            raw = entry.get("ppp_diff")
+            return raw * 100 if raw is not None else None
         if metric == "pace":
-            return previous.get("pace")
+            return entry.get("pace")
         if metric == "ppp":
-            return previous.get("ppp")
+            return entry.get("ppp")
         return None
 
-    def change_size(team):
+    def change_size(team_id: int) -> float:
         total = 0.0
         for metric in metrics:
-            before = previous_value(team, metric)
-            after = _team_metric(team, metric)
+            before = value(lookup[first["season"]][team_id], metric)
+            after = value(lookup[second["season"]][team_id], metric)
             if before is not None and after is not None:
                 total += abs(after - before)
         return total
 
-    focus = _highlight_teams(bundle, config, teams, None, None, None, 1)
-    target = focus[0] if focus else max(teams, key=change_size)
+    selected = config.get("highlight_team_ids") or []
+    target_id = None
+    if selected:
+        try:
+            target_id = int(selected[0])
+        except (TypeError, ValueError):
+            target_id = None
+    if target_id not in common:
+        target_id = max(common, key=change_size)
+    target = lookup[second["season"]][target_id]
     rows = []
     for metric in metrics:
-        before = previous_value(target, metric)
-        after = _team_metric(target, metric)
+        before = value(lookup[first["season"]][target_id], metric)
+        after = value(lookup[second["season"]][target_id], metric)
         if before is None or after is None:
             continue
         label = "POINTS PER POSSESSION DIFFERENTIAL" if metric == "ppp_diff_per100" else metric.replace("_", " ").upper()
         if metric == "ppp_diff_per100":
-            before_text, after_text = f"{before:+.1f}", f"{after:+.1f}"
-            change_text = f"{after - before:+.1f}"
+            before_text, after_text, change_text = f"{before:+.1f}", f"{after:+.1f}", f"{after - before:+.1f}"
         elif metric == "ppp":
-            before_text, after_text = f"{before:.3f}", f"{after:.3f}"
-            change_text = f"{after - before:+.3f}"
+            before_text, after_text, change_text = f"{before:.3f}", f"{after:.3f}", f"{after - before:+.3f}"
         elif metric == "pace":
-            before_text, after_text = f"{before:.1f}", f"{after:.1f}"
-            change_text = f"{after - before:+.1f}"
+            before_text, after_text, change_text = f"{before:.1f}", f"{after:.1f}", f"{after - before:+.1f}"
         else:
-            before_text, after_text = f"{before:.3f}", f"{after:.3f}"
-            change_text = f"{after - before:+.3f}"
-        rows.append({"cells": [label, before_text, after_text, change_text], "highlight": abs(after - before) == max(change_size(target), 0.0001)})
+            before_text, after_text, change_text = f"{before:.3f}", f"{after:.3f}", f"{after - before:+.3f}"
+        rows.append({"cells": [label, before_text, after_text, change_text], "highlight": abs(after - before) == max(change_size(target_id), 0.0001)})
     if not rows:
-        return _blocked_result(spec, "No comparable prior-season metric is available for this team.", "blocked_missing_data")
+        return _blocked_result(spec, "No comparable completed-season metric is available for this team.", "blocked_missing_data")
     return _available_result(spec, _make_result(
         spec,
-        headline=f"{target['short']}: A Year Apart",
-        subtitle=f"2025-26 vs 2026-27 | {len(rows)} comparable metrics | {target['short']} identity check.",
+        headline=f"{target.get('short')}: A Year Apart",
+        subtitle=f"{before_label} to {after_label} | {len(rows)} comparable metrics | {target.get('short')} identity check.",
         findings=[f"{row['cells'][0]}: {row['cells'][1]} to {row['cells'][2]} ({row['cells'][3]})." for row in rows],
         sample_count="1 team",
-        sample_rest="2025-26 vs 2026-27 | two normalized seasons",
+        sample_rest=f"{before_label} vs {after_label} | completed seasons",
         units="season metrics",
-        qualifications=_base_qualifications(spec, config, None),
+        qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; the active partial season is excluded."]),
         warnings=[],
         chart_data={
-            "columns": ["METRIC", "2025-26", "2026-27", "CHANGE"],
+            "columns": ["METRIC", before_label, after_label, "CHANGE"],
             "rows": rows,
-            "note": "Team-level comparison across the two normalized seasons.",
+            "note": "Completed team-seasons only.",
         },
-        distinctiveness=_effect_score(change_size(target)),
-        reliability=70,
+        distinctiveness=_effect_score(change_size(target_id)),
+        reliability=80,
     ))
 
 
 def calc_team_history_position_shares(spec: dict, bundle: dict, config: dict) -> dict:
-    teams = [team for team in bundle.get("teams") or [] if team.get("previous")]
-    if not teams:
-        return _blocked_result(spec, "No team has a matching prior-season positional row.", "blocked_missing_data")
-
-    def previous_shares(team):
-        pos = (team.get("previous") or {}).get("positional") or {}
-        total = sum((pos.get(key) or 0) for key in (
-            "guard_points_per_possession", "forward_points_per_possession", "center_points_per_possession"
-        ))
-        return {
-            "guard_share": (pos.get("guard_points_per_possession") or 0) / total if total else 0,
-            "forward_share": (pos.get("forward_points_per_possession") or 0) / total if total else 0,
-            "center_share": (pos.get("center_points_per_possession") or 0) / total if total else 0,
-        }
-
-    def shift(team):
-        before = previous_shares(team)
-        now = team.get("shares") or {}
-        return sum(abs((now.get(key) or 0) - before[key]) for key in before)
-
-    focus = _highlight_teams(bundle, config, teams, None, None, None, 1)
-    target = focus[0] if focus else max(teams, key=shift)
-    previous = target.get("previous") or {}
-    before = previous_shares(target)
-    now = target.get("shares") or {}
+    pair = _history_team_pair(bundle, config)
+    if not pair:
+        return _blocked_result(spec, "Two completed team seasons are not cached.", "blocked_missing_ingestion")
+    first, second, lookup, common = pair
+    if not common:
+        return _blocked_result(spec, "No team has matching positional shares in both completed seasons.", "blocked_missing_data")
+    selected = config.get("highlight_team_ids") or []
+    target_id = None
+    if selected:
+        try:
+            target_id = int(selected[0])
+        except (TypeError, ValueError):
+            target_id = None
+    def complete_shares(team_id: int) -> bool:
+        before_row = lookup[first["season"]].get(team_id, {}).get("shares") or {}
+        after_row = lookup[second["season"]].get(team_id, {}).get("shares") or {}
+        keys = ("guard_share", "forward_share", "center_share")
+        return all(before_row.get(key) is not None and after_row.get(key) is not None for key in keys)
+    eligible = [team_id for team_id in common if complete_shares(team_id)]
+    if not eligible:
+        return _blocked_result(spec, "Positional shares are incomplete for every team in the two completed seasons.", "blocked_missing_data")
+    if target_id not in eligible:
+        target_id = max(eligible, key=lambda team_id: _history_team_share_shift(lookup, first, second, team_id))
+    before = lookup[first["season"]][target_id].get("shares") or {}
+    after = lookup[second["season"]][target_id].get("shares") or {}
+    target = lookup[second["season"]][target_id]
     segments = [
         {"key": "guard_share", "label": "Guards", "color": "var(--primary)"},
         {"key": "forward_share", "label": "Forwards", "color": "var(--highlight)"},
-        {"key": "center_share", "label": "Centers", "color": "var(--secondary)"},
+        {"key": "center_share", "label": "Centers", "color": "var(--text)"},
     ]
     rows = [
-        {"label": "2025–26", "values": before},
-        {"label": "2026–27", "values": now, "highlight": True},
+        {"label": first["season_label"], "values": before},
+        {"label": second["season_label"], "values": after, "highlight": True},
     ]
-    change = shift(target)
+    change = _history_team_share_shift(lookup, first, second, target_id)
     return _available_result(spec, _make_result(
         spec,
-        headline=f"{target['short']}: A New Identity",
-        subtitle=f"Scoring mix moved {change * 100:.1f} share points across positions from 2025–26 to 2026–27.",
+        headline=f"{target.get('short')}: A New Identity",
+        subtitle=f"Positional shares moved by {change * 100:.1f} percentage points in total from {first['season_label']} to {second['season_label']}.",
         findings=[
-            f"Guards: {before['guard_share']*100:.1f}% → {(now.get('guard_share') or 0)*100:.1f}%.",
-            f"Forwards: {before['forward_share']*100:.1f}% → {(now.get('forward_share') or 0)*100:.1f}%.",
-            f"Centers: {before['center_share']*100:.1f}% → {(now.get('center_share') or 0)*100:.1f}%.",
+            f"Guards: {(before.get('guard_share') or 0) * 100:.1f}% to {(after.get('guard_share') or 0) * 100:.1f}%.",
+            f"Forwards: {(before.get('forward_share') or 0) * 100:.1f}% to {(after.get('forward_share') or 0) * 100:.1f}%.",
+            f"Centers: {(before.get('center_share') or 0) * 100:.1f}% to {(after.get('center_share') or 0) * 100:.1f}%.",
         ],
         sample_count="1 team",
-        sample_rest="2025–26 vs 2026–27 · two normalized seasons",
+        sample_rest=f"{first['season_label']} vs {second['season_label']} | completed seasons",
         units="share of positional scoring",
-        qualifications=_base_qualifications(spec, config, None),
+        qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; the active partial season is excluded."]),
         warnings=[],
-        chart_data={"rows": rows, "segments": segments, "note": ""},
-        distinctiveness=_effect_score(change * 4),
-        reliability=70,
+        chart_data={"rows": rows, "segments": segments, "note": "Completed seasons only."},
+        distinctiveness=_effect_score(change * 100),
+        reliability=80,
     ))
 
 
 def calc_team_history_ranked(spec: dict, bundle: dict, config: dict) -> dict:
     entries = []
-    for team in bundle.get("teams") or []:
-        current = _team_metric(team, "ppp_diff_per100")
-        if current is not None:
-            entries.append({"label": f"{team['short']} · 2026–27", "value": current, "highlight": False})
-        previous = (team.get("previous") or {}).get("ppp_diff")
-        if previous is not None:
-            entries.append({"label": f"{team['short']} · 2025–26", "value": previous * 100, "highlight": False})
+    selected_team_ids = set()
+    for value in config.get("highlight_team_ids") or []:
+        try:
+            selected_team_ids.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    min_games = safe_float(config.get("min_games"), 5) or 5
+    for entry in _history_team_rows(bundle):
+        if entry.get("ppp_diff") is None or not entry.get("complete"):
+            continue
+        if (safe_float(entry.get("games")) or 0) < min_games:
+            continue
+        entries.append({
+            "label": f"{entry.get('short') or entry.get('name')} | {entry.get('season_label')}",
+            "value": entry["ppp_diff"] * 100,
+            "team_id": entry.get("team_id"),
+            "highlight": entry.get("team_id") in selected_team_ids,
+            "detail": f"{entry.get('wins', 0):.0f}-{entry.get('losses', 0):.0f} | {entry.get('games', 0):.0f} games" if entry.get("wins") is not None and entry.get("losses") is not None else "",
+        })
     if not entries:
-        return _blocked_result(spec, "No PPP differential history is available.", "blocked_missing_data")
+        return _blocked_result(spec, "No completed team-season PPP differentials are cached.", "blocked_missing_ingestion")
     entries.sort(key=lambda item: item["value"], reverse=True)
-    entries = entries[:15]
-    entries[0]["highlight"] = True
+    entries = entries[:12]
+    for index, entry in enumerate(entries):
+        entry["highlight"] = bool(entry.get("highlight")) or index < 3
+        if index >= 3:
+            entry["detail"] = ""
     values = [item["value"] for item in entries]
+    top = entries[0]
     return _available_result(spec, _make_result(
         spec,
-        headline=f"{entries[0]['label'].split(' · ')[0]} Owns the Best PPP Differential of the Two Seasons",
-        subtitle=f"{entries[0]['label']} {entries[0]['value']:+.1f} per 100; {len(entries)} team-seasons in view.",
+        headline=f"{top['label'].split(' | ')[0]} Owns the Best PPP Differential of the Completed Seasons",
+        subtitle=f"{top['label']} {top['value']:+.1f} per 100; {len(entries)} completed team-seasons in view.",
         findings=[f"{item['label']}: {item['value']:+.1f} per 100." for item in entries[:3]],
         sample_count=f"{len(entries)} team-seasons",
-        sample_rest="2025–26 and 2026–27 only · normalized team seasons",
+        sample_rest="completed team seasons only; active partial season excluded",
         units="PPP differential per 100 possessions",
-        qualifications=_base_qualifications(spec, config, None, ["Two normalized seasons; no longer historical span is claimed."]),
-        warnings=[spec.get("status_note") or "Two normalized team seasons only."],
-        chart_data={"rows": entries, "fmt": "signed1", "diverging": True, "note": spec.get("status_note", "")},
-        distinctiveness=_effect_score(_z_score(values, entries[0]["value"])),
-        reliability=75,
+        qualifications=_base_qualifications(spec, config, None, ["Completed team seasons only; no current partial season is ranked."]),
+        warnings=[],
+        chart_data={"rows": entries, "fmt": "signed1", "diverging": True, "note": "Completed team seasons only."},
+        distinctiveness=_effect_score(_z_score(values, top["value"])),
+        reliability=90,
     ))
 
 
 def calc_league_timeline(spec: dict, bundle: dict, config: dict) -> dict:
-    history = bundle.get("league_history") or []
+    seasons = _history_window(bundle, config, default=10, minimum=4)
+    if len(seasons) < 4:
+        return _blocked_result(spec, "Fewer than four completed seasons are cached.", "blocked_missing_ingestion")
     metrics = spec["params"].get("metrics", ["pace"])
-    if len(history) < 2:
-        return _blocked_result(spec, "Fewer than two normalized league seasons are available.", "blocked_missing_data")
-    history = history[-2:]
-    labels = [
-        item["season"].replace("2025-2026", "2025-26").replace("2026-2027", "2026-27")
-        for item in history
-    ]
-    normalized = len(metrics) > 1
+    labels = [season["season_label"] for season in seasons]
+    indexed = len(metrics) > 1 or "three_rate" in metrics
+    colors = ["var(--primary)", "var(--highlight)", "var(--text)"]
     series = []
-    for metric in metrics:
-        values = [item.get(f"avg_{metric}") for item in history]
+    findings = []
+    for index, metric in enumerate(metrics):
+        if metric == "three_rate":
+            values = [season.get("three_rate") for season in seasons]
+        else:
+            values = [season.get(f"avg_{metric}") for season in seasons]
         if any(value is None for value in values):
             continue
-        if normalized:
-            base_value = values[0] or 1
-            points = [round(value / base_value * 100, 2) for value in values]
-            label = f"League {metric.upper()} index"
+        if metric == "three_rate":
+            label = "League 3PA rate index" if indexed else "League 3PA rate"
+        elif metric == "ppp":
+            label = "League PPP index" if indexed else "League PPP"
+        else:
+            label = f"League {metric.upper()} index" if indexed else f"League {metric.upper()}"
+        if indexed:
+            base = values[0] or 1
+            points = [round(value / base * 100, 2) for value in values]
         else:
             points = values
-            label = f"League {metric.upper()}"
         series.append({
             "label": label,
-            "color": "var(--primary)" if metric == "ppp" else "var(--highlight)",
+            "color": colors[index % len(colors)],
             "points": points,
             "highlight": True,
         })
+        if metric == "three_rate":
+            findings.append(f"League three-point attempt rate: {values[0]:.1%} to {values[-1]:.1%} of field-goal attempts.")
+        elif metric == "ppp":
+            findings.append(f"League points per possession: {values[0]:.3f} to {values[-1]:.3f}.")
+        else:
+            findings.append(f"League average pace: {values[0]:.1f} to {values[-1]:.1f}.")
     if not series:
-        return _blocked_result(spec, "No named league metric is available for the two seasons.", "blocked_missing_data")
-    if normalized:
-        fmt = "dec1"
-        y_label = "INDEX · 2025–26 = 100"
-        note = "Pace and PPP are indexed to 2025–26 = 100 so different units share one axis. Historical three-point volume is unavailable."
-        headline = "League Pace and Efficiency: Two Normalized Seasons"
-        subtitle = "2025–26 → 2026–27 · pace and PPP indexed to 100; threes unavailable."
-    else:
-        fmt = "dec3"
-        y_label = "LEAGUE AVERAGE PPP"
-        note = "Two normalized seasons only."
-        first_value = history[0].get("avg_ppp")
-        last_value = history[-1].get("avg_ppp")
-        direction = "rose" if last_value is not None and first_value is not None and last_value > first_value else "fell"
-        headline = f"League PPP {direction.capitalize()} Across Two Normalized Seasons"
-        subtitle = f"2025–26 {first_value:.3f} → 2026–27 {last_value:.3f}." if first_value is not None and last_value is not None else "Two normalized league seasons."
+        return _blocked_result(spec, "No configured league metric is available for the completed seasons.", "blocked_missing_data")
+    fmt = "dec1" if indexed else "dec3"
+    y_label = f"INDEX | {labels[0]} = 100" if indexed else "LEAGUE POINTS PER POSSESSION"
+    note = (
+        f"Completed seasons only; indexed to {labels[0]} = 100."
+        if indexed else "Completed seasons only; active partial season excluded."
+    )
     changes = [abs(item["points"][-1] - item["points"][0]) for item in series if len(item["points"]) > 1]
-    findings = [
-        f"{item['season_label']}: pace {item.get('avg_pace', 0):.1f}, PPP {item.get('avg_ppp', 0):.3f}."
-        for item in history
-    ]
+    headline = "How the Game Changed: Pace, Efficiency and the Three" if indexed else "Is Scoring Getting Easier? A Completed-Season View"
     return _available_result(spec, _make_result(
         spec,
         headline=headline,
-        subtitle=subtitle,
+        subtitle=f"{labels[0]} to {labels[-1]} | {len(seasons)} completed seasons | {'indexed to ' + labels[0] + ' = 100' if indexed else 'league points per possession'}.",
         findings=findings,
-        sample_count="2 seasons",
-        sample_rest="20 teams per season · normalized team data",
-        units="league average pace and points per possession",
-        qualifications=_base_qualifications(spec, config, None, ["Historical three-point volume is unavailable and is not fabricated."]),
-        warnings=[spec.get("status_note") or "Two normalized seasons only; three-point history is unavailable."],
+        sample_count=f"{len(seasons)} seasons",
+        sample_rest=f"{labels[0]} to {labels[-1]} | completed seasons",
+        units="indexed league pace, points per possession and three-point rate" if indexed else "league points per possession",
+        qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; the active partial season is excluded."]),
+        warnings=[],
         chart_data={
-            "band": {"left": labels[0], "middle": "LEAGUE CHANGE", "right": labels[-1]},
+            "band": {"left": labels[0], "middle": "COMPLETED SEASONS", "right": labels[-1]},
+            "legend": indexed,
             "x_labels": labels,
+            "x_label_step": 2,
             "series": series,
-            "x_label": "SEASON",
+            "x_label": "COMPLETED SEASON",
             "y_label": y_label,
             "fmt": fmt,
             "note": note,
         },
-        distinctiveness=_effect_score(max(changes) * (1 if normalized else 40)),
-        reliability=65,
+        distinctiveness=_effect_score(max(changes) * (1 if indexed else 40)),
+        reliability=95,
     ))
 
 
@@ -1335,25 +1537,6 @@ def calc_player_scatter(spec: dict, bundle: dict, config: dict) -> dict:
             f"{top_assists['player']['last']}: {top_assists['x']:.1f} AST.",
             f"{len(rows)} players qualify for the assist comparison.",
         ]
-    elif mode == "scoring_sd":
-        top_scorers = sorted(rows, key=lambda row: row["x"], reverse=True)[: max(8, len(rows) // 4)]
-        steadiest = min(top_scorers, key=lambda row: row["y"])
-        wildest = max(rows, key=lambda row: row["y"])
-        highlight_ids = {steadiest["player"]["id"], wildest["player"]["id"]}
-        labels = {
-            steadiest["player"]["id"]: f"{steadiest['player']['last']} {steadiest['x']:.1f} PPG",
-            wildest["player"]["id"]: f"{wildest['player']['last']} {wildest['y']:.1f} SD",
-        }
-        headline = f"{steadiest['player']['last']} Delivers Night After Night at {steadiest['x']:.1f} PPG"
-        subtitle = (
-            f"Lowest scoring standard deviation among the top scoring group. "
-            f"{wildest['player']['last']} has the widest game-to-game range at {wildest['y']:.1f} SD."
-        )
-        findings = [
-            f"{steadiest['player']['last']}: {steadiest['x']:.1f} PPG, {steadiest['y']:.1f} SD.",
-            f"{wildest['player']['last']}: {wildest['y']:.1f} SD.",
-            "SD is derived from the source scoring coefficient of variation.",
-        ]
     points = [
         {
             "label": labels.get(row["player"]["id"]),
@@ -1416,23 +1599,18 @@ def calc_player_scatter(spec: dict, bundle: dict, config: dict) -> dict:
 def calc_player_ranked(spec: dict, bundle: dict, config: dict) -> dict:
     params = spec["params"]
     metric = params["metric"]
+    if metric in ("team_scoring_share", "team_assist_share"):
+        return _blocked_result(
+            spec,
+            "Share in games played requires exact player participation and team totals in those games. "
+            "Those game logs exist upstream but are not ingested; the Studio does not multiply per-game averages "
+            "by estimated games played.",
+            "blocked_missing_ingestion",
+        )
     players = _filter_players(bundle, config, position=params.get("position"), attempt_key="shot_attempts")
-    teams = _team_map(bundle)
     rows = []
     for player in players:
-        value = None
-        if metric in ("team_scoring_share", "team_assist_share"):
-            team = teams.get(player.get("team_id"))
-            gp = player.get("games_played")
-            agg = (team or {}).get("aggregate") or {}
-            games = (team or {}).get("games_played") or 0
-            if team and gp and games:
-                if metric == "team_scoring_share" and agg.get("ppg"):
-                    value = (safe_float(player["stats"].get("score"), 0) * gp) / (agg["ppg"] * games)
-                if metric == "team_assist_share" and agg.get("apg"):
-                    value = (safe_float(player["stats"].get("assistances"), 0) * gp) / (agg["apg"] * games)
-        else:
-            value = _player_metric(player, metric)
+        value = _player_metric(player, metric)
         if value is not None:
             rows.append({"player": player, "value": value})
     if not rows:
@@ -1622,36 +1800,613 @@ def calc_player_50_40_90(spec: dict, bundle: dict, config: dict) -> dict:
     ))
 
 
-def calc_player_cv_histogram(spec: dict, bundle: dict, config: dict) -> dict:
-    players = _filter_players(bundle, config)
-    rows = [player for player in players if _player_metric(player, "cv") is not None]
+def _history_player_groups(bundle: dict) -> dict[int, list[dict]]:
+    groups: dict[int, list[dict]] = {}
+    for row in _history_player_rows(bundle):
+        if row.get("player_id") is None or not row.get("season"):
+            continue
+        groups.setdefault(int(row["player_id"]), []).append(row)
+    for rows in groups.values():
+        rows.sort(key=lambda row: row.get("season") or "")
+    return groups
+
+
+def _current_players_by_api(bundle: dict) -> dict[int, dict]:
+    return {
+        int(player["player_id"]): player
+        for player in bundle.get("players") or []
+        if player.get("player_id") is not None
+    }
+
+
+def _target_history_player(bundle: dict, config: dict) -> tuple[dict | None, list[dict], int | None]:
+    groups = _history_player_groups(bundle)
+    current_by_api = _current_players_by_api(bundle)
+    selected = config.get("highlight_player_ids") or []
+    if selected:
+        try:
+            current_id = int(selected[0])
+        except (TypeError, ValueError):
+            current_id = None
+        current = next(
+            (player for player in bundle.get("players") or [] if player.get("id") == current_id),
+            None,
+        )
+        api_id = current.get("player_id") if current else None
+        if api_id is None:
+            return None, [], None
+        return current, groups.get(int(api_id), []), int(api_id)
+    candidates = []
+    for api_id, rows in groups.items():
+        if len(rows) < 2:
+            continue
+        current = current_by_api.get(api_id)
+        score = safe_float(((current or {}).get("stats") or {}).get("score"), 0) or 0
+        candidates.append((1 if current else 0, len(rows), score, api_id, current, rows))
+    if not candidates:
+        return None, [], None
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    _, _, _, api_id, current, rows = candidates[0]
+    return current, rows, api_id
+
+
+def _history_player_name(current: dict | None, rows: list[dict]) -> str:
+    if current:
+        return current.get("name") or current.get("last") or "Player"
+    if rows:
+        return rows[-1].get("name") or rows[-1].get("last") or "Player"
+    return "Player"
+
+
+def _history_player_series(rows: list[dict], key: str, *, min_games: float = 5, scale: float = 1.0, min_attempts: float = 0, min_minutes: float = 0) -> list[dict]:
+    out = []
+    for row in rows:
+        games = safe_float(row.get("games"))
+        if games is None or games < min_games:
+            continue
+        minutes = safe_float(row.get("minutes"))
+        if min_minutes and (minutes is None or minutes < min_minutes):
+            continue
+        value = safe_float(row.get(key))
+        if value is None:
+            continue
+        if min_attempts:
+            attempts = safe_float(row.get("shot_attempts"))
+            if attempts is None or attempts < min_attempts:
+                continue
+        out.append({
+            "season": row.get("season"),
+            "season_label": row.get("season_label"),
+            "value": value * scale,
+            "row": row,
+        })
+    return out
+
+
+def _history_line_result(
+    spec: dict,
+    bundle: dict,
+    config: dict,
+    *,
+    key: str,
+    label: str,
+    fmt: str,
+    y_label: str,
+    headline_text: str,
+    note: str,
+    size_scale: float = 1.0,
+    min_games: float = 5,
+    min_attempts: float = 0,
+    extra_findings: list[str] | None = None,
+    extra_series: list[dict] | None = None,
+    units: str | None = None,
+    legend: bool = False,
+) -> dict:
+    current, rows, _ = _target_history_player(bundle, config)
+    name = _history_player_name(current, rows)
     if not rows:
-        return _blocked_result(spec, "No player has a source coefficient-of-variation value.", "blocked_missing_data")
-    values = [_player_metric(player, "cv") for player in rows]
-    low, high = min(values), max(values)
-    bin_count = int(spec["params"].get("bins", 8))
-    span = (high - low) or 1
-    bins = []
-    for index in range(bin_count):
-        start = low + span * index / bin_count
-        end = low + span * (index + 1) / bin_count
-        count = sum(1 for value in values if start <= value < end or (index == bin_count - 1 and value == end))
-        bins.append({"label": f"{start:.1f}–{end:.1f}", "count": count, "highlight": index in (0, bin_count - 1)})
-    steadiest = min(rows, key=lambda player: _player_metric(player, "cv"))
-    wildest = max(rows, key=lambda player: _player_metric(player, "cv"))
+        return _blocked_result(
+            spec,
+            f"No completed historical seasons are cached for {name}. The upstream player-season list exists; this selection has no ingested history.",
+            "blocked_missing_ingestion",
+        )
+    min_minutes = safe_float(config.get("min_minutes"), 0) or 0
+    effective_min_games = min_games if bool(config.get("qualified_only", True)) else 1
+    series = _history_player_series(rows, key, min_games=effective_min_games, scale=size_scale, min_attempts=min_attempts, min_minutes=min_minutes)
+    if len(series) < 2:
+        return _blocked_result(
+            spec,
+            f"Fewer than two completed seasons with a valid {label.lower()} value are cached for {name}.",
+            "blocked_missing_ingestion",
+        )
+    labels = [item["season_label"] for item in series]
+    points = [item["value"] for item in series]
+    values = [point for point in points if point is not None]
+    first, last = values[0], values[-1]
+    peak = max(values)
+    trough = min(values)
+    findings = [
+        f"{labels[0]}: {m4_charts.fmt_value(first, fmt)} {label.lower()}.",
+        f"{labels[-1]}: {m4_charts.fmt_value(last, fmt)} {label.lower()}.",
+        f"Peak: {m4_charts.fmt_value(peak, fmt)}; low: {m4_charts.fmt_value(trough, fmt)} across {len(series)} completed seasons.",
+    ] + (extra_findings or [])
+    mean_value = mean(values) if values else None
+    chart_series = [{
+        "label": f"{name} | {label}",
+        "color": "var(--primary)",
+        "points": points,
+        "highlight": True,
+    }]
+    for extra in extra_series or []:
+        extra_key = extra.get("key")
+        extra_label = extra.get("label") or str(extra_key)
+        extra_scale = float(extra.get("scale", 1.0) or 1.0)
+        if not extra_key:
+            continue
+        extra_values = {
+            item["season_label"]: item["value"]
+            for item in _history_player_series(
+                rows, extra_key, min_games=effective_min_games, scale=extra_scale,
+                min_attempts=min_attempts, min_minutes=min_minutes,
+            )
+        }
+        extra_points = [extra_values.get(season_label) for season_label in labels]
+        if any(point is not None for point in extra_points):
+            chart_series.append({
+                "label": f"{name} | {extra_label}",
+                "color": extra.get("color", "var(--highlight)"),
+                "points": extra_points,
+                "highlight": True,
+            })
+    trajectory_labels = [label.lower()] + [
+        str(extra.get("label") or "").lower()
+        for extra in (extra_series or [])
+        if extra.get("label")
+    ]
+    trajectory = " and ".join(trajectory_labels)
     return _available_result(spec, _make_result(
         spec,
-        headline=f"{steadiest['last']} Owns the Steadiest Scoring Profile",
-        subtitle=f"Source scoring CV ranges {low:.2f}–{high:.2f}; {steadiest['last']} {_player_metric(steadiest, 'cv'):.2f}, {wildest['last']} {_player_metric(wildest, 'cv'):.2f}.",
-        findings=[f"{steadiest['last']}: {_player_metric(steadiest, 'cv'):.2f} CV.", f"{wildest['last']}: {_player_metric(wildest, 'cv'):.2f} CV.", f"Median CV: {sorted(values)[len(values)//2]:.2f}."],
+        headline=f"{name}: {headline_text}",
+        subtitle=f"{labels[0]} to {labels[-1]} | {len(series)} completed seasons | {trajectory} trajectory.",
+        findings=findings,
+        sample_count=f"{len(series)} seasons",
+        sample_rest=f"{labels[0]} to {labels[-1]} | completed seasons",
+        units=units or label.lower(),
+        qualifications=_base_qualifications(spec, config, None, [
+            "Completed seasons only; the active partial season is excluded.",
+        ]),
+        warnings=["Small career sample; treat the shape cautiously."] if len(series) < 3 else [],
+        chart_data={
+            "x_labels": labels,
+            "series": chart_series,
+            "legend": bool(legend or extra_series),
+            "references": [{"value": mean_value, "label": "Career average", "color": "var(--muted)"}] if mean_value is not None and not extra_series else [],
+            "x_label": "COMPLETED SEASON",
+            "x_label_step": 2 if len(labels) > 8 else 1,
+            "y_label": y_label,
+            "fmt": fmt,
+            "note": note,
+        },
+        distinctiveness=_effect_score(abs(last - first) * (10 if size_scale < 10 else 2)),
+        reliability=_reliability(len(series), 6, False, 90),
+    ))
+
+
+def calc_player_career_ast(spec: dict, bundle: dict, config: dict) -> dict:
+    current, rows, _ = _target_history_player(bundle, config)
+    latest = rows[-1] if rows else {}
+    extra = []
+    if latest.get("assists") is not None:
+        extra.append(f"{latest.get('season_label')}: {latest.get('assists'):.1f} assists per game.")
+    return _history_line_result(
+        spec, bundle, config,
+        key="ast_pct", label="Assist %", fmt="dec1", y_label="ASSIST %",
+        headline_text="A Playmaking Arc",
+        note="Completed seasons only; historical assist percentage from the public player-season analytics. The active season's assist-rate field is zero in the source and is excluded.",
+        extra_findings=extra,
+    )
+
+
+def calc_player_career_minutes(spec: dict, bundle: dict, config: dict) -> dict:
+    _, rows, _ = _target_history_player(bundle, config)
+    latest = rows[-1] if rows else {}
+    extra = []
+    if latest.get("score") is not None:
+        extra.append(f"{latest.get('season_label')}: {latest.get('score'):.1f} points per game, {latest.get('usage_pct') or 0:.1f}% usage.")
+    return _history_line_result(
+        spec, bundle, config,
+        key="minutes", label="Minutes per game", fmt="dec1", y_label="MINUTES AND POINTS PER GAME",
+        headline_text="Minutes and Scoring Through the Years",
+        note="Completed seasons only; minutes and points per game share the per-game axis, not an estimate of games missed.",
+        extra_findings=extra,
+        extra_series=[{"key": "score", "label": "Points per game", "color": "var(--highlight)", "scale": 1.0}],
+        units="minutes per game and points per game",
+        legend=True,
+    )
+
+
+def calc_player_career_ts(spec: dict, bundle: dict, config: dict) -> dict:
+    _, rows, _ = _target_history_player(bundle, config)
+    latest = rows[-1] if rows else {}
+    extra = []
+    if latest.get("usage_pct") is not None:
+        extra.append(f"{latest.get('season_label')}: {latest.get('usage_pct'):.1f}% usage.")
+    return _history_line_result(
+        spec, bundle, config,
+        key="ts_pct", label="True shooting %", fmt="dec1", y_label="TRUE SHOOTING %",
+        headline_text="True Shooting Through the Years",
+        note="Completed seasons only; true-shooting progression. The current partial season is excluded.",
+        size_scale=100.0,
+        extra_findings=extra,
+    )
+
+
+def calc_player_career_scoring(spec: dict, bundle: dict, config: dict) -> dict:
+    _, rows, _ = _target_history_player(bundle, config)
+    latest = rows[-1] if rows else {}
+    extra = []
+    if latest.get("ts_pct") is not None:
+        extra.append(f"{latest.get('season_label')}: {latest.get('ts_pct') * 100:.1f}% true shooting, {latest.get('usage_pct') or 0:.1f}% usage.")
+    return _history_line_result(
+        spec, bundle, config,
+        key="score", label="Points per game", fmt="dec1", y_label="POINTS PER GAME",
+        headline_text="A Ten-Season Scoring Arc",
+        note="Completed seasons only; per-game scoring arc. No career points total is inferred from a rounded average.",
+        extra_findings=extra,
+    )
+
+
+def _profile_payload(peak: dict, all_rows: list[dict], label: str = "") -> dict:
+    season_rows = [
+        row for row in all_rows
+        if row.get("season") == peak.get("season") and (safe_float(row.get("games")) or 0) >= 5
+    ]
+
+    def percentile(key: str) -> float:
+        values = [safe_float(row.get(key)) for row in season_rows if safe_float(row.get(key)) is not None]
+        return _pct_rank(values, safe_float(peak.get(key)))
+
+    stats = []
+    for stat_label, key, fmt in (
+        ("POINTS PER GAME", "score", "dec1"),
+        ("TRUE SHOOTING %", "ts_pct", "pct1"),
+        ("USAGE %", "usage_pct", "raw1"),
+        ("MINUTES PER GAME", "minutes", "dec1"),
+    ):
+        value = safe_float(peak.get(key))
+        if value is None:
+            continue
+        stats.append({
+            "label": stat_label,
+            "value": m4_charts.fmt_value(value, fmt),
+            "percentile": percentile(key),
+        })
+    return {
+        "mark": peak.get("mark"),
+        "name": peak.get("name"),
+        "subtitle": f"{peak.get('season_label')} | {peak.get('team_short')}",
+        "stats": stats,
+        "label": label,
+    }
+
+
+def calc_player_peak_profile(spec: dict, bundle: dict, config: dict) -> dict:
+    current, rows, api_id = _target_history_player(bundle, config)
+    name = _history_player_name(current, rows)
+    min_minutes = safe_float(config.get("min_minutes"), 0) or 0
+    min_games = 5 if bool(config.get("qualified_only", True)) else 1
+    qualified = [
+        row for row in rows
+        if (safe_float(row.get("games")) or 0) >= min_games
+        and safe_float(row.get("score")) is not None
+        and (not min_minutes or (safe_float(row.get("minutes")) or 0) >= min_minutes)
+    ]
+    if not qualified:
+        return _blocked_result(
+            spec,
+            f"No completed season with at least five games is cached for {name}.",
+            "blocked_missing_ingestion",
+        )
+    target_peak = max(qualified, key=lambda row: safe_float(row.get("score")) or 0)
+    target_vector = [
+        safe_float(target_peak.get("ts_pct")),
+        safe_float(target_peak.get("usage_pct")),
+        safe_float(target_peak.get("score")),
+        safe_float(target_peak.get("assists")),
+        safe_float(target_peak.get("minutes")),
+    ]
+    if any(value is None for value in target_vector):
+        return _blocked_result(spec, "The target peak season has incomplete comparison metrics.", "blocked_missing_data")
+
+    candidates = []
+    for player_api, player_rows in _history_player_groups(bundle).items():
+        if player_api == api_id:
+            continue
+        valid = [
+            row for row in player_rows
+            if (safe_float(row.get("games")) or 0) >= 5
+            and all(safe_float(row.get(key)) is not None for key in ("ts_pct", "usage_pct", "score", "assists", "minutes"))
+        ]
+        if not valid:
+            continue
+        peak = max(valid, key=lambda row: safe_float(row.get("score")) or 0)
+        vector = [
+            safe_float(peak.get("ts_pct")),
+            safe_float(peak.get("usage_pct")),
+            safe_float(peak.get("score")),
+            safe_float(peak.get("assists")),
+            safe_float(peak.get("minutes")),
+        ]
+        candidates.append((peak, vector))
+    if not candidates:
+        return _blocked_result(spec, "No comparison peak seasons are cached.", "blocked_missing_ingestion")
+    spreads = []
+    for index in range(len(target_vector)):
+        column = [vector[index] for _, vector in candidates if vector[index] is not None]
+        spreads.append(pstdev(column) if len(column) > 1 else 0)
+    peer_peak, distance = min(
+        ((peak, _standardized_distance(target_vector, vector, spreads)) for peak, vector in candidates),
+        key=lambda item: item[1],
+    )
+    target_profile = _profile_payload(target_peak, _history_player_rows(bundle), "Peak season")
+    peer_profile = _profile_payload(peer_peak, _history_player_rows(bundle), "Closest peak")
+    if len(target_profile["stats"]) < 3 or len(peer_profile["stats"]) < 3:
+        return _blocked_result(spec, "One of the peak seasons has too few complete profile metrics.", "blocked_missing_data")
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"{target_peak.get('name')} vs {peer_peak.get('name')}: Prime vs Prime",
+        subtitle=(
+            f"{target_peak.get('season_label')} vs {peer_peak.get('season_label')} | "
+            f"closest peak-season profile by standardized per-game distance."
+        ),
+        findings=[
+            f"{target_peak.get('name')} {target_peak.get('season_label')}: {target_peak.get('score'):.1f} points, "
+            f"{target_peak.get('ts_pct') * 100:.1f}% true shooting, {target_peak.get('usage_pct') or 0:.1f}% usage.",
+            f"{peer_peak.get('name')} {peer_peak.get('season_label')}: {peer_peak.get('score'):.1f} points, "
+            f"{peer_peak.get('ts_pct') * 100:.1f}% true shooting, {peer_peak.get('usage_pct') or 0:.1f}% usage.",
+            f"Peak seasons selected by points per game; distance {distance:.2f}.",
+        ],
+        sample_count="2 peak seasons",
+        sample_rest="completed seasons only; minimum 5 games",
+        units="points per game, true shooting %, usage %, minutes per game",
+        qualifications=_base_qualifications(spec, config, None, [
+            "Completed seasons only; peak ranked by points per game.",
+            "Percentile bars rank qualified players within each peak season, not across eras.",
+        ]),
+        warnings=[],
+        chart_data={
+            "profiles": [target_profile, peer_profile],
+            "note": "Two peak seasons side by side; percentile bars are season-relative.",
+        },
+        distinctiveness=_effect_score(distance * 25),
+        reliability=85,
+    ))
+
+
+def calc_player_age_similarity(spec: dict, bundle: dict, config: dict) -> dict:
+    current, rows, api_id = _target_history_player(bundle, config)
+    name = _history_player_name(current, rows)
+    target_row = rows[-1] if rows else None
+    age = safe_float((current or {}).get("stats", {}).get("age")) if current else None
+    if age is None and target_row:
+        age = safe_float(target_row.get("age"))
+    if age is None:
+        return _blocked_result(spec, f"No age is available for {name}.", "blocked_missing_data")
+
+    def current_vector(player: dict) -> list[float | None]:
+        stats = player.get("stats") or {}
+        return [
+            safe_float(stats.get("ts_pct")),
+            safe_float(stats.get("usage_pct")),
+            safe_float(stats.get("score")),
+            safe_float(stats.get("assistances")),
+            safe_float(stats.get("time_played")),
+        ]
+
+    def history_vector(row: dict) -> list[float | None]:
+        return [
+            safe_float(row.get("ts_pct")),
+            safe_float(row.get("usage_pct")),
+            safe_float(row.get("score")),
+            safe_float(row.get("assists")),
+            safe_float(row.get("minutes")),
+        ]
+
+    target_vector = current_vector(current) if current else history_vector(target_row or {})
+    if any(value is None for value in target_vector):
+        return _blocked_result(spec, f"The current profile for {name} is incomplete.", "blocked_missing_data")
+    min_minutes = safe_float(config.get("min_minutes"), 0) or 0
+    peers = []
+    for row in _history_player_rows(bundle):
+        if api_id is not None and row.get("player_id") == api_id:
+            continue
+        if abs((safe_float(row.get("age")) or -99) - age) > 0.01:
+            continue
+        if (safe_float(row.get("games")) or 0) < (5 if bool(config.get("qualified_only", True)) else 1):
+            continue
+        if min_minutes and (safe_float(row.get("minutes")) or 0) < min_minutes:
+            continue
+        vector = history_vector(row)
+        if any(value is None for value in vector):
+            continue
+        peers.append({"row": row, "vector": vector})
+    if len(peers) < 3:
+        return _blocked_result(spec, f"Fewer than three historical player-seasons at age {age:.0f} are cached.", "blocked_missing_ingestion")
+    spreads = []
+    for index in range(len(target_vector)):
+        column = [peer["vector"][index] for peer in peers if peer["vector"][index] is not None]
+        spreads.append(pstdev(column) if len(column) > 1 else 0)
+    ranked = []
+    for peer in peers:
+        ranked.append({
+            **peer,
+            "distance": _standardized_distance(target_vector, peer["vector"], spreads),
+        })
+    ranked.sort(key=lambda item: item["distance"])
+    matches = []
+    for item in ranked[:5]:
+        row = item["row"]
+        matches.append({
+            "name": f"{row.get('name')} | {row.get('season_label')}",
+            "score": f"{max(0, 100 - item['distance'] * 35):.0f}%",
+            "shared": [
+                {"label": "TS%", "value": f"{(safe_float(row.get('ts_pct')) or 0) * 100:.1f}%"},
+                {"label": "USG%", "value": f"{safe_float(row.get('usage_pct')) or 0:.1f}%"},
+                {"label": "PPG", "value": f"{safe_float(row.get('score')) or 0:.1f}"},
+            ],
+        })
+    target_stats = [
+        {"label": "TRUE SHOOTING", "value": f"{target_vector[0] * 100:.1f}%"},
+        {"label": "USAGE", "value": f"{target_vector[1]:.1f}%"},
+        {"label": "POINTS", "value": f"{target_vector[2]:.1f}"},
+        {"label": "ASSISTS", "value": f"{target_vector[3]:.1f}"},
+        {"label": "MINUTES", "value": f"{target_vector[4]:.1f}"},
+    ]
+    target_mark = (current or {}).get("mark") or (target_row or {}).get("mark") or ""
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"{name} at {age:.0f}: Same Age, Different Eras",
+        subtitle=f"Nearest completed-season peers at age {age:.0f}; standardized across true shooting, usage, points, assists and minutes.",
+        findings=[
+            f"Closest peer: {matches[0]['name']} ({matches[0]['score']} similarity)." if matches else "",
+            f"Second: {matches[1]['name']}." if len(matches) > 1 else "",
+            f"{len(peers)} historical player-seasons at age {age:.0f} form the peer pool.",
+        ],
+        sample_count=f"{len(peers)} peer seasons",
+        sample_rest=f"completed seasons only; age {age:.0f}; current player {name}",
+        units="standardized distance across per-game player metrics",
+        qualifications=_base_qualifications(spec, config, None, ["Completed seasons only; peers at the same age; descriptive similarity."]),
+        warnings=[],
+        chart_data={
+            "target": {
+                "mark": target_mark,
+                "name": name,
+                "subtitle": f"{age:.0f} years old | {'current season' if current else target_row.get('season_label') if target_row else ''}",
+                "stats": target_stats,
+            },
+            "matches": matches,
+            "note": "Distance is standardized; lower distance means a closer statistical peer.",
+        },
+        distinctiveness=70,
+        reliability=_reliability(len(peers), 20),
+    ))
+
+
+def calc_player_history_ts_ranked(spec: dict, bundle: dict, config: dict) -> dict:
+    min_attempts = safe_float(config.get("min_attempts"), spec.get("params", {}).get("min_attempts", 150)) or 150
+    min_minutes = safe_float(config.get("min_minutes"), 0) or 0
+    min_games = 5 if bool(config.get("qualified_only", True)) else 1
+    rows = []
+    for row in _history_player_rows(bundle):
+        if (safe_float(row.get("games")) or 0) < min_games:
+            continue
+        if min_minutes and (safe_float(row.get("minutes")) or 0) < min_minutes:
+            continue
+        attempts = safe_float(row.get("shot_attempts"))
+        ts = safe_float(row.get("ts_pct"))
+        if attempts is None or attempts < min_attempts or ts is None:
+            continue
+        rows.append((row, ts))
+    if not rows:
+        return _blocked_result(spec, "No completed player-season clears the shooting-attempt floor.", "blocked_missing_ingestion")
+    rows.sort(key=lambda item: item[1], reverse=True)
+    rows = rows[: int(spec.get("params", {}).get("top_n", 12))]
+    entries = []
+    for index, (row, ts) in enumerate(rows):
+        entries.append({
+            "label": f"{row.get('last')} | {row.get('season_label')}",
+            "value": ts,
+            "detail": row.get("team_short") or "",
+            "highlight": index < 3,
+        })
+    top = entries[0]
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"{top['label'].split(' | ')[0]} Owns the Best Historical Shooting Season",
+        subtitle=f"{top['label']} at {top['value'] * 100:.1f}% true shooting; minimum {min_attempts:.0f} shot attempts and {min_games} games.",
+        findings=[f"{entry['label']}: {entry['value'] * 100:.1f}% true shooting." for entry in entries[:3]],
+        sample_count=f"{len(entries)} player-seasons",
+        sample_rest=f"completed seasons only; min {min_attempts:.0f} shot attempts and {min_games} games",
+        units="true shooting %",
+        qualifications=_base_qualifications(spec, config, None, [f"Completed seasons only; minimum {min_attempts:.0f} shot attempts and {min_games} games."]),
+        warnings=[],
+        chart_data={"rows": entries, "fmt": "pct1", "note": "Completed seasons only."},
+        distinctiveness=_effect_score(_z_score([entry["value"] for entry in entries], top["value"])),
+        reliability=90,
+    ))
+
+
+def calc_player_ast_usage_history(spec: dict, bundle: dict, config: dict) -> dict:
+    seasons = _completed_league_seasons(bundle)
+    if not seasons:
+        return _blocked_result(spec, "No completed season is cached for the assist-rate fallback.", "blocked_missing_ingestion")
+    season = seasons[-1]
+    min_minutes = safe_float(config.get("min_minutes"), 12) or 12
+    min_games = 5 if bool(config.get("qualified_only", True)) else 1
+    rows = []
+    for player in _history_player_rows(bundle):
+        if player.get("season") != season.get("season"):
+            continue
+        if (safe_float(player.get("games")) or 0) < min_games:
+            continue
+        minutes = safe_float(player.get("minutes"))
+        ast_pct = safe_float(player.get("ast_pct"))
+        usage = safe_float(player.get("usage_pct"))
+        if minutes is None or minutes < min_minutes or ast_pct is None or usage is None:
+            continue
+        rows.append((player, ast_pct, usage))
+    if not rows:
+        return _blocked_result(spec, "No completed-season player has both assist rate and usage.", "blocked_missing_data")
+    selected = config.get("highlight_player_ids") or []
+    focus_api = None
+    if selected:
+        try:
+            selected_id = int(selected[0])
+        except (TypeError, ValueError):
+            selected_id = None
+        current = next((player for player in bundle.get("players") or [] if player.get("id") == selected_id), None)
+        focus_api = current.get("player_id") if current else None
+    highlights = {row[0].get("player_id") for row in rows if row[0].get("player_id") == focus_api}
+    if not highlights:
+        highlights = {row[0].get("player_id") for row in sorted(rows, key=lambda item: item[2], reverse=True)[:2]}
+    labels = {
+        row[0].get("player_id"): f"{row[0].get('last')} {row[1]:.1f}% AST"
+        for row in rows if row[0].get("player_id") in highlights
+    }
+    top = max(rows, key=lambda item: item[2])
+    return _available_result(spec, _make_result(
+        spec,
+        headline=f"Assist Rate vs Usage in {season.get('season_label')}",
+        subtitle=f"Latest completed season. {top[0].get('last')} carries {top[2]:.1f}% usage at {top[1]:.1f}% assist rate.",
+        findings=[
+            f"{row[0].get('last')}: {row[1]:.1f}% assist rate, {row[2]:.1f}% usage."
+            for row in sorted(rows, key=lambda item: item[1], reverse=True)[:3]
+        ],
         sample_count=f"{len(rows)} players",
-        sample_rest=f"min {config.get('min_minutes', 0)} MPG · source CV · {bundle['source']['season_label']}",
-        units="scoring coefficient of variation",
-        qualifications=_base_qualifications(spec, config, None),
-        warnings=[spec.get("status_note") or "Source-provided CV; player game logs are not independently reconstructed."],
-        chart_data={"bins": bins, "x_label": "SCORING COEFFICIENT OF VARIATION", "y_label": "PLAYERS", "note": spec.get("status_note", "")},
-        distinctiveness=_effect_score(_z_score(values, _player_metric(wildest, "cv"))),
-        reliability=_reliability(len(rows), 150, True),
+        sample_rest=f"{season.get('season_label')} completed season; min {min_games} games and {min_minutes:.0f} MPG",
+        units="assist % vs usage %",
+        qualifications=_base_qualifications(spec, config, None, [
+            "The active season's ast_pct is zero for every player in the source; this uses the latest completed season with a real field.",
+        ]),
+        warnings=[],
+        chart_data={
+            "points": [
+                {
+                    "label": labels.get(row[0].get("player_id")),
+                    "x": row[1],
+                    "y": row[2],
+                    "highlight": row[0].get("player_id") in highlights,
+                }
+                for row in rows
+            ],
+            "x_label": "ASSIST %",
+            "y_label": "USAGE %",
+            "x_fmt": "dec1",
+            "y_fmt": "dec1",
+            "note": "Completed season only; zero assist-rate values are kept as real zeroes, not treated as missing.",
+        },
+        distinctiveness=_effect_score(_z_score([row[2] for row in rows], top[2])),
+        reliability=_reliability(len(rows), 200),
     ))
 
 
@@ -1784,29 +2539,56 @@ def calc_matchup_position_edge(spec: dict, bundle: dict, config: dict) -> dict:
     away_allow = safe_float((away.get("positional") or {}).get(allowed_key))
     away_off = safe_float((away.get("positional") or {}).get(key))
     home_allow = safe_float((home.get("positional") or {}).get(allowed_key))
-    rows = [
-        {"label": home["short"], "left": home_off, "right": away_allow, "highlight": True},
-        {"label": away["short"], "left": away_off, "right": home_allow, "highlight": True},
-    ]
+    if any(value is None for value in (home_off, away_allow, away_off, home_allow)):
+        return _blocked_result(spec, f"The confirmed fixture is missing one of the {position} positional values.", "blocked_missing_data")
     label = position.title()
+    date_label = m3._date_label(game.get("date"))
+    fixture_label = f"{home['short']} vs {away['short']} · {date_label} · Round {game.get('round')}"
+    rows = [
+        {
+            "label": home["short"],
+            "mark": home["mark"],
+            "meta": f"HOME vs {away['short']} · {date_label}",
+            "left": home_off,
+            "right": away_allow,
+            "highlight": True,
+        },
+        {
+            "label": away["short"],
+            "mark": away["mark"],
+            "meta": f"AWAY at {home['short']} · {date_label}",
+            "left": away_off,
+            "right": home_allow,
+            "highlight": True,
+        },
+    ]
     return _available_result(spec, _make_result(
         spec,
         headline=f"{home['short']} vs {away['short']}: The {label} Matchup",
-        subtitle=f"{home['short']} {home_off:.3f} {label.lower()} PPP vs {away['short']} allowing {away_allow:.3f}. Reverse: {away_off:.3f} vs {home_allow:.3f}.",
-        findings=[f"{home['short']} {label.lower()} offense: {home_off:.3f}.", f"{away['short']} allows {away_allow:.3f}.", f"{away['short']} {label.lower()} offense: {away_off:.3f}; {home['short']} allows {home_allow:.3f}."],
+        subtitle=(
+            f"{home['short']} score {m4_charts.fmt_value(home_off, 'dec3')} {label.lower()} points per possession; "
+            f"{away['short']} allow {m4_charts.fmt_value(away_allow, 'dec3')}. "
+            f"{away['short']} score {m4_charts.fmt_value(away_off, 'dec3')}; {home['short']} allow {m4_charts.fmt_value(home_allow, 'dec3')}."
+        ),
+        findings=[
+            f"{fixture_label}.",
+            f"{home['short']} {label.lower()} offense: {m4_charts.fmt_value(home_off, 'dec3')}; {away['short']} allow {m4_charts.fmt_value(away_allow, 'dec3')}.",
+            f"{away['short']} {label.lower()} offense: {m4_charts.fmt_value(away_off, 'dec3')}; {home['short']} allow {m4_charts.fmt_value(home_allow, 'dec3')}.",
+        ],
         sample_count="2 teams",
-        sample_rest=f"points per team possession · {bundle['source']['season_label']}",
+        sample_rest=f"completed games only · confirmed fixture {date_label}",
         units="points per team possession; positional denominator",
         qualifications=_base_qualifications(spec, config, game),
         warnings=[],
         chart_data={
             "rows": rows,
-            "entity_label": "TEAM",
-            "scale_label": f"{label.upper()} PPP",
-            "left_label": "OWN OFFENSE",
-            "right_label": "OPPONENT ALLOWS",
+            "fixture": fixture_label.upper(),
+            "large": True,
+            "scale_label": f"{label.upper()} POINTS PER POSSESSION",
+            "left_label": f"OWN {label.upper()}",
+            "right_label": f"OPPONENT {label.upper()} ALLOWS",
             "fmt": "dec3",
-            "note": "Direct positional values; descriptive comparison only.",
+            "note": "Points per team possession; both teams use the same scale.",
         },
         distinctiveness=_effect_score(abs(home_off - away_allow) * 40),
         reliability=85,
@@ -2356,6 +3138,10 @@ def calc_matchup_player_quiz(spec: dict, bundle: dict, config: dict) -> dict:
     metrics = ["usage_pct", "ts_pct", "score", "assists", "minutes"]
     best_pair = None
     best_distance = None
+    spreads = []
+    for index in range(len(metrics)):
+        col = [_player_metric(player, metrics[index]) for player in players if _player_metric(player, metrics[index]) is not None]
+        spreads.append(pstdev(col) if len(col) > 1 else 1)
     for index, left in enumerate(players):
         for right in players[index + 1:]:
             if left["team_id"] == right["team_id"]:
@@ -2364,10 +3150,6 @@ def calc_matchup_player_quiz(spec: dict, bundle: dict, config: dict) -> dict:
             rv = [_player_metric(right, metric) for metric in metrics]
             if any(value is None for value in lv + rv):
                 continue
-            spreads = []
-            for idx in range(len(metrics)):
-                col = [_player_metric(player, metrics[idx]) for player in players if _player_metric(player, metrics[idx]) is not None]
-                spreads.append(pstdev(col) if len(col) > 1 else 1)
             distance = _standardized_distance(lv, rv, spreads)
             if best_distance is None or distance < best_distance:
                 best_distance = distance
@@ -2375,6 +3157,7 @@ def calc_matchup_player_quiz(spec: dict, bundle: dict, config: dict) -> dict:
     if not best_pair:
         return _blocked_result(spec, "No two players from the fixture have complete comparison stats.", "blocked_missing_data")
     left, right = best_pair
+
     def card(player, label):
         return {
             "label": label,
@@ -2386,18 +3169,35 @@ def calc_matchup_player_quiz(spec: dict, bundle: dict, config: dict) -> dict:
                 {"label": "Minutes", "value": f"{_player_metric(player, 'minutes'):.1f}"},
             ],
         }
-    answer = f"Answer: <b>{esc(left['name'])}</b> ({esc(left['team_short'])}) and <b>{esc(right['name'])}</b> ({esc(right['team_short'])})."
+
+    answer = f"<b>{esc(left['name'])}</b> ({esc(left['team_short'])}) and <b>{esc(right['name'])}</b> ({esc(right['team_short'])})."
+    reveal = bool(config.get("reveal_answer"))
+    note = (
+        "Answer revealed."
+        if reveal else
+        "Answer hidden until revealed."
+    )
     return _available_result(spec, _make_result(
         spec,
         headline=f"{home['short']} vs {away['short']}: Blind Player Comparison",
         subtitle="Two players with similar statistical fingerprints. Read the numbers, then reveal.",
-        findings=[f"Player A: {left['team_short']} · {_player_metric(left, 'usage_pct'):.1f}% usage.", f"Player B: {right['team_short']} · {_player_metric(right, 'usage_pct'):.1f}% usage.", "The identities are revealed under the comparison."],
+        findings=[
+            f"Player A: {left['team_short']} - {_player_metric(left, 'usage_pct'):.1f}% usage.",
+            f"Player B: {right['team_short']} - {_player_metric(right, 'usage_pct'):.1f}% usage.",
+            "The reveal control shows the identities; the default preview hides them.",
+        ],
         sample_count="2 players",
-        sample_rest=f"qualified players from the confirmed fixture · {bundle['source']['season_label']}",
+        sample_rest=f"qualified players from the confirmed fixture - {bundle['source']['season_label']}",
         units="usage %, true shooting %, points, assists, minutes",
         qualifications=_base_qualifications(spec, config, game),
         warnings=[],
-        chart_data={"left": card(left, "Player A"), "right": card(right, "Player B"), "answer": answer, "note": "The stat cards are blind; the answer is the reveal."},
+        chart_data={
+            "left": card(left, "Player A"),
+            "right": card(right, "Player B"),
+            "answer": answer,
+            "reveal": reveal,
+            "note": note,
+        },
         distinctiveness=75,
         reliability=70,
         game=game,
@@ -2418,22 +3218,42 @@ def calc_team_clue_reveal(spec: dict, bundle: dict, config: dict) -> dict:
     ppp = _team_metric(target, "ppp_diff_per100")
     pace = _team_metric(target, "pace")
     three = _team_metric(target, "three_rate")
+    def ordinal(value: float) -> str:
+        number = int(round(value))
+        if number <= 0:
+            return "lowest"
+        if 10 <= number % 100 <= 20:
+            suffix = "th"
+        else:
+            suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+        return f"{number}{suffix}"
+
     clues = [
-        f"This team's PPP differential is {ppp:+.1f} per 100 — {_pct_rank(all_ppp, ppp):.0f}th percentile.",
-        f"They play at {pace:.1f} pace — {_pct_rank(all_pace, pace):.0f}th percentile.",
-        f"{three*100:.1f}% of their field-goal attempts come from three — {_pct_rank(all_three, three):.0f}th percentile.",
+        f"This team's points-per-possession differential is {ppp:+.1f} per 100 - {ordinal(_pct_rank(all_ppp, ppp))} percentile.",
+        f"They play at {pace:.1f} pace - {ordinal(_pct_rank(all_pace, pace))} percentile.",
+        f"{three*100:.1f}% of their field-goal attempts come from three - {ordinal(_pct_rank(all_three, three))} percentile.",
     ]
+    reveal = bool(config.get("reveal_answer"))
     return _available_result(spec, _make_result(
         spec,
         headline="Guess the Team: Three Clues",
-        subtitle="Three percentile clues from the current season. The answer is at the bottom.",
+        subtitle="Three percentile clues from the current season. The team identity stays hidden until you reveal it.",
         findings=clues,
         sample_count=f"{len(teams)} teams",
-        sample_rest=f"min {config.get('min_games', 5)} completed games · {bundle['source']['season_label']}",
+        sample_rest=f"min {config.get('min_games', 5)} completed games - {bundle['source']['season_label']}",
         units="percentiles among current teams",
         qualifications=_base_qualifications(spec, config, None),
         warnings=[],
-        chart_data={"clues": clues, "answer": f"Answer: <b>{esc(target['name'])}</b>", "note": "Percentiles rank the 20 current teams."},
+        chart_data={
+            "clues": clues,
+            "answer": f"<b>{esc(target['name'])}</b>",
+            "reveal": reveal,
+            "note": (
+                "Answer revealed."
+                if reveal else
+                "Answer hidden until revealed."
+            ),
+        },
         distinctiveness=_effect_score(_z_score(all_ppp, ppp)),
         reliability=85,
     ))
@@ -2559,14 +3379,24 @@ CALCULATORS = {
     "team_history_table": calc_team_history_table,
     "team_history_position_shares": calc_team_history_position_shares,
     "team_history_ranked": calc_team_history_ranked,
+    "league_pace_history": calc_league_pace_history,
+    "league_three_history": calc_league_three_history,
     "league_timeline": calc_league_timeline,
+    "league_ppp_history": calc_league_timeline,
     "player_scatter": calc_player_scatter,
     "matchup_player_scatter": calc_matchup_player_scatter,
     "player_ranked": calc_player_ranked,
     "player_vs_team_ts": calc_player_vs_team_ts,
+    "player_ast_usage_history": calc_player_ast_usage_history,
+    "player_career_ast": calc_player_career_ast,
+    "player_career_minutes": calc_player_career_minutes,
+    "player_career_ts": calc_player_career_ts,
+    "player_career_scoring": calc_player_career_scoring,
+    "player_peak_profile": calc_player_peak_profile,
+    "player_age_similarity": calc_player_age_similarity,
+    "player_history_ts_ranked": calc_player_history_ts_ranked,
     "player_shot_table": calc_player_shot_table,
     "player_50_40_90": calc_player_50_40_90,
-    "player_cv_histogram": calc_player_cv_histogram,
     "matchup_position_shares": calc_matchup_position_shares,
     "league_position_shares": calc_league_position_shares,
     "matchup_allowed_position_shares": calc_matchup_allowed_position_shares,
@@ -2705,7 +3535,9 @@ def matrix_rows(bundle: dict) -> list[dict]:
         count=Count("id"), updated=Max("updated_at")
     )
     updated_stamp = int(custom_stats["updated"].timestamp()) if custom_stats.get("updated") else 0
-    key = f"m4:matrix:{snapshot_id}:{custom_stats['count']}:{updated_stamp}"
+    history = bundle.get("history") or {}
+    history_size = len(history.get("team_seasons") or []) + len(history.get("player_seasons") or [])
+    key = f"m4:matrix:{snapshot_id}:{custom_stats['count']}:{updated_stamp}:{history_size}"
     cached = cache.get(key)
     if cached is not None:
         return cached

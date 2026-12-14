@@ -2,8 +2,8 @@
 
 Local EuroLeague content production Studio for Catch & Stats.
 
-**Current state: M4 (Phases 4B–6) complete — awaiting review.**
-The Studio now has the full 90-idea registry (60 Wednesday, 30 Sunday), a shared 20-type chart engine, evidence-based discovery, search/filters/favorites/duplication, live previews and project creation. The six approved M3 workflows and all prior M2.2/M3 exports remain intact. Do not start M5 or the carousel/calendar/publishing expansion until M4 is reviewed.
+**Current state: M4.1 — M4 data-integrity and mobile review pass — complete, awaiting review.**
+The Studio has the full 90-idea registry (60 Wednesday, 30 Sunday), a shared 20-family chart engine, evidence-based discovery, search/filters/favorites/duplication, live previews and project creation. M4.1 corrects the share/CV integrity gaps, imports ten completed historical seasons and adds real historical calculations. The six approved M3 workflows and all prior M2.2/M3 exports remain intact. Do not start M5 or the carousel/calendar/publishing expansion until M4.1 is reviewed.
 
 ## Run the Studio
 
@@ -24,27 +24,31 @@ Open:
 - Saved projects: `http://127.0.0.1:8000/projects`
 - Legacy Studio: `http://127.0.0.1:8000/legacy/`
 
-## M4 at a glance
+## M4.1 at a glance
 
-- **90 registered** canonical ideas; **68 available**, **8 partial**, **14 blocked** by missing datasets, **0 implementation gaps**.
-- **76/76** computable ideas rendered at 1080×1350 with no layout/footer overflow; 390×488 phone previews included.
-- **20 visualization families**, including similarity twins, blind quiz/reveal, clue reveal, profile cards, quadrant maps, historical timelines, range bars, small multiples and category composites.
+- **90 registered** ideas: **80 available**, **2 partial**, **8 blocked** = **1 missing source** + **7 missing ingestion**, **0 absent calculators**.
+- **82/82** computable ideas rendered at 1080×1350 with no layout/footer overflow; 390×488 phone previews included.
+- **20 visualization families** implemented; **19/20** have an accessible design. The histogram family is blocked by the source-CV integrity finding, not replaced.
+- The source `cv` is treated as an undocumented consistency coefficient, not scoring variation. #15/#55 are blocked; #16/#35 shares in games played are blocked rather than estimated.
+- Ten completed historical seasons (2016-17 through 2025-26) drive league pace/3PA, career trends, peak profiles, same-age similarity, team-season rankings and historical shooting.
 - Sunday ideas use selected real confirmed upcoming opponents; no ORTG/DRTG scatter.
 - Discovery weights: **distinctiveness 30, reliability 20, novelty 20, timeliness 15, visual clarity 15**, with repeat suppression (14-day dismissals, 7-day creations) and saved-item handling.
-- Library search/filters, favorites, custom duplication, preview modal, detail controls, evidence/history and create-project flow.
+- #48/#49 use readable large paired cards at phone size. #84/#85 hide answers until explicitly revealed; a single slide cannot show question and answer together.
+- Library search/filters (including source vs ingestion blockers), favorites, custom duplication, preview modal, detail controls, evidence/history and create-project flow.
 - Idea projects open in the existing M3 editor and use the same snapshot-bound save/preview/export pipeline.
 
 The M4 validation project is `http://127.0.0.1:8000/projects/9`; M3 projects are `/projects/2` through `/projects/7`.
 
-## M4 final artifacts
+## M4.1 final artifacts
 
-- Matrix: `data/exports/m4/M4_2026-12-14_v6/matrix.json`
-- CSV: `data/exports/m4/M4_2026-12-14_v6/matrix.csv`
-- Renders: `data/exports/m4/M4_2026-12-14_v6/renders/`
-- Gallery: `data/exports/m4/M4_2026-12-14_v6/M4_gallery_2026-12-14.png`
-- Gallery HTML: `data/exports/m4/M4_2026-12-14_v6/gallery.html`
+- Matrix: `data/exports/m4/M4_2026-12-14_v12/matrix.json`
+- CSV: `data/exports/m4/M4_2026-12-14_v12/matrix.csv`
+- Renders: `data/exports/m4/M4_2026-12-14_v12/renders/`
+- Gallery: `data/exports/m4/M4_2026-12-14_v12/M4_gallery_2026-12-14.png`
+- Gallery HTML: `data/exports/m4/M4_2026-12-14_v12/gallery.html`
+- Chart audit: `docs/M4.1_CHART_AUDIT.md`
 
-Earlier M4 render versions v1–v5 are preserved.
+Earlier M4 render versions v1–v8 are preserved.
 
 ## M3 workflows retained
 
@@ -79,6 +83,8 @@ Gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png`, `gallery.html`,
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py sync_data --json
+# one-time bounded completed-season history for M4.1 historical ideas
+.\.venv\Scripts\python.exe studio\manage.py sync_history
 ```
 
 Raw snapshots: `data/snapshots/`. Sync is read-only against the public API. Saved projects keep their frozen bundle; a global refresh only affects new projects. M4 discovery and matrix generation use the local frozen bundle and make no external requests.
@@ -110,6 +116,8 @@ npm.cmd run build
 
 ## Documentation
 
+- `docs/M4.1_REVIEW.md`
+- `docs/M4.1_CHART_AUDIT.md`
 - `docs/M4_REVIEW.md`
 - `docs/IMPLEMENTATION_PROGRESS.md`
 - `docs/TEST_REPORT.md`

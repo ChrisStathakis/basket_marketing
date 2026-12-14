@@ -61,7 +61,7 @@ Definitions used by the M2 prototypes. Display precision is not storage precisio
 | Team offensive rebound % | `ORB / (ORB + opponent DRB)` | Completed games only |
 | Three-point rate | `3PA / FGA` | Completed games only |
 | Assists per made FG | `AST / FGM` | Completed games only |
-| Scoring SD | `score * source CV` | Source CV, not reconstructed from game logs |
+| Source CV / consistency | Source `cv` and `consistency_score` | Undocumented consistency coefficient; not verified as scoring variation. Never used as scoring SD/CV. |
 | Points per 30 / 40 | `score / minutes * 30` (or 40) | Minimum-minutes filter applies |
 | Assists / rebounds / stocks per 40 | `stat / minutes * 40` | Minimum-minutes filter applies |
 | Free-throw rate (player) | `FTA per game / (2PA per game + 3PA per game)` | Attempt-based |
@@ -75,9 +75,31 @@ Definitions used by the M2 prototypes. Display precision is not storage precisio
 | Range bar | Mean and min/max of completed game values | Sample count shown |
 | Rolling form | Last five completed games, season reference dashed | No upcoming games |
 
-Availability tiers used by every M4 idea:
+Availability tiers used by every M4.1 idea:
 
 - `available` - real calculation and supported visualization.
-- `partial` - real calculation with a disclosed derived field or limited season coverage.
-- `blocked_missing_data` - required dataset is not normalized; no calculation or substitute chart.
-- `blocked_implementation_gap` - no calculator exists. Current count: **0**.
+- `partial` - real calculation with a disclosed fallback or limited scope.
+- `blocked_missing_source` - requested source field/split does not exist.
+- `blocked_missing_ingestion` - upstream data exists but is not safely ingested/cached.
+- `blocked_implementation_gap` - no calculator exists for available data. Current count: **0**.
+
+## Historical metrics (M4.1)
+
+| Metric | Definition | Disclosure |
+|---|---|---|
+| Completed-season window | Imported 2016-17 through 2025-26; active 2026-27 excluded | No look-ahead or partial aggregate |
+| Historical league pace | Mean of imported team-season pace values | Completed seasons only |
+| Historical league PPP | Mean of imported team-season points per possession | Completed seasons only |
+| Historical 3PA rate | `sum(team-game 3PA) / sum(team-game FGA)` | Team-game denominator; completed seasons |
+| Historical 3PA per team game | `sum(team-game 3PA) / team-game count` | Normalizes changing team/game counts |
+| Historical team-season PPP differential | `(PPP - allowed PPP) * 100` | Completed team seasons only |
+| Historical positional shares | Position PPP / sum of guard/forward/center PPP | Completed team seasons only; missing components are not zero-filled |
+| Career assist rate | Historical player-season `ast_pct` by completed season | Current-season ast_pct is zero in source and excluded |
+| Career minutes/scoring | Historical `time_played` and `score` by completed season | Acquired from completed player-season rows |
+| Career true shooting | Historical `ts_pct` by completed season | Completed seasons only |
+| Peak season | Highest completed-season points per game with >=5 games | Percentile profile is within that season |
+| Same-age similarity | Standardized Euclidean distance among same-age player-season rows | Descriptive, not probability |
+| Historical shooting rank | True shooting % with configurable attempts/games floor | Completed seasons only |
+| Historical team-season rank | PPP differential per 100 over completed team seasons | Active partial season excluded |
+
+`sync_history` is the only historical ingestion path. It uses four bounded requests per completed season, caches raw JSON and does not fetch player game logs in bulk. Missing historical rows block honestly.

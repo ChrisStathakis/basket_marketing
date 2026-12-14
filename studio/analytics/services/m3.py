@@ -528,34 +528,167 @@ def _prior_team_history() -> dict[str, dict]:
     return out
 
 
-def _league_history() -> list[dict]:
-    out = []
-    for season in Season.objects.filter(api_id__in=(5, 6)).order_by("title"):
-        rows = list(TeamSeason.objects.filter(season=season).select_related("team"))
-        if not rows:
+def _season_short(title: str) -> str:
+    return _season_label(title)
+
+
+def _history_team_entry(ts: TeamSeason) -> dict:
+    stats = ts.stats or {}
+    positional = {}
+    for _, (off_key, def_key) in POSITION_KEYS.items():
+        positional[off_key] = safe_float(stats.get(off_key))
+        positional[def_key] = safe_float(stats.get(def_key))
+    guard = safe_float(positional.get("guard_points_per_possession"))
+    forward = safe_float(positional.get("forward_points_per_possession"))
+    center = safe_float(positional.get("center_points_per_possession"))
+    guard_allowed = safe_float(positional.get("allowed_guard_points_per_possession"))
+    forward_allowed = safe_float(positional.get("allowed_forward_points_per_possession"))
+    center_allowed = safe_float(positional.get("allowed_center_points_per_possession"))
+    shares = {key: None for key in (
+        "guard_share", "forward_share", "center_share",
+        "allowed_guard_share", "allowed_forward_share", "allowed_center_share",
+    )}
+    if all(value is not None for value in (guard, forward, center)):
+        total = guard + forward + center
+        if total:
+            shares["guard_share"] = guard / total
+            shares["forward_share"] = forward / total
+            shares["center_share"] = center / total
+    if all(value is not None for value in (guard_allowed, forward_allowed, center_allowed)):
+        total_allowed = guard_allowed + forward_allowed + center_allowed
+        if total_allowed:
+            shares["allowed_guard_share"] = guard_allowed / total_allowed
+            shares["allowed_forward_share"] = forward_allowed / total_allowed
+            shares["allowed_center_share"] = center_allowed / total_allowed
+    share_values = [
+        value for key, value in shares.items()
+        if key in ("guard_share", "forward_share", "center_share") and value is not None
+    ]
+    title = stats.get("team_title") or ts.team.name
+    return {
+        "team_id": ts.team.api_id,
+        "name": title,
+        "short": team_short_name(title, ts.team.alias),
+        "mark": ts.team.mark,
+        "season": ts.season.title,
+        "season_label": _season_short(ts.season.title),
+        "season_api_id": ts.season.api_id,
+        "games": safe_float(stats.get("games_observed")),
+        "wins": safe_float(stats.get("wins_observed")),
+        "losses": safe_float(stats.get("losses_observed")),
+        "pace": ts.pace,
+        "ppp": ts.ppp,
+        "allowed_ppp": ts.allowed_ppp,
+        "ppp_diff": ts.ppp_diff,
+        "positional": positional,
+        "shares": shares,
+        "position_spread": pstdev(share_values) if len(share_values) > 1 else None,
+        "three_attempts": safe_float(stats.get("three_attempts")),
+        "three_attempts_per_game": safe_float(stats.get("three_attempts_per_game")),
+        "three_rate": safe_float(stats.get("three_rate")),
+        "fga": safe_float(stats.get("fga")),
+        "complete": bool(stats.get("history_complete")),
+    }
+
+
+def _history_player_entry(row: PlayerTeamSeason) -> dict:
+    stats = row.stats or {}
+    name = row.player.display_name or row.player.name
+    games = safe_float(stats.get("games_played"))
+    if games is None:
+        games = safe_float(stats.get("games"))
+    if games is None:
+        games = safe_float(stats.get("total_games"))
+    two_att = safe_float(stats.get("field_goals_two_attempted"))
+    three_att = safe_float(stats.get("field_goals_three_attempted"))
+    shot_attempts = (two_att + three_att) if two_att is not None and three_att is not None else None
+    return {
+        "player_id": row.player.api_id,
+        "name": name,
+        "last": _last_name(name),
+        "team": row.team.name,
+        "team_short": team_short_name(row.team.name, row.team.alias),
+        "mark": row.team.mark,
+        "season": row.season.title,
+        "season_label": _season_short(row.season.title),
+        "season_api_id": row.season.api_id,
+        "age": safe_float(stats.get("age")),
+        "games": games,
+        "qualified": games is not None and games >= 5,
+        "score": safe_float(stats.get("score")),
+        "minutes": safe_float(stats.get("time_played")),
+        "ts_pct": safe_float(stats.get("ts_pct")),
+        "usage_pct": safe_float(stats.get("usage_pct")),
+        "ast_pct": safe_float(stats.get("ast_pct")),
+        "assists": safe_float(stats.get("assistances")),
+        "turnovers": safe_float(stats.get("turnovers")),
+        "rebounds": safe_float(stats.get("total_rebounds")),
+        "stocks": safe_float(stats.get("stocks")),
+        "three_rate": safe_float(stats.get("three_p_rate")),
+        "shot_attempts": shot_attempts,
+        "position": row.position or row.player.position,
+        "cv": safe_float(stats.get("cv")),
+        "std": safe_float(stats.get("std")),
+        "fantasy_total_points": safe_float(stats.get("fantasy_total_points")),
+        "consistency_score": safe_float(stats.get("consistency_score")),
+        "fantasy_consistency_score": safe_float(stats.get("fantasy_consistency_score")),
+        "source": "completed season",
+    }
+
+
+def _history_bundle() -> dict:
+    seasons = list(Season.objects.filter(is_active=False).order_by("title"))
+    team_seasons: list[dict] = []
+    player_seasons: list[dict] = []
+    league: list[dict] = []
+    for season in seasons:
+        team_rows = list(
+            TeamSeason.objects.filter(season=season).select_related("team", "season")
+        )
+        if not team_rows:
             continue
-        paces = [ts.pace for ts in rows if ts.pace is not None]
-        ppps = [ts.ppp for ts in rows if ts.ppp is not None]
-        allowed = [ts.allowed_ppp for ts in rows if ts.allowed_ppp is not None]
-        diffs = [ts.ppp_diff for ts in rows if ts.ppp_diff is not None]
-        ortg = [safe_float((ts.stats or {}).get("offensive_rating")) for ts in rows]
-        drtg = [safe_float((ts.stats or {}).get("defensive_rating")) for ts in rows]
-        ortg = [value for value in ortg if value is not None]
-        drtg = [value for value in drtg if value is not None]
-        out.append({
+        entry_rows = [_history_team_entry(row) for row in team_rows]
+        team_seasons.extend(entry_rows)
+        player_rows = list(
+            PlayerTeamSeason.objects.filter(season=season)
+            .select_related("player", "team", "season")
+        )
+        player_seasons.extend(_history_player_entry(row) for row in player_rows)
+        paces = [row["pace"] for row in entry_rows if row["pace"] is not None]
+        ppps = [row["ppp"] for row in entry_rows if row["ppp"] is not None]
+        allowed = [row["allowed_ppp"] for row in entry_rows if row["allowed_ppp"] is not None]
+        diffs = [row["ppp_diff"] for row in entry_rows if row["ppp_diff"] is not None]
+        fga3 = sum(row["three_attempts"] for row in entry_rows if row["three_attempts"] is not None)
+        fga = sum(row["fga"] for row in entry_rows if row["fga"] is not None)
+        team_games = sum(row["games"] for row in entry_rows if row["games"] is not None)
+        league.append({
             "season": season.title,
-            "season_label": _season_label(season.title),
-            "teams": len(rows),
+            "season_label": _season_short(season.title),
+            "season_api_id": season.api_id,
+            "teams": len(entry_rows),
+            "team_games": int(team_games) if team_games else 0,
             "avg_pace": mean(paces) if paces else None,
             "avg_ppp": mean(ppps) if ppps else None,
             "avg_allowed_ppp": mean(allowed) if allowed else None,
             "avg_ppp_diff": mean(diffs) if diffs else None,
-            "avg_ortg": mean(ortg) if ortg else None,
-            "avg_drtg": mean(drtg) if drtg else None,
-            "three_attempts": None,
-            "three_attempts_note": "Historical league 3PA totals are not in the normalized data.",
+            "three_attempts": fga3 if fga3 else None,
+            "fga": fga if fga else None,
+            "three_rate": (fga3 / fga) if fga else None,
+            "three_attempts_per_game": (fga3 / team_games) if team_games else None,
+            "complete": all(row["complete"] for row in entry_rows),
+            "source": "Catch & Stats historical team-season and team-game lists",
         })
-    return out
+    return {
+        "seasons": league,
+        "team_seasons": team_seasons,
+        "player_seasons": player_seasons,
+        "team_season_count": len(team_seasons),
+        "player_season_count": len(player_seasons),
+    }
+
+
+def _league_history() -> list[dict]:
+    return _history_bundle()["seasons"]
 
 
 PLAYER_BUNDLE_KEYS = (
@@ -636,11 +769,10 @@ def _player_bundle_stats(stats: dict) -> dict:
         (values.get("free_throws_attempted_avg") or 0) / values["shot_attempts_avg"]
         if values.get("shot_attempts_avg") else None
     )
-    values["scoring_sd"] = (
-        values["score"] * values["cv"]
-        if values.get("score") is not None and values.get("cv") is not None
-        else None
-    )
+    # The source "cv" is documented by the data itself as fantasy-point variation:
+    # std / fantasy points per game; consistency_score = 100 / (1 + cv).
+    # It is NOT a scoring standard deviation and must never be presented as one.
+    values["source_cv_metric"] = "unverified_source_consistency" if values.get("cv") is not None else None
     return values
 
 
@@ -808,7 +940,8 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "label": _season_label(season.title),
     }
     team_game_logs = _team_game_logs(team_games, games_by_id, db_to_api)
-    league_history = _league_history()
+    history = _history_bundle()
+    league_history = history["seasons"]
     return {
         "schema": BUNDLE_SCHEMA,
         "generated_at": datetime.now(TZ).isoformat(),
@@ -828,6 +961,7 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "form": {"by_team_id": _form_rows(team_games, db_to_api), "window_max": 12},
         "team_game_logs": team_game_logs,
         "league_history": league_history,
+        "history": history,
         "league_summary": {
             "teams": len(teams),
             "players": len(players),
@@ -838,8 +972,8 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         },
         "data_notes": {
             "player_games": "Derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
-            "history": "Normalized team seasons 2025-26 and 2026-27 only; player career/history and historical league 3PA are not normalized.",
-            "player_game_logs": "Not normalized; last-five and game-by-game player ideas are blocked rather than reconstructed.",
+            "history": "Completed team seasons 2016-17 through 2025-26 are imported from the public read-only API and cached locally; the active season is excluded from historical aggregates.",
+            "player_game_logs": "The public player game-log endpoint exists, but safe bounded ingestion is not enabled in M4.1; last-five and game-by-game player ideas remain honestly blocked.",
         },
     }
 

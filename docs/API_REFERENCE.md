@@ -94,14 +94,31 @@ All mutations require the Django CSRF cookie/header (`X-CSRFToken`). Projects an
 | `GET /studio/render/<id>/` | Full-size server-rendered preview of the saved project |
 | `GET /studio-exports/m3/<path>` | Serve M3 PNGs, phone previews and saved HTML |
 
-## Local Studio API — M4 ideas and discovery
+## Local historical cache - M4.1
+
+Historical calculations use a bounded local import, not page-time scraping:
+
+```powershell
+.\.venv\Scripts\python.exe studio\manage.py sync_history
+.\.venv\Scripts\python.exe studio\manage.py sync_history --seasons 4,5
+```
+
+- Completed seasons: 2016-17 through 2025-26 (10 seasons).
+- Four source datasets per season: team-season list, team-game list, player-team-season list and player-team-season analytics.
+- First run: 40 bounded requests, page size 1000, 3 retries, 0.2s spacing and a page cap.
+- Raw JSON cache: `data/history/raw/` (gitignored); repeated runs reuse it unless `--refresh`.
+- Normalized rows: 176 historical team-seasons and 3,195 historical player-seasons in the existing tables.
+- The active 2026-27 season is excluded from historical aggregates.
+- No player game logs are mass-requested. The 7 ingestion blockers remain visible until a bounded game-log ingestion path is added.
+
+## Local Studio API - M4 ideas and discovery
 
 Base: `http://127.0.0.1:8000`
 All POST mutations are CSRF-protected. Reads use the frozen local bundle; no external retrieval is triggered by these endpoints.
 
 | Method / path | Purpose |
 |---|---|
-| `GET /studio-api/v1/m4/ideas/` | Library with exact counts, chart taxonomy, render-matrix path and filtered results. Query: `q`, `series`, `chart_type`, `entity`, `status`, `favorite=1`, `custom=1`, `offset`, `limit` |
+| `GET /studio-api/v1/m4/ideas/` | Library with exact counts, chart taxonomy, render-matrix path and filtered results. Query: `q`, `series`, `chart_type`, `entity`, `status` (`available`, `partial`, `blocked`, `missing_source`, `missing_ingestion`, `implementation_gap`), `favorite=1`, `custom=1`, `offset`, `limit` |
 | `GET /studio-api/v1/m4/ideas/<id>/` | Idea detail with fresh evidence, default config, history, favorite state and create/preview availability |
 | `POST /studio-api/v1/m4/ideas/<id>/preview/` | Render a draft from `{config}` with the shared renderer; returns HTML, public evidence, captions, status, reason and normalized config |
 | `POST /studio-api/v1/m4/ideas/<id>/favorite/` | Toggle favorite; returns `{favorite}` |
@@ -118,10 +135,15 @@ All POST mutations are CSRF-protected. Reads use the frozen local bundle; no ext
 - Weights are exactly distinctiveness 0.30, reliability 0.20, novelty 0.20, timeliness 0.15, visual clarity 0.15.
 - Dismissal suppresses for 14 days; creation for 7 days; previews/views reduce novelty for 3 days; saved items are hidden unless `include_saved=1`.
 - Candidate responses include `scores`, `weights`, `total`, per-component `explanations`, `summary`, `saved`, `suppressed` and `open_url`.
-- Availability values are `available`, `partial`, `blocked_missing_data` or `blocked_implementation_gap`. The current build has 68 / 8 / 14 / 0.
+- Availability values are `available`, `partial`, `blocked_missing_source`, `blocked_missing_ingestion` or `blocked_implementation_gap`.
+- Current M4.1 build: **80 available, 2 partial, 1 missing source, 7 missing ingestion, 0 absent calculators**.
+- `blocked_missing_source` means the requested source field/split does not exist. `blocked_missing_ingestion` means upstream data exists but is not safely ingested/cached. These are reported separately.
 - Custom ideas are duplicates of canonical calculations with their own title/lineage; they never invent a new metric.
 - Idea projects use `template_key="idea:<id>"` and the normal M3 project APIs for save, preview, export and render.
 - Export filename segments are sanitized for Windows (`idea:1` → `idea_1`).
+- #84/#85 accept `reveal_answer` boolean config. Default hides the answer behind a `<details>` reveal; `true` renders the answer directly. A single PNG cannot contain both question and answer.
+- Historical ideas use imported completed seasons and completed-season labels; the active partial season is excluded.
+- Historical ingestion is a separate bounded command, not a synchronous API read: `manage.py sync_history`. It uses the public team-season, team-game, player-season and player-season analytics lists, caches raw JSON under `data/history/raw/`, and writes normalized historical rows. The API itself reads only the local frozen bundle.
 
 ### Response policy
 

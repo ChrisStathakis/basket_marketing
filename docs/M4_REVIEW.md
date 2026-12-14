@@ -1,6 +1,8 @@
 # M4 Review — Phases 4B–6
 
-Status: **M4 complete; awaiting review.**
+> **Superseded for status counts by `docs/M4.1_REVIEW.md` (2026-12-14).** M4.1 corrected the source-CV labelling, blocked #16/#35 share estimates, imported ten completed seasons, and changed the exact counts to 80 available / 2 partial / 8 blocked / 82 rendered. This document remains as the M4 review record and should be read with M4.1.
+
+Status: **M4 complete; reviewed; corrected by M4.1.**
 Date: 2026-12-14 (Europe/Athens)
 Scope: shared chart engine, full 90-idea registry, evidence-based discovery, library search/filters/favorites/duplication, preview/create integration, render matrix and accessible-design gallery.
 Hard stop: **M5, carousel building, calendar automation and publishing are not started.**

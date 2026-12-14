@@ -478,7 +478,7 @@
     "metric": "League pace by season",
     "chart_type": "timeline",
     "entity_type": "league",
-    "calculation": "blocked_league_pace_history",
+    "calculation": "league_pace_history",
     "params": {
       "metrics": [
         "pace"
@@ -486,7 +486,7 @@
       "seasons": 10
     },
     "required_data": [
-      "historical_league_pace_by_season"
+      "historical_team_season.avg_pace"
     ],
     "filters": [
       {
@@ -497,14 +497,14 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Only 2025-26 and 2026-27 team data are available. A decade of league pace requires at least eight historical seasons.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; league average pace from imported historical team-season rows.",
+    "blocked_reason": "",
     "visual_clarity": 80,
-    "temporal_scope": "current",
+    "temporal_scope": "historical",
     "chart_name": "Historical timeline",
     "chart_description": "A metric across available seasons with explicit coverage.",
     "visualization": "timeline",
@@ -747,18 +747,16 @@
     "metric": "Scoring average vs standard deviation",
     "chart_type": "scatter",
     "entity_type": "player",
-    "calculation": "player_scatter",
+    "calculation": "blocked_player_scoring_sd",
     "params": {
       "x": "score",
       "y": "scoring_sd",
       "x_label": "POINTS PER GAME",
-      "y_label": "SCORING STANDARD DEVIATION",
-      "mode": "scoring_sd",
-      "note": "Source-provided coefficient of variation multiplied by scoring average; not reconstructed from player game logs."
+      "y_label": "SCORING STANDARD DEVIATION"
     },
     "required_data": [
-      "player_season.score",
-      "player_season.cv"
+      "player_game_logs.scoring",
+      "player_season.score"
     ],
     "filters": [
       {
@@ -784,9 +782,9 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Game-score SD is derived from the source-provided coefficient of variation; player game logs are not in the normalized bundle.",
-    "blocked_reason": "",
+    "data_status": "blocked_missing_ingestion",
+    "status_note": "",
+    "blocked_reason": "The source cv is an undocumented consistency coefficient, not verified as scoring variation. Exact scoring game logs exist upstream but are not ingested; no scoring SD is estimated.",
     "visual_clarity": 85,
     "temporal_scope": "historical",
     "chart_name": "Scatter comparison",
@@ -803,16 +801,15 @@
     "metric": "Share of team scoring in games played",
     "chart_type": "ranked_bar",
     "entity_type": "player",
-    "calculation": "player_ranked",
+    "calculation": "blocked_team_points_share_games",
     "params": {
       "metric": "team_scoring_share",
-      "label": "SHARE OF TEAM POINTS",
+      "label": "SHARE OF TEAM POINTS IN GAMES PLAYED",
       "direction": "desc",
       "top_n": 15
     },
     "required_data": [
-      "player_season.score",
-      "player_season.derived_games",
+      "player_game_logs.participation",
       "team_game.points"
     ],
     "filters": [
@@ -839,9 +836,9 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Games played are derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
-    "blocked_reason": "",
+    "data_status": "blocked_missing_ingestion",
+    "status_note": "",
+    "blocked_reason": "Share in games played requires exact player participation and team points in those games. The upstream game logs exist but are not ingested; derived games played is not used as an exact denominator.",
     "visual_clarity": 90,
     "temporal_scope": "historical",
     "chart_name": "Ranked bar",
@@ -1611,15 +1608,15 @@
     "metric": "Three-point attempts by season",
     "chart_type": "timeline",
     "entity_type": "league",
-    "calculation": "blocked_league_three_history",
+    "calculation": "league_three_history",
     "params": {
       "metrics": [
-        "three_attempts"
+        "three_attempts_per_game"
       ],
       "seasons": 10
     },
     "required_data": [
-      "historical_league_three_attempts_by_season"
+      "historical_team_game.three_attempts"
     ],
     "filters": [
       {
@@ -1630,14 +1627,14 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Historical three-point attempts by season are not in the normalized data; only current-season team-game totals are available.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; league three-point attempts per team game from historical team-game totals.",
+    "blocked_reason": "",
     "visual_clarity": 80,
-    "temporal_scope": "current",
+    "temporal_scope": "historical",
     "chart_name": "Historical timeline",
     "chart_description": "A metric across available seasons with explicit coverage.",
     "visualization": "timeline",
@@ -1713,13 +1710,16 @@
     "metric": "Assist rate vs usage",
     "chart_type": "scatter",
     "entity_type": "player",
-    "calculation": "blocked_player_ast_rate",
+    "calculation": "player_ast_usage_history",
     "params": {
       "x": "ast_pct",
-      "y": "usage_pct"
+      "y": "usage_pct",
+      "x_label": "ASSIST %",
+      "y_label": "USAGE %"
     },
     "required_data": [
-      "player_season.ast_pct"
+      "historical_player_season.ast_pct",
+      "historical_player_season.usage_pct"
     ],
     "filters": [
       {
@@ -1745,11 +1745,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "The current data returns zero for every player's assist percentage (ast_pct). No valid assist-rate field exists, so the requested assist-rate vs usage view cannot be calculated honestly.",
+    "data_status": "partial",
+    "status_note": "The active season's ast_pct is zero in the source. This view uses the latest completed season with a real assist-rate field and labels that season; no zero value is treated as missing.",
+    "blocked_reason": "",
     "visual_clarity": 85,
-    "temporal_scope": "current",
+    "temporal_scope": "historical",
     "chart_name": "Scatter comparison",
     "chart_description": "Two metrics on one board with direct labels.",
     "visualization": "scatter",
@@ -1872,16 +1872,15 @@
     "metric": "Share of team assists in games played",
     "chart_type": "ranked_bar",
     "entity_type": "player",
-    "calculation": "player_ranked",
+    "calculation": "blocked_team_assists_share_games",
     "params": {
       "metric": "team_assist_share",
-      "label": "SHARE OF TEAM ASSISTS",
+      "label": "SHARE OF TEAM ASSISTS IN GAMES PLAYED",
       "direction": "desc",
       "top_n": 15
     },
     "required_data": [
-      "player_season.assistances",
-      "player_season.derived_games",
+      "player_game_logs.participation",
       "team_game.assists"
     ],
     "filters": [
@@ -1908,9 +1907,9 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Games played are derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
-    "blocked_reason": "",
+    "data_status": "blocked_missing_ingestion",
+    "status_note": "",
+    "blocked_reason": "Share in games played requires exact player participation and team assists in those games. The upstream game logs exist but are not ingested; derived games played is not used as an exact denominator.",
     "visual_clarity": 90,
     "temporal_scope": "historical",
     "chart_name": "Ranked bar",
@@ -2141,15 +2140,15 @@
     "metric": "Assist rate over a career",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_career_ast",
+    "calculation": "player_career_ast",
     "params": {
       "metrics": [
-        "ast_rate"
+        "ast_pct"
       ],
-      "seasons": 5
+      "seasons": 6
     },
     "required_data": [
-      "player_career_seasons.ast_rate"
+      "historical_player_season.ast_pct"
     ],
     "filters": [
       {
@@ -2165,14 +2164,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -2182,14 +2181,14 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Player career seasons are not normalized. Only the 2026-27 player-season rows are available.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; historical assist percentage from the public player-season analytics.",
+    "blocked_reason": "",
     "visual_clarity": 82,
-    "temporal_scope": "current",
+    "temporal_scope": "historical",
     "chart_name": "Line series",
     "chart_description": "A metric changing across an ordered series.",
     "visualization": "line_series",
@@ -2754,9 +2753,9 @@
         "help": "Filter retained for the missing player game-log dataset."
       }
     ],
-    "data_status": "blocked_missing_data",
+    "data_status": "blocked_missing_ingestion",
     "status_note": "",
-    "blocked_reason": "Player game logs are not normalized. The min-5-GP flag cannot substitute for five individual game scores.",
+    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1. The min-5-GP flag cannot substitute for five actual game scores.",
     "visual_clarity": 82,
     "temporal_scope": "recent",
     "chart_name": "Line series",
@@ -2817,9 +2816,9 @@
         "help": "Filter retained for the missing player game-log dataset."
       }
     ],
-    "data_status": "blocked_missing_data",
+    "data_status": "blocked_missing_ingestion",
     "status_note": "",
-    "blocked_reason": "Player game logs are not normalized; last-five true shooting cannot be derived from season aggregates.",
+    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1; last-five true shooting cannot be derived from season aggregates.",
     "visual_clarity": 82,
     "temporal_scope": "recent",
     "chart_name": "Line series",
@@ -2939,13 +2938,13 @@
     "metric": "Scoring coefficient of variation",
     "chart_type": "histogram",
     "entity_type": "player",
-    "calculation": "player_cv_histogram",
+    "calculation": "blocked_player_scoring_cv",
     "params": {
       "metric": "cv",
       "bins": 8
     },
     "required_data": [
-      "player_season.cv"
+      "player_game_logs.scoring"
     ],
     "filters": [
       {
@@ -2971,9 +2970,9 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Uses the source-provided coefficient of variation field; player game logs are not independently available for reconstruction.",
-    "blocked_reason": "",
+    "data_status": "blocked_missing_ingestion",
+    "status_note": "",
+    "blocked_reason": "The source cv is an undocumented consistency coefficient, not verified as scoring variation. Exact scoring game logs exist upstream but are not ingested; no scoring histogram is fabricated.",
     "visual_clarity": 80,
     "temporal_scope": "historical",
     "chart_name": "Distribution histogram",
@@ -3033,9 +3032,9 @@
         "help": "Filter retained for the missing player game-log dataset."
       }
     ],
-    "data_status": "blocked_missing_data",
+    "data_status": "blocked_missing_ingestion",
     "status_note": "",
-    "blocked_reason": "Player game-by-game scoring is not normalized; season totals and averages cannot be turned into a real game-by-game series.",
+    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1; season totals and averages cannot become a real game-by-game series.",
     "visual_clarity": 82,
     "temporal_scope": "historical",
     "chart_name": "Line series",
@@ -3061,8 +3060,7 @@
       "mode": "improvers"
     },
     "required_data": [
-      "team_season_prior.ppp_diff",
-      "team_season_current.ppp_diff"
+      "historical_team_season.ppp_diff"
     ],
     "filters": [
       {
@@ -3083,7 +3081,7 @@
       }
     ],
     "data_status": "partial",
-    "status_note": "Team-level implementation: player season history is unavailable, so improvers are ranked on team PPP differential change across the two normalized seasons.",
+    "status_note": "Team-level implementation: player season history is unavailable, so improvers are ranked on team points-per-possession differential change across the two latest completed seasons.",
     "blocked_reason": "",
     "visual_clarity": 86,
     "temporal_scope": "historical",
@@ -3101,17 +3099,16 @@
     "metric": "Minutes and scoring over time",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_history_minutes",
+    "calculation": "player_career_minutes",
     "params": {
       "metrics": [
-        "minutes",
-        "score"
+        "minutes"
       ],
-      "seasons": 3
+      "seasons": 6
     },
     "required_data": [
-      "player_history.minutes",
-      "player_history.score"
+      "historical_player_season.minutes",
+      "historical_player_season.games"
     ],
     "filters": [
       {
@@ -3127,14 +3124,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -3144,12 +3141,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "No player career season history is normalized; minutes and scoring cannot be tracked over time.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; per-game minutes with the source game count.",
+    "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "historical",
     "chart_name": "Line series",
@@ -3166,15 +3163,15 @@
     "metric": "Career progression",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_history",
+    "calculation": "player_career_ts",
     "params": {
       "metrics": [
-        "career_progression"
+        "ts_pct"
       ],
-      "seasons": 3
+      "seasons": 6
     },
     "required_data": [
-      "player_history"
+      "historical_player_season.ts_pct"
     ],
     "filters": [
       {
@@ -3190,14 +3187,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -3207,12 +3204,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "No player career season history is normalized.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; true-shooting progression.",
+    "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "historical",
     "chart_name": "Line series",
@@ -3802,8 +3799,7 @@
       "top_n": 12
     },
     "required_data": [
-      "team_season_prior",
-      "team_season_current"
+      "historical_team_season"
     ],
     "filters": [
       {
@@ -3842,14 +3838,14 @@
     "metric": "Two peak seasons side by side",
     "chart_type": "profile_card",
     "entity_type": "player",
-    "calculation": "blocked_player_peak",
+    "calculation": "player_peak_profile",
     "params": {
       "metrics": [
         "peak_seasons"
       ]
     },
     "required_data": [
-      "player_history.peak_seasons"
+      "historical_player_season.peak"
     ],
     "filters": [
       {
@@ -3865,14 +3861,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -3882,12 +3878,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Historical player peak seasons are not normalized; only 2026-27 player-season rows exist.",
+    "data_status": "available",
+    "status_note": "Peak completed season by points per game; the current season is compared in findings, not used to rank the peak.",
+    "blocked_reason": "",
     "visual_clarity": 88,
     "temporal_scope": "historical",
     "chart_name": "Profile card",
@@ -3904,14 +3900,19 @@
     "metric": "Players at the same age",
     "chart_type": "similarity",
     "entity_type": "player",
-    "calculation": "blocked_player_age_similarity",
+    "calculation": "player_age_similarity",
     "params": {
       "metrics": [
-        "same_age_eras"
+        "ts_pct",
+        "usage_pct",
+        "score",
+        "assists",
+        "minutes"
       ]
     },
     "required_data": [
-      "historical_player_seasons.age"
+      "historical_player_season.age",
+      "current_player.age"
     ],
     "filters": [
       {
@@ -3927,14 +3928,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -3944,12 +3945,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Historical player-season rows with ages are not normalized.",
+    "data_status": "available",
+    "status_note": "Compares a selected current player with historical player-seasons at the same age; completed seasons only.",
+    "blocked_reason": "",
     "visual_clarity": 86,
     "temporal_scope": "historical",
     "chart_name": "Similarity twin",
@@ -3966,14 +3967,15 @@
     "metric": "Career milestones and trends",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_career",
+    "calculation": "player_career_scoring",
     "params": {
       "metrics": [
-        "career_milestones"
-      ]
+        "score"
+      ],
+      "seasons": 6
     },
     "required_data": [
-      "player_history.career"
+      "historical_player_season.score"
     ],
     "filters": [
       {
@@ -3989,14 +3991,14 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       },
       {
         "key": "seasons",
@@ -4006,12 +4008,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Player career history is not normalized.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; per-game scoring arc.",
+    "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "historical",
     "chart_name": "Line series",
@@ -4032,38 +4034,29 @@
     "params": {
       "metrics": [
         "pace",
-        "ppp"
-      ],
-      "missing_metrics": [
+        "ppp",
         "three_rate"
       ],
-      "seasons": 2
+      "seasons": 10
     },
     "required_data": [
-      "team_season_2025_26",
-      "team_season_2026_27",
-      "historical_league_three_attempts"
+      "historical_team_season.avg_pace",
+      "historical_team_game.three_attempts"
     ],
     "filters": [
       {
-        "key": "min_games",
+        "key": "seasons",
         "type": "number",
-        "label": "Min completed games",
-        "min": 1,
-        "max": 40,
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
         "step": 1,
-        "default": 5
-      },
-      {
-        "key": "highlight_team_ids",
-        "type": "team_multi",
-        "label": "Focus team",
-        "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "default": 10,
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Two normalized seasons are available (2025-26, 2026-27). League pace and PPP are rendered as a two-point timeline; historical three-point volume is unavailable and is disclosed, not fabricated.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; pace, points per possession and three-point attempt rate from historical team statistics.",
     "blocked_reason": "",
     "visual_clarity": 80,
     "temporal_scope": "historical",
@@ -4081,14 +4074,17 @@
     "metric": "Historical true shooting with minimum attempts",
     "chart_type": "ranked_bar",
     "entity_type": "player",
-    "calculation": "blocked_player_shooting_history",
+    "calculation": "player_history_ts_ranked",
     "params": {
-      "metrics": [
-        "historical_ts"
-      ]
+      "metric": "ts_pct",
+      "label": "TRUE SHOOTING %",
+      "direction": "desc",
+      "top_n": 12,
+      "min_attempts": 150
     },
     "required_data": [
-      "player_history.ts_pct"
+      "historical_player_season.ts_pct",
+      "historical_player_season.shot_attempts"
     ],
     "filters": [
       {
@@ -4104,14 +4100,23 @@
         "min": 0,
         "max": 40,
         "step": 1,
-        "default": 12
+        "default": 0
       },
       {
         "key": "highlight_player_ids",
         "type": "player_multi",
         "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min shot attempts",
+        "min": 0,
+        "max": 600,
+        "step": 10,
+        "default": 150
       },
       {
         "key": "seasons",
@@ -4121,12 +4126,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
-    "status_note": "",
-    "blocked_reason": "Historical player shooting seasons are not normalized.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; minimum 150 shot attempts and 5 games.",
+    "blocked_reason": "",
     "visual_clarity": 90,
     "temporal_scope": "historical",
     "chart_name": "Ranked bar",
@@ -4143,37 +4148,30 @@
     "metric": "League points per possession over time",
     "chart_type": "line_series",
     "entity_type": "league",
-    "calculation": "league_timeline",
+    "calculation": "league_ppp_history",
     "params": {
       "metrics": [
         "ppp"
       ],
-      "seasons": 2
+      "seasons": 10
     },
     "required_data": [
-      "team_season_2025_26",
-      "team_season_2026_27"
+      "historical_team_season.avg_ppp"
     ],
     "filters": [
       {
-        "key": "min_games",
+        "key": "seasons",
         "type": "number",
-        "label": "Min completed games",
-        "min": 1,
-        "max": 40,
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
         "step": 1,
-        "default": 5
-      },
-      {
-        "key": "highlight_team_ids",
-        "type": "team_multi",
-        "label": "Focus team",
-        "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "default": 10,
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Only two normalized seasons are available; this is a two-season league PPP comparison, not a long historical trend.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; league points-per-possession trend.",
     "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "historical",
@@ -4211,12 +4209,12 @@
         "max": 20,
         "step": 1,
         "default": 10,
-        "help": "Filter retained for the missing historical dataset; no values are invented."
+        "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_data",
+    "data_status": "blocked_missing_source",
     "status_note": "",
-    "blocked_reason": "Historical center three-point and assist splits are not normalized.",
+    "blocked_reason": "Historical team-season data contains center scoring points per possession, but not center three-point or assist splits. The requested source fields are unavailable; no substitute metric is shown.",
     "visual_clarity": 80,
     "temporal_scope": "historical",
     "chart_name": "Historical timeline",
@@ -4243,8 +4241,7 @@
       "top_n": 20
     },
     "required_data": [
-      "team_season_prior",
-      "team_season_current"
+      "historical_team_season.shares"
     ],
     "filters": [
       {
@@ -4288,15 +4285,11 @@
       "metric": "ppp_diff_per100",
       "label": "PPP DIFFERENTIAL / 100",
       "direction": "desc",
-      "top_n": 20,
-      "seasons": [
-        1,
-        2
-      ]
+      "top_n": 12,
+      "seasons": 10
     },
     "required_data": [
-      "team_season_prior.ppp_diff",
-      "team_season_current.ppp_diff"
+      "historical_team_season.ppp_diff"
     ],
     "filters": [
       {
@@ -4316,8 +4309,8 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Two normalized team seasons are available; this ranks those seasons and does not claim a longer historical span.",
+    "data_status": "available",
+    "status_note": "Ranks completed team seasons only; the active partial season is excluded.",
     "blocked_reason": "",
     "visual_clarity": 90,
     "temporal_scope": "historical",
@@ -4540,6 +4533,13 @@
         "max": 40,
         "step": 1,
         "default": 12
+      },
+      {
+        "key": "reveal_answer",
+        "type": "boolean",
+        "label": "Reveal answer in this slide",
+        "default": false,
+        "help": "Default hides the answer. A single-slide PNG cannot show both question and answer; a two-slide reveal is M5."
       }
     ],
     "data_status": "available",
@@ -4584,6 +4584,13 @@
         "label": "Focus team",
         "max": 1,
         "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "reveal_answer",
+        "type": "boolean",
+        "label": "Reveal answer in this slide",
+        "default": false,
+        "help": "Default hides the answer. A single-slide PNG cannot show both question and answer; a two-slide reveal is M5."
       }
     ],
     "data_status": "available",

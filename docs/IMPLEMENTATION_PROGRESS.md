@@ -1,9 +1,9 @@
 # Catch & Stats Studio — Implementation Progress
 
 Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M4 (Phases 4B–6) complete — awaiting review**
-Current phase: **90-idea registry, shared visualization engine, evidence-based discovery and library-to-project integration**
-Next action: **User review of M4. Do not begin M5, carousel automation, calendar automation or publishing.**
+Current milestone: **M4.1 — M4 data-integrity and mobile review pass — complete, awaiting review**
+Current phase: **Exact share/CV integrity, bounded historical seasons, real historical calculations, mobile paired comparisons and reveal handling**
+Next action: **User review of M4.1. Do not begin M5, carousel automation, calendar automation or publishing.**
 
 ## Completion summary
 
@@ -12,116 +12,117 @@ Next action: **User review of M4. Do not begin M5, carousel automation, calendar
 | M1 — Phases 0–2 | Complete | 14 / 14 |
 | M2.2 — final visual polish | Approved by user | 12 / 12 |
 | M3 — Phase 4A functional MVP | Complete and approved | 6 / 6 workflows + cross-cutting checks |
-| M4 — Phases 4B–6 | Complete, awaiting review | 90 registered, 68 available, 8 partial, 14 blocked, 0 implementation gaps, 76/76 rendered |
+| M4 — Phases 4B–6 | Reviewed; gaps addressed in M4.1 | 90-row registry, chart engine, discovery, project integration |
+| M4.1 — data integrity/mobile | Complete, awaiting review | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
 | Full roadmap M1–M8 | 4 / 8 milestones | M5 not started |
 
-M5+ is not implemented: no carousel builder, calendar automation, automatic publishing, AI caption service or external deployment.
+## M4.1 exact state
 
-## M4 — what was built
+| Check | Count |
+|---|---:|
+| Registered canonical ideas | **90** (60 Wednesday / 30 Sunday) |
+| Available | **80** |
+| Partial | **2** (#32, #57) |
+| Blocked: missing source | **1** (#78) |
+| Blocked: missing ingestion | **7** (#15, #16, #35, #51, #52, #55, #56) |
+| Blocked: absent calculator | **0** |
+| Computable | **82** |
+| Rendered 1080x1350 | **82 / 82** |
+| Layout/footer overflow | **0** |
+| Families with an accessible design | **19 / 20** |
+| Base primitives / distinct renderers / alternates | **17 / 19 / 3** |
+| Automated tests | **58 passed** |
 
-### Canonical registry
+## M4.1 changes
 
-- `data/social-series.html` parsed into the exact 90 rows: 60 Wednesday · Stat Drop and 30 Sunday · Matchup Watch.
-- Exact permanent IDs, series, original titles and metric descriptions.
-- Runtime registry: `studio/content/idea_registry.json`.
-- Refresh command: `manage.py sync_idea_registry` (also supports `--no-db`).
-- Seed migration: `content.0004_seed_idea_registry`.
-- 20 visualization types declared in `analytics/services/m4_catalog.py`.
+### Share and CV integrity
 
-### Calculations and availability
+- #16 and #35 are now blocked: missing ingestion. They no longer multiply per-game averages by derived games played and divide by the entire team season.
+- Exact player participation and team points/assists in the games played are required; the source game logs exist but are not ingested in M4.1.
+- The share calculators are unreachable for the share metric and cannot rank estimates.
+- A missed-game regression test confirms the rows remain blocked with no chart data.
+- #15 and #55 are blocked: missing ingestion. The source `cv` is an undocumented consistency coefficient, not verified scoring variation; `scoring_sd = score * cv` was removed.
+- Player bundles record `source_cv_metric = "unverified_source_consistency"`. No source CV is presented as scoring SD/CV, and no missing stat is coerced to zero.
+- #55's histogram renderer remains implemented, but no substitute histogram is shown.
 
-- `analytics/services/m4_ideas.py` contains per-idea calculators, config normalization, evidence construction and template dispatch for `idea:<id>`.
-- Availability tiers: **68 available, 8 partial, 14 blocked, 0 implementation gaps**.
-- Blocked IDs are missing datasets, not missing code: 10, 30, 32, 40, 51, 52, 56, 58, 59, 72, 73, 74, 76, 78.
-- Partial IDs: 15, 16, 35, 55, 57, 75, 77, 80.
-- Sunday ideas always resolve a real confirmed upcoming fixture from the selected week. No Sunday ORTG/DRTG scatter exists.
-- Player games played are derived from season total attempts divided by per-game attempts; the min-5-GP flag is not a game count.
-- Public graphics retain source, data date, sample, units, qualifications and warnings; internal abbreviations are sanitized.
+### Historical ingestion and calculations
 
-### Shared visualization engine
+- `manage.py sync_history` performs bounded read-only ingestion of completed seasons.
+- Imported: 2016-17 through 2025-26 (10 seasons), 176 team-seasons, 3,195 player-seasons.
+- Source datasets: team-season list, team-game list, player-team-season list, player-team-season analytics.
+- First run: 40 bounded requests (4 per season), page size 1000, 3 retries, 0.2s spacing, page limit; raw cache in gitignored `data/history/raw/`; repeat runs reuse cache unless `--refresh`.
+- The active 2026-27 season is excluded from all historical aggregates. Dynamic season labels come from imported `Season` rows.
+- New available calculations:
+  - #10 A Decade of Pace
+  - #30 The Three-Point Revolution
+  - #40 Becoming a Playmaker
+  - #58 From Bench to Star (minutes and scoring series)
+  - #59 The Breakout Season
+  - #72 Prime vs Prime (two peak-season profiles)
+  - #73 Same Age, Different Eras
+  - #74 The Making of a Superstar
+  - #75 How the Game Changed (pace, PPP and three-point rate over ten completed seasons)
+  - #76 Great Shooting Seasons
+  - #77 Is Scoring Getting Easier?
+  - #80 Dominant Seasons
+- #32 is partial: uses the latest completed season 2025-26 because current-season `ast_pct` is zero in the source.
+- #50, #57, #71 and #79 compare the latest two completed seasons (2024-25 vs 2025-26) with dynamic labels; #57 remains partial as a team-level implementation.
 
-- `analytics/services/m4_charts.py` implements all 20 families: scatter, ranked bar, paired bar, stacked share, line series, slope, radar/percentile profile, similarity, quiz/reveal, clue reveal, profile card, histogram, range bar, quadrant, record table, rolling lines, split bars, timeline, category composite, small multiples.
-- Shared M4 CSS is injected into the existing M2.2/M3 page renderer.
-- `render_evidence_html` dispatches idea projects into the same renderer used by previews and PNG exports.
+### Status taxonomy
 
-### Discovery
+- `blocked_missing_source` — the requested source field/split does not exist (#78).
+- `blocked_missing_ingestion` — upstream data exists but is not safely ingested/cached (#15, #16, #35, #51, #52, #55, #56).
+- `blocked_implementation_gap` — no calculator for available data. Count: **0**.
+- API counts, library cards, filters and status pills expose source vs ingestion blockers separately.
 
-- `analytics/services/m4_discovery.py` ranks only computable ideas.
-- Weights: distinctiveness 30, reliability 20, novelty 20, timeliness 15, visual clarity 15.
-- Each candidate exposes component scores and human-readable explanations.
-- Dismissals suppress for 14 days; created projects for 7 days; previews/views lower novelty for 3 days; saved candidates are excluded unless included.
-- Diversity cap: at most three per visualization and five per entity before filling the requested limit.
-- Ranking/matrix cache: 300 seconds, invalidated by snapshot or custom-idea changes. No external requests.
+### Mobile and visualization
 
-### Studio UI
+- #48/#49 now use large paired cards with team marks, home/away identity, opponent, fixture date and round, 0/max labels and a shared points-per-possession scale. The developer-style note was removed.
+- 390px phone renders inspected for #48/#49; no horizontal overflow and readable values/teams/date.
+- #80 ranked bar reduced to 12 rows, record detail only for the top three, wider label column.
+- #75 legend replaces colliding direct endpoint labels.
+- #50 stacked shares and #71 record tables gain larger layouts for few rows.
+- #72 now shows two peak-season profile cards; #58 shows minutes and scoring as two labelled series.
+- #84/#85 hide the answer by default in preview. A `Reveal answer in this slide` control allows explicit reveal. A single PNG cannot show both question and answer; the two-slide reveal remains M5 work.
+- Public reveal notes are "Answer hidden until revealed." / "Answer revealed."
 
-- `/ideas`: M4 library with 90 cards, search, series/entity/status/visualization filters, favorites-only/custom-only, preview modal, favorites and direct detail links.
-- `/ideas/<id>`: registry metadata, real preview, controls, evidence, history, duplicate-as-custom and create project.
-- `/discover`: ranked candidates, score bars, explanations, save/dismiss, suppressed list and open-idea navigation.
-- `/ideas/archive`: preserved M2.2 archive.
-- Dashboard, Create Content, My Projects, Matchup Center, Export History, Data Manager, Asset Library and Settings remain live.
-- Idea projects use the existing M3 editor: controls, live preview, copy/captions, save, export, exports history and frozen-snapshot behavior.
+### Visualization audit
 
-### Data model additions
+`docs/M4.1_CHART_AUDIT.md` verifies all 20 registry families:
 
-- `content.ContentIdea` expanded with canonical metadata and custom-idea lineage.
-- `content.IdeaFavorite`.
-- `content.IdeaActivity` for views, previews, opens, favorites, saves, dismissals, creates, exports and duplication.
-- Migration `content.0003_contentidea_base_idea_contentidea_blocked_reason_and_more`.
-- Migration `content.0004_seed_idea_registry`.
-
-### API
-
-`analytics/m4_api.py` adds:
-
-- `GET /studio-api/v1/m4/ideas/`
-- `GET /studio-api/v1/m4/ideas/<id>/`
-- `POST /studio-api/v1/m4/ideas/<id>/preview/`
-- `POST /studio-api/v1/m4/ideas/<id>/favorite/`
-- `POST /studio-api/v1/m4/ideas/<id>/duplicate/`
-- `POST /studio-api/v1/m4/ideas/<id>/create/`
-- `POST /studio-api/v1/m4/ideas/<id>/open/`
-- `GET /studio-api/v1/m4/discovery/`
-- `POST /studio-api/v1/m4/discovery/<id>/save/`
-- `POST /studio-api/v1/m4/discovery/<id>/dismiss/`
-- `GET /studio-api/v1/m4/matrix/`
-
-M3 endpoints remain compatible. Idea projects are created with `template_key="idea:<id>"` and open in the existing M3 editor.
-
-## M3 preservation
-
-The six approved workflows remain unchanged in behavior:
-
-1. Pace vs PPP Differential
-2. Usage vs True Shooting
-3. Three-Point Snipers
-4. Team Matchup
-5. Positional Matchup
-6. Recent Form Comparison
-
-M3 projects 2–7 remain saved and editable. The approved M2.2 v7 exports and gallery remain intact. All prior M3 exports remain untouched.
+- 20 families implemented.
+- 19 distinct renderer functions.
+- 17 independent base primitives.
+- 3 alternate treatments: rolling form lines -> line series; quadrant -> scatter; timeline -> line series.
+- 19/20 families have an accessible design.
+- Distribution histogram is implemented but #55 is blocked by the CV integrity finding; no substitute.
+- No family is missing from the committed 20-family list. Literal heatmap/shot chart/waterfall/bump chart are not claimed or assigned.
 
 ## Current data and snapshots
 
 - Active season: `2026-2027` (API id 6), resolved dynamically.
 - Current validated snapshot: **#3**, 13 Dec 2026, status success.
-- Data: 20 current team-season rows, 361 player-season rows (277 min-5-GP qualified), 380 games (160 completed / 220 upcoming), 760 team-game rows.
-- Frozen M2.2 snapshot #1 remains preserved.
-- M3 and M4 projects freeze snapshot #3.
-- Confirmed upcoming weeks: 16, including six double-round weeks. Current week 14–20 Dec 2026 has 20 games over Rounds 17–18.
+- Current data: 20 team-season rows, 361 player-season rows (277 min-5-GP qualified), 380 games (160 completed / 220 upcoming), 760 team-game rows.
+- Historical data: 10 completed seasons, 176 team-seasons, 3,195 player-seasons, cached locally.
+- M2.2 snapshot #1 remains preserved.
+- M3 and idea projects freeze snapshot #3.
 
-## Final M4 artifacts
+## Final artifacts
 
-- Matrix: `data/exports/m4/M4_2026-12-14_v6/matrix.json`
-- CSV: `data/exports/m4/M4_2026-12-14_v6/matrix.csv`
-- Summary: `data/exports/m4/M4_2026-12-14_v6/summary.json`
-- Renders: `data/exports/m4/M4_2026-12-14_v6/renders/` (76 PNGs + 76 phone PNGs + HTML)
-- Gallery PNG: `data/exports/m4/M4_2026-12-14_v6/M4_gallery_2026-12-14.png`
-- Gallery HTML: `data/exports/m4/M4_2026-12-14_v6/gallery.html`
+### M4.1 matrix and gallery
 
-Counts: **90 registered · 68 available · 8 partial · 14 blocked · 0 implementation gaps · 76 rendered · 76/76 overflow-clean · 0 failures.** Earlier M4 render versions v1–v5 are preserved.
+- Matrix: `data/exports/m4/M4_2026-12-14_v12/matrix.json`
+- CSV: `data/exports/m4/M4_2026-12-14_v12/matrix.csv`
+- Summary: `data/exports/m4/M4_2026-12-14_v12/summary.json`
+- Renders: `data/exports/m4/M4_2026-12-14_v12/renders/` (82 PNGs, 82 phone PNGs, 82 HTML)
+- Gallery PNG: `data/exports/m4/M4_2026-12-14_v12/M4_gallery_2026-12-14.png`
+- Gallery HTML: `data/exports/m4/M4_2026-12-14_v12/gallery.html`
 
-## Final M3 exports retained
+Counts: **90 registered - 80 available - 2 partial - 8 blocked - 1 missing source - 7 missing ingestion - 0 absent calculators - 82/82 rendered - 0 failures - 19/20 families accessible.**
+
+Earlier M4 render directories v1-v11 remain preserved.
+
+### M3 exports retained
 
 1. `data/exports/m3/2026-12-14/m3_002_pace_vs_ppp_095541.png`
 2. `data/exports/m3/2026-12-14/m3_003_usage_vs_ts_095649.png`
@@ -132,40 +133,52 @@ Counts: **90 registered · 68 available · 8 partial · 14 blocked · 0 implemen
 
 M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery.html` and `gallery_manifest.json`.
 
-## Validation state retained
+## Validation state
 
-- Canonical ideas: 90. The validation custom idea was removed after testing.
-- Validation favorites/activities were cleared so discovery starts unsuppressed.
-- One M4 validation project remains: `Project` 9, “M4 validation · Does Faster Mean More Efficient?”, with a 1080×1350 PNG and 390×488 phone export.
-- M3 projects 2–7 remain unchanged.
+- Canonical ideas: 90. No custom validation idea remains.
+- Favorites and idea activities were cleared after browser testing so discovery starts unsuppressed.
+- M4 validation project 9 remains: `M4 validation · Does Faster Mean More Efficient?`, with its earlier PNG and phone export.
+- M3 projects 2-7 remain unchanged and editable.
+- `data/history/raw/` is local, gitignored cache.
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **52 passed** |
-| `test_m4.py` | **14 passed** |
+| `pytest -q` | **58 passed** |
+| `test_m4.py` | **20 passed** |
 | `manage.py check` | 0 issues |
 | `manage.py makemigrations --check --dry-run` | No changes detected |
 | `manage.py verify_workspace` | Pass; only pre-existing R14 gaps |
 | `manage.py build_m3_gallery` | 6/6 M3 exports |
 | `npm.cmd run typecheck` | Pass |
 | `npm.cmd run build` | Pass |
-| `manage.py export_m4_matrix` | 90 · 68 · 8 · 14 · 0 · 76/76 · 0 failures |
-| Browser validation | Library, detail, preview, create, save/export, duplicate, discovery, M3 regression, 390px mobile |
+| `manage.py export_m4_matrix` | 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
+
+Browser validation: library counts/filters/favorites, historical preview, blocked share detail, career detail, two-card peak profile, #48 phone layout, #84 hidden/revealed answer, discovery weights/explanations, M3 project 2 preview/save, and 390px library/detail/discovery pages. No console errors or unexpected API 4xx.
 
 ## Known limitations
 
-1. **14 ideas remain blocked by missing datasets**, not implementation gaps: historical league pace/3PA, player career/game logs/ages/peak seasons, historical center splits, and the zero-valued assist-percentage field.
-2. **8 partial ideas disclose derivations** such as source-CV scoring variation, derived games played, team-level improvers and two-season-only history.
-3. **Discovery is transparent heuristics**, not a trained recommender.
-4. **No authentic team logos/photos/colors**; the approved abbreviation and palette system continues.
-5. **Local export dependency:** Playwright/Chromium must be available; blocked/overflowing exports return explicit errors.
-6. **Local single-user Studio:** no authentication, collaboration, background queue or remote deployment.
-7. **No M5+ scope:** no carousel builder, calendar automation, auto-publishing or AI caption service.
-8. **Pre-existing R14 gap:** 42 legacy asset rows and 3 document rows point to files missing before M1; all non-R14 paths resolve.
-9. **Public graphics intentionally omit internal snapshot/validation terminology**; metadata retains the evidence lineage.
+1. **Seven ingestion blockers**: #15, #16, #35, #51, #52, #55, #56. The upstream game-log data exists, but safe M4.1 ingestion is not enabled; no estimates are ranked as exact.
+2. **One source blocker**: #78 historical center three-point/assist splits do not exist in the normalized source.
+3. **Two partials**: #32 uses the latest completed season because current `ast_pct` is zero; #57 is team-level.
+4. **Histogram family has no computable idea** after the CV correction; 19/20 families are accessible. The renderer is not missing.
+5. **Three alternate chart treatments** are not independent primitives; if the original list required 20 independent primitives, that remains unmet and is reported.
+6. **Single-slide quiz limitation**: #84/#85 can hide or reveal, but cannot show both question and answer in one PNG; two-slide reveal is M5.
+7. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
+8. **No M5+ scope**: no carousel builder, calendar automation, auto-publishing or AI caption service.
+9. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
 
 ## Resume protocol
 
-Read this file, `docs/M4_REVIEW.md`, `docs/M3_REVIEW.md`, `docs/M2_VISUAL_REVIEW.md` and `docs/METRIC_DICTIONARY.md`, then run the checks above. Inspect `data/exports/m4/M4_2026-12-14_v6/matrix.json` and the gallery. Wait for user review before starting M5 or any expansion beyond the 90 canonical ideas.
+Read `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file, `docs/M4_REVIEW.md` and `docs/M3_REVIEW.md`. Run:
+
+```powershell
+.\.venv\Scripts\python.exe studio\manage.py check
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe studio\manage.py export_m4_matrix
+npm.cmd --prefix studio\frontend run typecheck
+npm.cmd --prefix studio\frontend run build
+```
+
+Inspect `data/exports/m4/M4_2026-12-14_v12/matrix.json` and `gallery.html`. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M5 before user review.

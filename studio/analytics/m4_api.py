@@ -105,6 +105,8 @@ def _status_label(status: str) -> str:
         "available": "Available",
         "partial": "Partial data",
         "blocked_missing_data": "Blocked: missing dataset",
+        "blocked_missing_source": "Blocked: missing source field",
+        "blocked_missing_ingestion": "Blocked: missing ingestion",
         "blocked_implementation_gap": "Blocked: implementation gap",
     }.get(status, status.replace("_", " ").title())
 
@@ -158,6 +160,8 @@ def _counts(rows: list[dict], favorites: set[int]) -> dict:
         "available": sum(1 for row in rows if row.get("status") == "available"),
         "partial": sum(1 for row in rows if row.get("status") == "partial"),
         "blocked": sum(1 for row in rows if str(row.get("status", "")).startswith("blocked")),
+        "missing_source": sum(1 for row in rows if row.get("status") == "blocked_missing_source"),
+        "missing_ingestion": sum(1 for row in rows if row.get("status") == "blocked_missing_ingestion"),
         "implementation_gaps": sum(1 for row in rows if row.get("status") == "blocked_implementation_gap"),
         "favorites": len(favorites),
     }
@@ -214,6 +218,10 @@ def ideas(request):
         if status == "blocked" and not str(row.get("status", "")).startswith("blocked"):
             continue
         if status == "implementation_gap" and row.get("status") != "blocked_implementation_gap":
+            continue
+        if status == "missing_source" and row.get("status") != "blocked_missing_source":
+            continue
+        if status == "missing_ingestion" and row.get("status") != "blocked_missing_ingestion":
             continue
         if query:
             haystack = " ".join(str(row.get(key) or "") for key in (
@@ -514,7 +522,12 @@ def matrix(request):
     if render_rows:
         counts["rendered"] = sum(1 for row in render_rows.values() if row.get("rendered"))
         counts["rendered_ok"] = sum(1 for row in render_rows.values() if row.get("overflow_ok"))
-        counts["render_failures"] = sum(1 for row in render_rows.values() if row.get("render_error"))
+        counts["render_failures"] = sum(
+            1
+            for row in render_rows.values()
+            if row.get("status") in ("available", "partial")
+            and (not row.get("rendered") or not row.get("overflow_ok") or (row.get("chart_nodes") or 0) <= 0)
+        )
     else:
         counts["rendered"] = 0
         counts["rendered_ok"] = 0

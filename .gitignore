@@ -26,6 +26,7 @@ studio/static/studio/index.html
 # Archives and generated media
 archive/
 data/snapshots/
+data/history/
 data/exports/
 data/normalized/
 data/projects/

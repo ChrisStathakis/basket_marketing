@@ -1,4 +1,4 @@
-# Architecture — M1 / M2.2 / M3 / M4
+# Architecture - M1 / M2.2 / M3 / M4 / M4.1
 
 ## Runtime
 
@@ -54,16 +54,32 @@ idea:<id> project
   -> existing M3 Project model + editor + save/preview/export
 ```
 
-Registry generation reads only the local mapping file. Discovery and matrix reads use the frozen local bundle and a 300-second cache; M4 triggers no mass external retrieval.
+Registry generation reads only the local mapping file. Discovery and matrix reads use the frozen local bundle and a 300-second cache.
+
+### M4.1 historical import
+
+```text
+manage.py sync_history (bounded read-only)
+  -> completed seasons 2016-17 through 2025-26
+  -> team-season list + team-game list
+  -> player-team-season list + player-team-season analytics
+  -> raw cache data/history/raw/ (gitignored)
+  -> TeamSeason / PlayerTeamSeason historical rows
+  -> build_bundle().history {seasons, team_seasons, player_seasons}
+  -> historical calculators (#10, #30, #40, #58, #59, #72, #73, #74, #75, #76, #77, #80, etc.)
+```
+
+The import is four bounded requests per season, with retries and cache reuse. It is not invoked from page requests. The active 2026-27 partial season is excluded from historical aggregates. If the cache/DB is absent, historical ideas block as missing ingestion rather than fetching on demand.
 
 ## M4 idea layers
 
 - `m4_catalog.py`: 90 canonical metadata rows, 20 visualization types, filter schemas, statuses and blocked reasons.
-- `m4_ideas.py`: 38 calculation keys, config normalization, evidence construction, default fixtures, availability checks and `idea:<id>` template dispatch.
-- `m4_charts.py`: 20 renderers (SVG/HTML/CSS) injected into the M3 page renderer.
+- `m4_ideas.py`: per-idea calculators, config normalization, evidence construction, default fixtures, availability checks and `idea:<id>` template dispatch.
+- `m4_charts.py`: 20-family renderer map (19 renderer functions, 17 base primitives, 3 alternate treatments) injected into the M3 page renderer.
 - `m4_discovery.py`: weighted evidence ranking, novelty/timeliness, repeat suppression and diversity.
 - `m4_api.py`: library/detail/preview/favorite/duplicate/create/discovery/matrix endpoints.
-- `export_m4_matrix.py`: all-90 evaluation, Playwright render gate, matrix JSON/CSV, 20-type gallery and phone previews.
+- `history.py` + `sync_history`: bounded completed-season ingestion, raw cache, validation and normalized upserts.
+- `export_m4_matrix.py`: all-90 evaluation, Playwright render gate, matrix JSON/CSV, 20-slot gallery and phone previews.
 
 ## Template evidence builders
 
@@ -132,7 +148,7 @@ Common evidence fields: source/data date, filter items, sample text, units, qual
 - `M2.1_2026-12-13_v2` — phone-first redesign; preserved.
 - `M2.2_2026-12-14_v7` — approved design reference; preserved.
 - `M3 / data/exports/m3/2026-12-14/` — editable project exports and gallery.
-- `M4 / data/exports/m4/M4_2026-12-14_v6/` — 90-ID matrix, 76 native/phone renders and 20-type gallery. v1–v5 are preserved.
+- `M4.1 / data/exports/m4/M4_2026-12-14_v12/` - 90-ID matrix, 82 native/phone renders, 20-slot gallery with 19 accessible families and the blocked histogram slot. v1-v11 are preserved.
 
 M3 reuses the M2.2 palette, masthead, typography, team panels, positional table and line chart structure. Direct scatter labels are 26px; the Usage reference legend sits under the chart for phone legibility. M4 injects its 20 chart families into the same page frame and keeps the approved orange/blue editorial identity.
 
@@ -155,4 +171,6 @@ M3 reuses the M2.2 palette, masthead, typography, team panels, positional table 
 - Archive ignored by Git and reversible via manifest/restore.
 - No publishing, push or deployment in M3 or M4.
 - M4 blocked ideas expose missing-data requirements only; no substitute metrics or fake renders.
-- Registry generation reads a local HTML file; discovery and matrix generation make no external API calls.
+- M4.1 separates `blocked_missing_source` (field does not exist) from `blocked_missing_ingestion` (upstream data exists but is not cached).
+- Registry generation reads a local HTML file. Historical ingestion is a separate bounded command. Discovery and matrix generation make no external API calls.
+- Source `cv` is stored as an unverified consistency coefficient, never as scoring SD/CV; share-in-games-played rows are blocked until exact participation logs are ingested.

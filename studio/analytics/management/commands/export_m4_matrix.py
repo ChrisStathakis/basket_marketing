@@ -198,6 +198,8 @@ class Command(BaseCommand):
             "available": sum(1 for row in matrix_rows if row["status"] == "available"),
             "partial": sum(1 for row in matrix_rows if row["status"] == "partial"),
             "blocked": sum(1 for row in matrix_rows if str(row["status"]).startswith("blocked")),
+            "missing_source": sum(1 for row in matrix_rows if row["status"] == "blocked_missing_source"),
+            "missing_ingestion": sum(1 for row in matrix_rows if row["status"] == "blocked_missing_ingestion"),
             "implementation_gaps": sum(1 for row in matrix_rows if row["status"] == "blocked_implementation_gap"),
             "rendered": sum(1 for row in matrix_rows if row["rendered"]),
             "rendered_ok": sum(1 for row in matrix_rows if row["rendered"] and row["overflow_ok"] and row["chart_nodes"] > 0),
@@ -241,7 +243,7 @@ class Command(BaseCommand):
         draw.text((margin, 20), "M4 · 20 VISUALIZATION TYPES / 90-IDEA REGISTRY", font=font(FONT_DISPLAY, 28), fill="#f8fafc")
         draw.text(
             (margin, 60),
-            f"Registered {counts['registered']} · available {counts['available']} · partial {counts['partial']} · blocked {counts['blocked']} · rendered {counts['rendered_ok']}",
+            f"Registered {counts['registered']} · available {counts['available']} · partial {counts['partial']} · blocked {counts['blocked']} · rendered {counts['rendered_ok']} · families 19/20",
             font=font(FONT, 15), fill="#94a3b8",
         )
         for index, item in enumerate(selected):
@@ -314,9 +316,9 @@ h2{{font-family:Bahnschrift,sans-serif;font-size:17px;margin:0}}
 </style></head><body><main>
 <h1>M4 · 20 visualization types</h1>
 <p class="lede">One representative design per visualization family. Native PNGs and 390px previews are in <code>renders/</code>; the full 90-ID availability and rendering matrix is <code>matrix.json</code> / <code>matrix.csv</code>.</p>
-<div class="meta">Generated {now:%d %b %Y %H:%M} · snapshot #{bundle.get('snapshot', {}).get('id') or '—'} · registered {counts['registered']} · available {counts['available']} · partial {counts['partial']} · blocked {counts['blocked']} · rendered OK {counts['rendered_ok']}</div>
+<div class="meta">Generated {now:%d %b %Y %H:%M} · snapshot #{bundle.get('snapshot', {}).get('id') or '—'} · registered {counts['registered']} · available {counts['available']} · partial {counts['partial']} · blocked {counts['blocked']} · rendered OK {counts['rendered_ok']} · families 19/20</div>
 <div class="grid">{''.join(cards)}</div>
-<div class="note"><b>Evidence discipline:</b> blocked ideas are not rendered with substitute metrics. Partial ideas are labelled. Public graphics use full metric names (no PPP/ORTG/DRTG abbreviations), completed games only, source and sample. M3 project exports and the approved M2.2 archive remain in place.</div>
+<div class="note"><b>Evidence discipline:</b> blocked ideas are not rendered with substitute metrics. The histogram family is implemented, but idea 55 is blocked because the source CV is not verified scoring variation; it is not replaced by a different metric. Nineteen of the twenty families have a computable design. Partial ideas are labelled; public graphics use full metric names, completed games/seasons only, source and sample. M3 project exports and the approved M2.2 archive remain in place.</div>
 </main></body></html>"""
         gallery_html_path = out_dir / "gallery.html"
         gallery_html_path.write_text(gallery_html, encoding="utf-8")

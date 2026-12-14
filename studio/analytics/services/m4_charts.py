@@ -26,7 +26,7 @@ M4_CSS = """
 .m4-band{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--grid);border-bottom:1px solid var(--grid);padding:7px 0;margin-bottom:12px;color:var(--muted);font-size:16px;letter-spacing:.06em;text-transform:uppercase}
 .m4-band b{color:var(--text)}
 .m4-rank{display:flex;flex-direction:column;gap:5px}
-.m4-rank-row{display:grid;grid-template-columns:172px minmax(0,1fr) 108px;gap:10px;align-items:center;min-height:25px}
+.m4-rank-row{display:grid;grid-template-columns:200px minmax(0,1fr) 108px;gap:10px;align-items:center;min-height:25px}
 .m4-rank-label{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m4-rank-track{height:17px;background:var(--grid);border-radius:999px;overflow:hidden;position:relative}
 .m4-rank-fill{height:100%;background:var(--primary);border-radius:999px}
@@ -117,6 +117,54 @@ M4_CSS = """
 .m4-small-card .value{font-family:Bahnschrift,sans-serif;font-size:23px;color:var(--highlight);margin-top:4px}
 .m4-small-card .label{color:var(--muted);font-size:9px;line-height:1.25;margin-top:2px}
 .m4-small-card.highlight{border-color:var(--highlight)}
+.m4-pair-large{min-height:600px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:8px 0}
+.m4-pair-fixture{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:24px;letter-spacing:.06em;text-transform:uppercase;color:var(--text);border-left:4px solid var(--highlight);padding-left:12px;line-height:1.2}
+.m4-pair-scale{display:flex;justify-content:space-between;gap:16px;color:var(--muted);font-size:18px;letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--grid);padding-bottom:7px}
+.m4-pair-scale span:nth-child(2){color:var(--text);font-weight:800}
+.m4-pair-key{display:flex;gap:22px;flex-wrap:wrap;color:var(--muted);font-size:18px}
+.m4-pair-key span{display:inline-flex;align-items:center;gap:7px}
+.m4-pair-swatch{display:inline-block;width:14px;height:14px;border-radius:50%}
+.m4-pair-swatch.left{background:var(--primary)} .m4-pair-swatch.right{background:var(--highlight)}
+.m4-pair-cards{display:flex;flex-direction:column;gap:14px}
+.m4-pair-card{background:var(--surface);border:1px solid var(--grid);border-radius:16px;padding:18px 20px;min-height:190px;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.m4-pair-card-head{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center}
+.m4-pair-mark{width:58px;height:58px;border-radius:13px;background:var(--primary);color:#071018;display:flex;align-items:center;justify-content:center;font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:21px;font-weight:800}
+.m4-pair-card-name b{display:block;font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:30px;line-height:1.05}
+.m4-pair-card-name small{display:block;color:var(--muted);font-size:18px;line-height:1.25;margin-top:3px}
+.m4-pair-metrics{display:flex;gap:22px;align-items:flex-start}
+.m4-pair-metrics div{display:flex;flex-direction:column;gap:3px;min-width:128px}
+.m4-pair-metrics span{color:var(--muted);font-size:13px;letter-spacing:.06em;text-transform:uppercase;line-height:1.15;max-width:128px}
+.m4-pair-metrics b{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:34px;line-height:1}
+.m4-pair-metrics div:last-child b{color:var(--highlight)}
+.m4-pair-track-large{position:relative;height:24px;background:var(--grid);border-radius:999px;overflow:visible}
+.m4-pair-track-large .m4-pair-line{top:10px;height:4px}
+.m4-pair-track-large .m4-pair-dot{top:5px;width:14px;height:14px;border-width:3px}
+.m4-pair-track-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:16px;letter-spacing:.04em}
+.m4-reveal-hidden{cursor:pointer;display:block}
+.m4-reveal-hidden summary{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:21px;letter-spacing:.04em;color:var(--highlight);list-style:none}
+.m4-reveal-hidden summary::-webkit-details-marker{display:none}
+.m4-reveal-hidden summary:before{content:"▶";display:inline-block;margin-right:8px;font-size:15px;transition:transform .15s ease}
+.m4-reveal-hidden[open] summary:before{transform:rotate(90deg)}
+.m4-reveal-hidden .m4-reveal-copy{display:none;margin-top:9px}
+.m4-reveal-hidden[open] .m4-reveal-copy{display:block}
+.m4-answer.m4-reveal-hidden{background:var(--surface);border-color:var(--primary)}
+.m4-answer.m4-reveal-hidden summary{font-size:22px}
+.m4-profile-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+.m4-profile-pair .m4-profile{grid-template-columns:1fr;gap:11px;padding:16px;min-height:520px}
+.m4-profile-pair .m4-profile-head{grid-column:1;display:block;padding-bottom:10px}
+.m4-profile-pair .m4-profile-mark{margin-bottom:9px}
+.m4-profile-pair .m4-profile-head h3{font-size:27px;line-height:1.06}
+.m4-profile-pair .m4-profile-head p{font-size:14px}
+.m4-profile-pair .m4-profile-stat{padding:9px 10px}
+.m4-profile-pair .m4-profile-stat b{font-size:21px}
+.m4-stacked-large{min-height:400px;justify-content:center;gap:14px}
+.m4-stacked-large .m4-stacked-row{grid-template-columns:190px 1fr;min-height:54px}
+.m4-stacked-large .m4-stacked-label{font-size:25px}
+.m4-stacked-large .m4-stacked-track{height:36px}
+.m4-stacked-large .m4-stacked-seg{font-size:15px}
+.m4-record-large{font-size:22px;margin-top:8px}
+.m4-record-large th{font-size:14px;padding:14px 12px}
+.m4-record-large td{padding:18px 12px;font-size:22px}
 """
 
 
@@ -169,28 +217,7 @@ def _note(evidence: dict, data: dict) -> str:
     return f'<div class="m4-note">{" | ".join(parts)}</div>'
 
 def render_chart(chart_type: str, data: dict, evidence: dict) -> str:
-    renderer = {
-        "scatter": _scatter,
-        "ranked_bar": _ranked_bar,
-        "paired_bar": _paired_bar,
-        "stacked_share": _stacked_share,
-        "line_series": _line_series,
-        "slope": _slope,
-        "radar": _radar,
-        "similarity": _similarity,
-        "quiz_reveal": _quiz_reveal,
-        "clue_reveal": _clue_reveal,
-        "profile_card": _profile_card,
-        "histogram": _histogram,
-        "range_bar": _range_bar,
-        "quadrant": _quadrant,
-        "record_table": _record_table,
-        "rolling_lines": _line_series,
-        "split_bars": _split_bars,
-        "timeline": _timeline,
-        "category_combo": _category_combo,
-        "small_multiple": _small_multiple,
-    }.get(chart_type)
+    renderer = RENDERER_MAP.get(chart_type)
     if renderer is None:
         raise ValueError(f"Unsupported visualization type: {chart_type}")
     body = renderer(data, evidence)
@@ -305,18 +332,58 @@ def _ranked_bar(data: dict, evidence: dict) -> str:
 
 
 def _paired_bar(data: dict, evidence: dict) -> str:
-    rows = data.get("rows", [])
+    rows = [
+        row for row in data.get("rows", [])
+        if row.get("left") is not None and row.get("right") is not None
+    ]
     if not rows:
         return '<div class="m4-note">No qualifying pairs for this view.</div>'
     kind = data.get("fmt", "dec3")
-    maximum = max([abs(row.get("left") or 0) for row in rows] + [abs(row.get("right") or 0) for row in rows] + [1])
+    maximum = max(
+        [abs(row.get("left") or 0) for row in rows]
+        + [abs(row.get("right") or 0) for row in rows]
+        + [0.0001]
+    ) * 1.05
+    large = bool(data.get("large")) or (len(rows) <= 3 and all(row.get("mark") for row in rows))
+    if large:
+        cards = []
+        for row in rows:
+            left, right = row["left"], row["right"]
+            lp = max(0, min(100, left / maximum * 100))
+            rp = max(0, min(100, right / maximum * 100))
+            low, high = min(lp, rp), max(lp, rp)
+            cards.append(f"""
+            <article class="m4-pair-card">
+              <div class="m4-pair-card-head">
+                <span class="m4-pair-mark">{esc(row.get("mark"))}</span>
+                <div class="m4-pair-card-name"><b>{esc(row.get("label"))}</b><small>{esc(row.get("meta"))}</small></div>
+                <div class="m4-pair-metrics">
+                  <div><span>{esc(data.get("left_label", "OWN OFFENSE"))}</span><b>{esc(fmt_value(left, kind))}</b></div>
+                  <div><span>{esc(data.get("right_label", "OPPONENT ALLOWS"))}</span><b>{esc(fmt_value(right, kind))}</b></div>
+                </div>
+              </div>
+              <div class="m4-pair-track-large">
+                <span class="m4-pair-line" style="left:{low:.1f}%;width:{max(0, high - low):.1f}%"></span>
+                <span class="m4-pair-dot left" style="left:{lp:.1f}%"></span>
+                <span class="m4-pair-dot right" style="left:{rp:.1f}%"></span>
+              </div>
+              <div class="m4-pair-track-labels"><span>0</span><span>{esc(fmt_value(maximum, kind))}</span></div>
+            </article>""")
+        fixture = f'<div class="m4-pair-fixture">{esc(data.get("fixture"))}</div>' if data.get("fixture") else ""
+        return f"""
+        <div class="m4-pair m4-pair-large">
+          {fixture}
+          <div class="m4-pair-scale"><span>0</span><span>{esc(data.get("scale_label", "SHARED SCALE"))}</span><span>{esc(fmt_value(maximum, kind))}</span></div>
+          <div class="m4-pair-key"><span><i class="m4-pair-swatch left"></i>{esc(data.get("left_label", "OWN OFFENSE"))}</span><span><i class="m4-pair-swatch right"></i>{esc(data.get("right_label", "OPPONENT ALLOWS"))}</span></div>
+          <div class="m4-pair-cards">{''.join(cards)}</div>
+        </div>"""
     output = [
         '<div class="m4-pair">',
         f'<div class="m4-pair-head"><span>{esc(data.get("entity_label", "TEAM"))}</span><span>{esc(data.get("scale_label", "COMPARISON"))}</span><span>{esc(data.get("left_label", "A"))} / {esc(data.get("right_label", "B"))}</span></div>',
     ]
     for row in rows:
-        left = row.get("left") or 0
-        right = row.get("right") or 0
+        left = row["left"]
+        right = row["right"]
         lp = min(100, abs(left) / maximum * 100)
         rp = min(100, abs(right) / maximum * 100)
         low, high = min(lp, rp), max(lp, rp)
@@ -342,7 +409,8 @@ def _stacked_share(data: dict, evidence: dict) -> str:
         f'<span><i style="background:{esc(seg.get("color", PALETTE["primary"]))}"></i>{esc(seg.get("label"))}</span>'
         for seg in segments
     )
-    output = [f'<div class="m4-legend">{legend}</div><div class="m4-stacked">']
+    large = len(rows) <= 3
+    output = [f'<div class="m4-legend">{legend}</div><div class="m4-stacked {"m4-stacked-large" if large else ""}">']
     for row in rows:
         values = row.get("values", {})
         total = sum((values.get(seg["key"]) or 0) for seg in segments) or 1
@@ -383,10 +451,12 @@ def _line_series(data: dict, evidence: dict) -> str:
         y = sy(tick)
         parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left + plot_w}" y2="{y:.1f}" stroke="var(--grid)" stroke-width="1"/>')
         parts.append(_svg_text(left - 16, y + 7, fmt_value(tick, kind), size=19, fill="var(--muted)", anchor="end"))
+    label_step = max(1, int(data.get("x_label_step", 1) or 1))
     for index, label in enumerate(x_labels):
         x = sx(index)
         parts.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top + plot_h}" stroke="var(--grid)" stroke-width="1" opacity=".55"/>')
-        parts.append(_svg_text(x, H - 56, label, size=19, fill="var(--muted)", anchor="middle", weight=700))
+        if index % label_step == 0 or index == len(x_labels) - 1:
+            parts.append(_svg_text(x, H - 56, label, size=19, fill="var(--muted)", anchor="middle", weight=700))
     for ref in data.get("references", []):
         value = ref.get("value")
         if value is None or not (ylo < value < yhi):
@@ -404,7 +474,7 @@ def _line_series(data: dict, evidence: dict) -> str:
         parts.append(f'<path d="{path}" fill="none" stroke="{esc(color)}" stroke-width="{7 if item.get("highlight") else 4}" stroke-linecap="round" stroke-linejoin="round" opacity="{1 if item.get("highlight", True) else .6}"/>')
         for x, y in points:
             parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{6 if item.get("highlight") else 4}" fill="{esc(color)}" stroke="var(--bg)" stroke-width="3"/>')
-        if item.get("label") and points:
+        if item.get("label") and points and not data.get("legend"):
             x, y = points[-1]
             anchor = "end" if x > left + plot_w - 90 else "start"
             lx = x - 12 if anchor == "end" else x + 12
@@ -412,7 +482,13 @@ def _line_series(data: dict, evidence: dict) -> str:
     parts.append(_svg_text(left + plot_w / 2, H - 18, data.get("x_label", ""), size=21, fill="var(--muted)", anchor="middle", weight=700))
     parts.append(f'<g transform="translate(26 {top + plot_h / 2}) rotate(-90)">' + _svg_text(0, 0, data.get("y_label", ""), size=20, fill="var(--muted)", anchor="middle", weight=700) + '</g>')
     parts.append("</svg>")
-    return "".join(parts)
+    legend = ""
+    if data.get("legend"):
+        legend = '<div class="m4-legend">' + "".join(
+            f'<span><i style="background:{esc(item.get("color", PALETTE["primary"]))}"></i>{esc(item.get("label"))}</span>'
+            for item in series
+        ) + "</div>"
+    return legend + "".join(parts)
 
 
 def _slope(data: dict, evidence: dict) -> str:
@@ -532,6 +608,18 @@ def _similarity(data: dict, evidence: dict) -> str:
     </div>"""
 
 
+def _answer_block(answer: str, reveal: bool, css: str = "m4-reveal") -> str:
+    if not answer:
+        return ""
+    if reveal:
+        return f'<div class="{css}">{answer}</div>'
+    return (
+        f'<details class="{css} m4-reveal-hidden">'
+        f'<summary>Reveal answer</summary><div class="m4-reveal-copy">{answer}</div>'
+        f'</details>'
+    )
+
+
 def _quiz_reveal(data: dict, evidence: dict) -> str:
     def card(side, payload):
         stats = "".join(
@@ -539,10 +627,11 @@ def _quiz_reveal(data: dict, evidence: dict) -> str:
             for item in payload.get("stats", [])
         )
         return f'<div class="m4-quiz-card {side}"><h4>{esc(payload.get("label"))}</h4>{stats}</div>'
+    reveal = bool(data.get("reveal"))
     return f"""
     <div class="m4-quiz-head">Same stage. Two different statistical fingerprints.</div>
     <div class="m4-quiz-grid">{card("left", data.get("left", {}))}<div class="m4-quiz-vs">VS</div>{card("right", data.get("right", {}))}</div>
-    <div class="m4-reveal">{data.get("answer", "")}</div>"""
+    {_answer_block(data.get("answer", ""), reveal)}"""
 
 
 def _clue_reveal(data: dict, evidence: dict) -> str:
@@ -550,10 +639,10 @@ def _clue_reveal(data: dict, evidence: dict) -> str:
         f'<div class="m4-clue"><div class="n">{index:02d}</div><p>{esc(clue)}</p></div>'
         for index, clue in enumerate(data.get("clues", []), start=1)
     )
-    return f'<div class="m4-clues">{clues}</div><div class="m4-answer">{data.get("answer", "")}</div>'
+    return f'<div class="m4-clues">{clues}</div>{_answer_block(data.get("answer", ""), bool(data.get("reveal")), "m4-answer")}'
 
 
-def _profile_card(data: dict, evidence: dict) -> str:
+def _profile_markup(data: dict) -> str:
     stats = "".join(
         f'<div class="m4-profile-stat"><span>{esc(item.get("label"))}</span><b>{esc(item.get("value"))}</b>'
         f'<div class="m4-profile-bar"><i style="width:{max(0, min(100, item.get("percentile", 50))):.1f}%"></i></div></div>'
@@ -564,6 +653,13 @@ def _profile_card(data: dict, evidence: dict) -> str:
       <div class="m4-profile-head"><div class="m4-profile-mark">{esc(data.get("mark"))}</div><div><h3>{esc(data.get("name"))}</h3><p>{esc(data.get("subtitle"))}</p></div></div>
       {stats}
     </div>"""
+
+
+def _profile_card(data: dict, evidence: dict) -> str:
+    profiles = data.get("profiles")
+    if profiles:
+        return f'<div class="m4-profile-pair">{"".join(_profile_markup(profile) for profile in profiles)}</div>'
+    return _profile_markup(data)
 
 
 def _histogram(data: dict, evidence: dict) -> str:
@@ -639,7 +735,8 @@ def _record_table(data: dict, evidence: dict) -> str:
             f'<tr class="m4-record-empty"><td>No qualifying record under the current floors</td>'
             f'{"".join("<td>—</td>" for _ in columns[1:])}</tr>'
         )
-    return f'<table class="m4-record"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
+    large_class = ' m4-record-large' if len(rows) <= 5 else ''
+    return f'<table class="m4-record{large_class}"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
 def _split_bars(data: dict, evidence: dict) -> str:
@@ -692,3 +789,40 @@ def _small_multiple(data: dict, evidence: dict) -> str:
             f'<div class="label">{esc(item.get("label"))}</div></div>'
         )
     return f'<div class="m4-small-grid">{"".join(cards)}</div>'
+
+RENDERER_MAP = {
+    "scatter": _scatter,
+    "ranked_bar": _ranked_bar,
+    "paired_bar": _paired_bar,
+    "stacked_share": _stacked_share,
+    "line_series": _line_series,
+    "slope": _slope,
+    "radar": _radar,
+    "similarity": _similarity,
+    "quiz_reveal": _quiz_reveal,
+    "clue_reveal": _clue_reveal,
+    "profile_card": _profile_card,
+    "histogram": _histogram,
+    "range_bar": _range_bar,
+    "quadrant": _quadrant,
+    "record_table": _record_table,
+    "rolling_lines": _line_series,
+    "split_bars": _split_bars,
+    "timeline": _timeline,
+    "category_combo": _category_combo,
+    "small_multiple": _small_multiple,
+}
+
+# Registry families that are a deliberate treatment of another primitive rather
+# than an independent renderer. The chart audit reports them separately.
+ALTERNATE_FAMILIES = {
+    "rolling_lines": "line_series",
+    "quadrant": "scatter",
+    "timeline": "line_series",
+}
+
+UNIQUE_RENDERERS = sorted({renderer.__name__ for renderer in RENDERER_MAP.values()})
+BASE_PRIMITIVES = {
+    family: ALTERNATE_FAMILIES.get(family, family)
+    for family in RENDERER_MAP
+}
