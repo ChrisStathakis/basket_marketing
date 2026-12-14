@@ -376,13 +376,15 @@ function DashboardPage() {
     <>
       <div className="page-head m5-dashboard-head">
         <div>
-          <div className="eyebrow">Catch &amp; Stats Studio · M6</div>
+          <div className="eyebrow">Catch &amp; Stats Studio · M7</div>
           <h1>Two series. One evidence desk.</h1>
-          <p>Wednesday Stat Drops and Sunday Matchup Watch, built from the frozen validated snapshot. Every action below opens a real local workflow.</p>
+          <p>Wednesday Stat Drops and Sunday Matchup Watch, built from the frozen validated snapshot. Generate an editable Draft on demand or open a manual workflow below.</p>
         </div>
         <div className="action-row m5-hero-actions">
-          <button className="button primary" onClick={() => create(false)} disabled={!!creating}>{creating === 'carousel' ? 'Building…' : 'Build Wednesday story'}</button>
-          <Link href="/matchups" className="button">Open Matchup Center</Link>
+          <Link href="/generate/wednesday" className="button primary">Generate Wednesday Content</Link>
+          <Link href="/generate/sunday" className="button">Generate Sunday Preview</Link>
+          <button className="button" onClick={() => create(false)} disabled={!!creating}>{creating === 'carousel' ? 'Building…' : 'Build Wednesday story'}</button>
+          <Link href="/matchups" className="button">Matchup Center</Link>
           <Link href="/calendar" className="button">Calendar</Link>
           <Link href="/exports" className="button">Export Center</Link>
         </div>
@@ -411,7 +413,8 @@ function DashboardPage() {
           <h2>Build the weekly story</h2>
           <p>A flexible five-slide story from real Wednesday ideas, or a single image when one chart is enough.</p>
           <div className="m5-action-row">
-            <button className="button primary" onClick={() => create(false)} disabled={!!creating}>{creating === 'carousel' ? 'Building…' : 'Build carousel'}</button>
+            <Link href="/generate/wednesday" className="button primary">Generate Wednesday Content</Link>
+            <button className="button" onClick={() => create(false)} disabled={!!creating}>{creating === 'carousel' ? 'Building…' : 'Build carousel'}</button>
             <button className="button" onClick={() => create(true)} disabled={!!creating}>{creating === 'single' ? 'Building…' : 'Single image'}</button>
             <Link href="/ideas" className="text-link">Browse ideas →</Link>
           </div>
@@ -421,7 +424,8 @@ function DashboardPage() {
           <h2>Choose the games first</h2>
           <p>Upcoming Monday–Sunday fixtures, verified ranking evidence and two matchup slides per selected game.</p>
           <div className="m5-action-row">
-            <Link href="/matchups" className="button primary">Open Matchup Center</Link>
+            <Link href="/generate/sunday" className="button primary">Generate Sunday Preview</Link>
+            <Link href="/matchups" className="button">Open Matchup Center</Link>
             <Link href="/create" className="text-link">All creation paths →</Link>
           </div>
         </article>
@@ -762,15 +766,21 @@ function MatchupCenterPage() {
 
   const week = payload.week
   const weekIndex = payload.weeks.findIndex((row) => row.start === weekStart)
+  const publicationSunday = weekStart ? (() => {
+    const day = new Date(`${weekStart}T12:00:00Z`)
+    day.setUTCDate(day.getUTCDate() - 1)
+    return day.toISOString().slice(0, 10)
+  })() : ''
   return (
     <>
       <div className="page-head">
         <div>
           <div className="eyebrow">Matchup Center · Sunday</div>
           <h1>The upcoming Monday–Sunday.</h1>
-          <p>Confirmed fixtures only, deduplicated by date/round/teams. Select, remove and reorder games, then open the analysis in the editor or build a Sunday carousel.</p>
+          <p>Confirmed fixtures only, deduplicated by date/round/teams. Select, remove and reorder games, then open the analysis in the editor, build a manual Sunday carousel or open the M7 Generate Sunday Preview wizard for this publication week.</p>
         </div>
         <div className="m5-week-actions">
+          <Link href={`/generate/sunday${publicationSunday ? `?publication_sunday=${publicationSunday}` : ''}`} className="button primary">Generate Sunday Preview</Link>
           <button className="button" onClick={() => weekIndex > 0 && load(payload.weeks[weekIndex - 1].start)} disabled={weekIndex <= 0}>← Previous</button>
           <button className="button" onClick={() => weekIndex >= 0 && weekIndex < payload.weeks.length - 1 && load(payload.weeks[weekIndex + 1].start)} disabled={weekIndex < 0 || weekIndex >= payload.weeks.length - 1}>Next →</button>
         </div>

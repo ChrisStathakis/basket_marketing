@@ -116,9 +116,34 @@ def main_subject(spec: dict, config: dict, evidence: dict, bundle: dict) -> dict
                 player = None
             if player:
                 return {"type": "player", "player": player}
-        for player in sorted(players, key=lambda item: len(item.get("name") or ""), reverse=True):
-            name = player.get("name") or ""
-            last = player.get("last") or ""
+        evidence_text = " ".join([
+            headline,
+            str(evidence.get("subtitle") or ""),
+            " ".join(str(item) for item in (evidence.get("findings") or [])[:4]),
+        ]).lower()
+        for player in sorted(players, key=lambda item: len(str(item.get("name") or "")), reverse=True):
+            name = str(player.get("name") or "")
+            if name and name.lower() in evidence_text:
+                return {"type": "player", "player": player}
+        last_matches = []
+        for player in players:
+            last = str(player.get("last") or "")
+            if last and len(last) >= 4 and last.lower() in headline.lower():
+                last_matches.append(player)
+        if last_matches:
+            team_matches = [
+                player for player in last_matches
+                if player.get("team_short") and str(player.get("team_short")).lower() in evidence_text
+            ]
+            if team_matches:
+                return {
+                    "type": "player",
+                    "player": max(team_matches, key=lambda item: len(str(item.get("name") or ""))),
+                }
+            return {"type": "player", "player": last_matches[0]}
+        for player in sorted(players, key=lambda item: len(str(item.get("name") or "")), reverse=True):
+            name = str(player.get("name") or "")
+            last = str(player.get("last") or "")
             if name and name in headline:
                 return {"type": "player", "player": player}
             if last and last in headline:

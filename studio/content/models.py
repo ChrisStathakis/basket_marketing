@@ -125,6 +125,45 @@ class IdeaActivity(models.Model):
         return f"{self.idea_id} {self.kind} {self.created_at:%Y-%m-%d %H:%M}"
 
 
+class GenerationJob(models.Model):
+    """M7 on-demand generation job: progress, failure, cancellation and idempotency.
+
+    The idempotency key is unique so double-clicks and retries resolve to the same
+    job/project instead of creating duplicate drafts.
+    """
+
+    SERIES = [("wednesday", "Wednesday"), ("sunday", "Sunday")]
+    STATUSES = [
+        ("queued", "Queued"),
+        ("running", "Running"),
+        ("completed", "Completed"),
+        ("failed", "Failed"),
+        ("cancelled", "Cancelled"),
+    ]
+    idempotency_key = models.CharField(max_length=140, unique=True)
+    series = models.CharField(max_length=20, choices=SERIES)
+    status = models.CharField(max_length=20, choices=STATUSES, default="queued", db_index=True)
+    stage = models.CharField(max_length=160, blank=True)
+    progress = models.IntegerField(default=0)
+    request_payload = models.JSONField(default=dict, blank=True)
+    result = models.JSONField(default=dict, blank=True)
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL, related_name="generation_jobs")
+    error = models.TextField(blank=True)
+    cancel_requested = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["series", "status", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.id} {self.series} {self.status}"
+
+
 class ProjectRevision(models.Model):
     """Recoverable save/autosave/restore snapshot for a project.
 

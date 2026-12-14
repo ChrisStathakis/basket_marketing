@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api
 from studio import views
 
 urlpatterns = [
@@ -80,6 +80,16 @@ urlpatterns = [
     path("studio-api/v1/m6/exports/<int:version_id>/download/", m6_api.export_download),
     path("studio-api/v1/m6/calendar/", m6_api.calendar),
     path("studio-api/v1/m6/conflicts/dismiss/", m6_api.conflict_dismiss),
+    path("studio-api/v1/m7/data-status/", m7_api.data_status_view),
+    path("studio-api/v1/m7/wednesday/candidates/", m7_api.wednesday_candidates_view),
+    path("studio-api/v1/m7/preview/", m7_api.preview_view),
+    path("studio-api/v1/m7/sunday/workbench/", m7_api.sunday_workbench_view),
+    path("studio-api/v1/m7/sunday/angles/", m7_api.sunday_angles_view),
+    path("studio-api/v1/m7/jobs/", m7_api.jobs_create),
+    path("studio-api/v1/m7/jobs/<int:job_id>/", m7_api.job_detail),
+    path("studio-api/v1/m7/jobs/<int:job_id>/run/", m7_api.job_run),
+    path("studio-api/v1/m7/jobs/<int:job_id>/cancel/", m7_api.job_cancel),
+    path("studio-api/v1/m7/jobs/<int:job_id>/retry/", m7_api.job_retry),
     path("studio-api/", include("rest_framework.urls")),
     path("studio/render/<int:project_id>/", m3_api.render_page),
 
@@ -99,6 +109,7 @@ urlpatterns = [
     path("studio-exports/m3/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m3"}),
     path("studio-exports/m5/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m5"}),
     path("studio-exports/m6/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m6"}),
+    path("studio-exports/m7/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m7"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

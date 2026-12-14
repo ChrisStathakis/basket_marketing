@@ -44,6 +44,8 @@ BANNED_PUBLIC_PHRASES = [
     "metadata.json",
     "evidence.csv",
     "template_key",
+    "reveal control shows",
+    "default preview hides",
 ]
 
 NUMBER_RE = re.compile(r"(?<![A-Za-z0-9])([+-]?\d+(?:\.\d+)?)")
@@ -115,7 +117,7 @@ def _clean_fact(value: Any, limit: int = 220) -> str:
     text = plain(value)
     text = text.replace("This team's ", "The team's ")
     text = text.replace(" - ", " \u2014 ")
-    text = re.sub(r"\s+", " ", text).strip(" \u2022-")
+    text = re.sub(r"\s+", " ", text).strip(" \u2022")
     if text and not text.endswith((".", "!", "?")):
         text += "."
     return text[:limit].strip()
@@ -206,6 +208,20 @@ def _is_quiz_project(project) -> bool:
     return False
 
 
+def _quiz_chart_type(project) -> str:
+    if project.kind == "carousel":
+        for slide in _slides(project):
+            if slide.get("kind") in ("quiz", "reveal"):
+                chart = ((slide.get("evidence") or {}).get("body_data") or {}).get("chart_type")
+                if chart:
+                    return str(chart)
+        return "clue_reveal"
+    if _is_quiz_project(project):
+        spec = _idea_spec_for_project(project)
+        return str((spec or {}).get("chart_type") or "quiz_reveal")
+    return ""
+
+
 def _single_evidence(project, bundle_override: dict | None = None) -> dict:
     if bundle_override is not None and bundle_override.get("_m6_catalog"):
         # Lightweight calendar/search catalog: use the project's frozen public evidence
@@ -237,8 +253,11 @@ def quiz_answer_tokens(project) -> list[str]:
     answer = quiz_answer_plain(project)
     if not answer:
         return []
-    tokens = [answer]
-    tokens.extend(part for part in re.split(r"[\s,;:.!?()–—-]+", answer) if len(part) >= 3)
+    # For blind player quizzes the answer names players and their visible fixture
+    # teams in parentheses; team names are public context, not hidden identities.
+    answer_for_tokens = re.sub(r"\([^)]*\)", " ", answer)
+    tokens = [answer_for_tokens]
+    tokens.extend(part for part in re.split(r"[\s,;:.!?()–—-]+", answer_for_tokens) if len(part) >= 3)
     # Keep unique, case-insensitive; avoid generic basketball words.
     generic = {"basketball", "club", "team", "the", "and", "bc"}
     result = []
@@ -615,7 +634,7 @@ def _fixture_titles(project) -> list[str]:
     for item in cover.get("items") or []:
         if not isinstance(item, dict):
             continue
-        if str(item.get("mark") or "").upper() in ("EDGES", "PROFILE", "STYLE", "SAMPLE", "ROLE", "EDGE"):
+        if str(item.get("mark") or "").upper() in ("EDGES", "ANGLES", "PROFILE", "STYLE", "SAMPLE", "ROLE", "EDGE"):
             continue
         title = plain(item.get("title") or "")
         if " vs " in title and title not in titles:
@@ -703,11 +722,18 @@ def _subject_context(project, context: dict) -> tuple[list[str], list[dict]]:
 
 def _headline_alternatives(project, context: dict, headline: str, subtitle: str, facts: list[str], bullets: list[str]) -> list[str]:
     if _is_quiz_project(project):
-        candidates = [
-            "Can You Name the Team From Three Percentile Clues?",
-            "One Team, Three Clues: Make the Call",
-            "Test Your League Knowledge: Who Fits All Three Clues?",
-        ]
+        if _quiz_chart_type(project) == "quiz_reveal":
+            candidates = [
+                "Can You Name the Two Players From Two Stat Lines?",
+                "Two Stat Lines, Two Teams: Make the Call",
+                "Test Your League Knowledge: Who Fits These Profiles?",
+            ]
+        else:
+            candidates = [
+                "Can You Name the Team From Three Percentile Clues?",
+                "One Team, Three Clues: Make the Call",
+                "Test Your League Knowledge: Who Fits All Three Clues?",
+            ]
     else:
         subject = _subject_label(project, context)
         fixtures = _fixture_titles(project)
@@ -732,7 +758,7 @@ def _headline_alternatives(project, context: dict, headline: str, subtitle: str,
         if fixtures:
             cover = next((slide for slide in _slides(project) if slide.get("kind") == "cover"), None) or {}
             edges_item = next(
-                (item for item in (cover.get("items") or []) if isinstance(item, dict) and str(item.get("mark") or "").upper() == "EDGES"),
+                (item for item in (cover.get("items") or []) if isinstance(item, dict) and str(item.get("mark") or "").upper() in ("EDGES", "ANGLES")),
                 None,
             )
             if evidence_headline and evidence_headline.lower() != headline.lower():
@@ -742,7 +768,13 @@ def _headline_alternatives(project, context: dict, headline: str, subtitle: str,
             else:
                 candidates.append(f"{fixtures[0]}: The Matchup to Watch")
             if edges_item and edges_item.get("title"):
-                candidates.append(f"{plain(edges_item.get('title'))}: The Edges That Decide It")
+                edge_title = plain(edges_item.get("title"))
+                if len(edge_title) <= 72:
+                    candidates.append(f"{edge_title}: The Edges That Decide It")
+                elif len(fixtures) >= 2:
+                    candidates.append(f"{fixtures[0]} and {fixtures[1]}: The Angles to Watch")
+                else:
+                    candidates.append(f"{fixtures[0]}: The Angles to Watch")
             candidates.append(f"{subject}: The Numbers Behind the Matchup")
         else:
             if evidence_headline and evidence_headline.lower() != headline.lower():
@@ -784,6 +816,8 @@ def _headline_alternatives(project, context: dict, headline: str, subtitle: str,
 
 def _engagement_question(project, context: dict, headline: str, subtitle: str, facts: list[str]) -> str:
     if _is_quiz_project(project):
+        if _quiz_chart_type(project) == "quiz_reveal":
+            return "Which stat line would you trust more in a late-game possession?"
         return "Which clue gives it away first: the differential, the pace or the three-point share?"
     fixtures = _fixture_titles(project)
     subject = _subject_label(project, context)

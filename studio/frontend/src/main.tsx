@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
+import { M7SundayPage, M7WednesdayPage } from './m7'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -416,6 +417,8 @@ interface M4DiscoveryResponse {
 const NAV = [
   ['/', 'Dashboard'],
   ['/create', 'Create Content'],
+  ['/generate/wednesday', 'Generate Wednesday'],
+  ['/generate/sunday', 'Generate Sunday'],
   ['/discover', 'Discover Insights'],
   ['/ideas', 'Ideas Library'],
   ['/matchups', 'Matchup Center'],
@@ -1352,13 +1355,30 @@ function CreatePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Create Content · M5"
-        title="Stories, matchups and single images."
-        description="Build a multi-slide Wednesday story, a Sunday matchup carousel or a single designed post. Every project freezes its own snapshot and keeps the approved M2.2 visual language."
+        eyebrow="Create Content · M7"
+        title="Generate from validated data or build manually."
+        description="On-demand generation evaluates all Wednesday or Sunday concepts and saves an editable Draft. Manual M3/M4/M5 creation paths and the approved visual language remain available."
         action={<div className="action-row"><Link href="/ideas" className="button">90-idea library</Link><Link href="/projects" className="button">My Projects</Link><Link href="/matchups" className="button">Matchup Center</Link></div>}
       />
       {(syncMessage || syncError) && <div className={syncError ? 'warning error' : 'warning'}>{syncError || syncMessage}</div>}
       {createError && <div className="warning error">{createError}</div>}
+      <div className="panel m7-create-panel">
+        <div className="panel-head"><h2>M7 · On-demand generation</h2><span>Local Draft only · nothing published or scheduled</span></div>
+        <div className="m7-create-grid">
+          <article className="m7-create-card wednesday">
+            <span className="m5-chip wednesday">Wednesday</span>
+            <h3>Generate Wednesday Content</h3>
+            <p>Evaluate all 60 Wednesday ideas, suppress recent repeats, preview up to five distinct candidates and generate an editable Draft as a coherent carousel or single image.</p>
+            <Link href="/generate/wednesday" className="button primary">Generate Wednesday Content</Link>
+          </article>
+          <article className="m7-create-card sunday">
+            <span className="m5-chip sunday">Sunday</span>
+            <h3>Generate Sunday Preview</h3>
+            <p>Select a publication Sunday and following Monday–Sunday window, verify fixtures, confirm ranked matchups, evaluate 30 concepts per game and choose angles for a Draft carousel.</p>
+            <Link href="/generate/sunday" className="button primary">Generate Sunday Preview</Link>
+          </article>
+        </div>
+      </div>
       <div className="m3-status-grid">
         <Card label="Active season" value={options.data.season?.title || '—'} detail="Resolved from the active data layer" />
         <Card label="Validated snapshot" value={`#${options.data.snapshot?.id ?? '—'}`} detail={options.data.source?.data_date || 'No data date'} />
@@ -2703,6 +2723,8 @@ function App() {
       case '/ideas': return <M4IdeasPage />
       case '/ideas/archive': return <ArchivePage />
       case '/matchups': return <M5MatchupCenterPage />
+      case '/generate/wednesday': return <M7WednesdayPage />
+      case '/generate/sunday': return <M7SundayPage />
       case '/projects': return <M6ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />

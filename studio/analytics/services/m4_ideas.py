@@ -1428,7 +1428,8 @@ def calc_league_timeline(spec: dict, bundle: dict, config: dict) -> dict:
 
 def calc_player_scatter(spec: dict, bundle: dict, config: dict) -> dict:
     params = spec["params"]
-    game, home, away = _fixture(bundle, config) if params.get("scope") == "matchup" else (None, None, None)
+    matchup_scope = params.get("scope") == "matchup" or spec.get("series") == "sunday"
+    game, home, away = _fixture(bundle, config) if matchup_scope else (None, None, None)
     team_ids = {home["id"], away["id"]} if home and away else None
     attempt_key = "field_goals_three_attempted" if params.get("x") == "three_attempts" else "shot_attempts"
     players = _filter_players(bundle, config, team_ids=team_ids, position=params.get("position"),
