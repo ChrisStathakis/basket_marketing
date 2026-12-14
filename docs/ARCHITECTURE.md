@@ -1,4 +1,4 @@
-# Architecture — M1 / M2.2 / M3
+# Architecture — M1 / M2.2 / M3 / M4
 
 ## Runtime
 
@@ -12,8 +12,8 @@
 ## Django apps
 
 - `library` — preserved legacy teams/assets/docs/credentials/publishing.
-- `analytics` — normalized source data, snapshots, sync, metrics, prototypes, M3 evidence/render service, APIs.
-- `content` — `Project` (M3 snapshot-bound project) and the empty M4+ idea foundation.
+- `analytics` — normalized source data, snapshots, sync, metrics, prototypes, M3 evidence/render service, M4 registry/calculators/chart engine/discovery, APIs.
+- `content` — `Project` (snapshot-bound project), canonical/custom `ContentIdea`, `IdeaFavorite`, `IdeaActivity`.
 - `exports` — registered M2 `PrototypeExport` and M3 `ProjectExport`.
 - `studio` — SPA shell, settings, routes.
 
@@ -31,6 +31,39 @@ Catch & Stats API
 ```
 
 The same `render_evidence_html` output is used by the preview API, the `/studio/render/<id>/` route and the export screenshot. The parity check recorded 0.0 pixel difference for all six final projects.
+
+## M4 data flow
+
+```text
+data/social-series.html (canonical IDs, series, titles, metrics)
+  -> m4_catalog.build_registry()
+  -> studio/content/idea_registry.json (committed)
+  -> ContentIdea seed / sync_idea_registry
+
+build_bundle() frozen snapshot
+  -> m4_ideas.build_evidence(idea_id, bundle, config)
+  -> m4_charts.render_chart(chart_type, chart_data, evidence)
+  -> m3.render_evidence_html() (approved M2.2 page frame)
+  -> iframe preview / 1080x1350 PNG / 390x488 phone
+
+m4_ideas.matrix_rows()
+  -> m4_discovery.rank() (30/20/20/15/15 weights, suppression)
+  -> /ideas library, /discover console
+
+idea:<id> project
+  -> existing M3 Project model + editor + save/preview/export
+```
+
+Registry generation reads only the local mapping file. Discovery and matrix reads use the frozen local bundle and a 300-second cache; M4 triggers no mass external retrieval.
+
+## M4 idea layers
+
+- `m4_catalog.py`: 90 canonical metadata rows, 20 visualization types, filter schemas, statuses and blocked reasons.
+- `m4_ideas.py`: 38 calculation keys, config normalization, evidence construction, default fixtures, availability checks and `idea:<id>` template dispatch.
+- `m4_charts.py`: 20 renderers (SVG/HTML/CSS) injected into the M3 page renderer.
+- `m4_discovery.py`: weighted evidence ranking, novelty/timeliness, repeat suppression and diversity.
+- `m4_api.py`: library/detail/preview/favorite/duplicate/create/discovery/matrix endpoints.
+- `export_m4_matrix.py`: all-90 evaluation, Playwright render gate, matrix JSON/CSV, 20-type gallery and phone previews.
 
 ## Template evidence builders
 
@@ -63,6 +96,29 @@ Common evidence fields: source/data date, filter items, sample text, units, qual
 - `project` FK, `path`, `width`, `height`
 - `metadata` JSON: snapshot, evidence signature, config, headline, subtitle, captions, source, filters, sample, units, HTML path, phone path, bytes, export time.
 
+### `content.ContentIdea`
+
+- `permanent_id` (1–90 canonical; 1001+ custom), `title`, `series`, `is_custom`, `base_idea` lineage
+- `metric`, `description`, `chart_type`, `entity_type`, `calculation_key`
+- `required_data`, `filters`, `data_status`, `status_note`, `blocked_reason`
+- `visual_clarity`, `temporal_scope`, timestamps.
+
+### `content.IdeaFavorite`
+
+- One-to-one favorite marker for an idea.
+
+### `content.IdeaActivity`
+
+- `idea` FK, `kind` (view, preview, open, favorite, unfavorite, saved_candidate, dismiss, create, export, duplicate)
+- `snapshot_id`, `metadata`, timestamp
+- Drives history and discovery novelty/repeat suppression.
+
+## M4 routes
+
+- SPA: `/ideas`, `/ideas/<id>`, `/ideas/archive`, `/discover`.
+- JSON: `/studio-api/v1/m4/ideas/`, `/ideas/<id>/`, `/preview/`, `/favorite/`, `/duplicate/`, `/create/`, `/open/`, `/discovery/`, `/discovery/<id>/save/`, `/discovery/<id>/dismiss/`, `/matrix/`.
+- Idea projects reuse `/studio-api/v1/m3/projects/...` and `/studio/render/<id>/`.
+
 ## M3 routes
 
 - SPA routes: `/create`, `/projects`, `/projects/:id`, `/exports`.
@@ -76,16 +132,19 @@ Common evidence fields: source/data date, filter items, sample text, units, qual
 - `M2.1_2026-12-13_v2` — phone-first redesign; preserved.
 - `M2.2_2026-12-14_v7` — approved design reference; preserved.
 - `M3 / data/exports/m3/2026-12-14/` — editable project exports and gallery.
+- `M4 / data/exports/m4/M4_2026-12-14_v6/` — 90-ID matrix, 76 native/phone renders and 20-type gallery. v1–v5 are preserved.
 
-M3 reuses the M2.2 palette, masthead, typography, team panels, positional table and line chart structure. Direct scatter labels are 26px; the Usage reference legend sits under the chart for phone legibility.
+M3 reuses the M2.2 palette, masthead, typography, team panels, positional table and line chart structure. Direct scatter labels are 26px; the Usage reference legend sits under the chart for phone legibility. M4 injects its 20 chart families into the same page frame and keeps the approved orange/blue editorial identity.
 
 ## Snapshot and stale policy
 
-- New projects freeze the current validated snapshot bundle.
+- New M3 and M4 projects freeze the current validated snapshot bundle.
 - Preview/export never read current global data for a saved project.
 - Dynamic `stale` state reports a newer current snapshot and signature changes.
 - Custom copy saved after an evidence change sets `claims_stale`; the UI warns and offers reset/regenerate.
 - Saved projects are intentionally frozen; using newer data requires a new project.
+- Idea projects store the same frozen `data_bundle`, config and evidence as M3 projects.
+- Discovery reads the current frozen bundle but never rewrites saved projects.
 
 ## Security / boundaries
 
@@ -94,4 +153,6 @@ M3 reuses the M2.2 palette, masthead, typography, team panels, positional table 
 - Settings API returns no credentials.
 - Local secret in gitignored `studio/studio/local_settings.py`.
 - Archive ignored by Git and reversible via manifest/restore.
-- No publishing, push or deployment in M3.
+- No publishing, push or deployment in M3 or M4.
+- M4 blocked ideas expose missing-data requirements only; no substitute metrics or fake renders.
+- Registry generation reads a local HTML file; discovery and matrix generation make no external API calls.

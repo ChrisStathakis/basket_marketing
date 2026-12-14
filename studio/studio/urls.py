@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api
+from analytics import api, m3_api, m4_api
 from studio import views
 
 urlpatterns = [
@@ -30,6 +30,17 @@ urlpatterns = [
     path("studio-api/v1/m3/projects/<int:project_id>/preview/", m3_api.project_preview),
     path("studio-api/v1/m3/projects/<int:project_id>/export/", m3_api.project_export),
     path("studio-api/v1/m3/exports/", m3_api.exports),
+    path("studio-api/v1/m4/ideas/", m4_api.ideas),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/", m4_api.idea_detail),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/preview/", m4_api.idea_preview),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/favorite/", m4_api.idea_favorite),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/duplicate/", m4_api.idea_duplicate),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/create/", m4_api.idea_create),
+    path("studio-api/v1/m4/ideas/<int:permanent_id>/open/", m4_api.idea_open),
+    path("studio-api/v1/m4/discovery/", m4_api.discovery),
+    path("studio-api/v1/m4/discovery/<int:permanent_id>/save/", m4_api.discovery_save),
+    path("studio-api/v1/m4/discovery/<int:permanent_id>/dismiss/", m4_api.discovery_dismiss),
+    path("studio-api/v1/m4/matrix/", m4_api.matrix),
     path("studio-api/", include("rest_framework.urls")),
     path("studio/render/<int:project_id>/", m3_api.render_page),
 

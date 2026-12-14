@@ -11,7 +11,7 @@ import hashlib
 import html
 import json
 from datetime import date, datetime, timedelta
-from statistics import mean, median
+from statistics import mean, median, pstdev
 from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
@@ -20,6 +20,7 @@ from analytics.models import (
     DataSnapshot,
     Game,
     PlayerTeamSeason,
+    Season,
     TeamGame,
     TeamSeason,
 )
@@ -226,6 +227,9 @@ def template_catalog() -> list[dict]:
 
 
 def template_def(template_key: str) -> dict:
+    if template_key.startswith("idea:"):
+        from analytics.services import m4_ideas
+        return m4_ideas.template_def(m4_ideas.parse_template_key(template_key))
     try:
         return TEMPLATE_DEFS[template_key]
     except KeyError as exc:
@@ -260,6 +264,8 @@ def _team_short(team: dict) -> str:
 
 def _last_name(name: str) -> str:
     parts = (name or "").split()
+    while parts and parts[-1].rstrip(".").lower() in ("jr", "sr", "ii", "iii", "iv", "v"):
+        parts.pop()
     return parts[-1] if parts else (name or "")
 
 
@@ -293,20 +299,46 @@ def _athens_date(value) -> str:
 def _team_aggregates(team_games: list[TeamGame], games_by_id: dict[int, list[TeamGame]]) -> dict[int, dict]:
     acc: dict[int, dict] = {}
     drb: dict[tuple[int, int], float] = {}
+    score_values: dict[int, list[float]] = {}
+    margin_values: dict[int, list[float]] = {}
     for row in team_games:
         stats = row.stats or {}
         bucket = acc.setdefault(row.team_id, {
-            "fgm": 0.0, "fga": 0.0, "fgm3": 0.0, "fta": 0.0,
-            "tov": 0.0, "orb": 0.0, "pts": 0.0, "poss": 0.0, "opp_drb": 0.0,
+            "fgm": 0.0, "fga": 0.0, "fgm2": 0.0, "fga2": 0.0,
+            "fgm3": 0.0, "fga3": 0.0, "ftm": 0.0, "fta": 0.0,
+            "tov": 0.0, "orb": 0.0, "drb": 0.0, "ast": 0.0,
+            "stl": 0.0, "blk": 0.0, "pts": 0.0, "allowed": 0.0,
+            "poss": 0.0, "opp_drb": 0.0, "games": 0, "wins": 0, "losses": 0,
         })
+        points = safe_float(row.points)
+        if points is None:
+            points = safe_float(stats.get("standingScore"), 0) or 0
+        allowed = safe_float(row.allowed_points)
         bucket["fgm"] += safe_float(stats.get("field_goals_made_total"), 0) or 0
         bucket["fga"] += safe_float(stats.get("field_goals_attempted_total"), 0) or 0
+        bucket["fgm2"] += safe_float(stats.get("field_goals_made_two"), 0) or 0
+        bucket["fga2"] += safe_float(stats.get("field_goals_attempted_two"), 0) or 0
         bucket["fgm3"] += safe_float(stats.get("field_goals_made_three"), 0) or 0
+        bucket["fga3"] += safe_float(stats.get("field_goals_attempted_three"), 0) or 0
+        bucket["ftm"] += safe_float(stats.get("free_throws_made"), 0) or 0
         bucket["fta"] += safe_float(stats.get("free_throws_attempted"), 0) or 0
         bucket["tov"] += safe_float(stats.get("turnovers"), 0) or 0
         bucket["orb"] += safe_float(stats.get("offensiverebounds"), 0) or 0
-        bucket["pts"] += safe_float(stats.get("standingScore"), 0) or 0
+        bucket["drb"] += safe_float(stats.get("defensiverebounds"), 0) or 0
+        bucket["ast"] += safe_float(stats.get("assistances"), 0) or 0
+        bucket["stl"] += safe_float(stats.get("steal"), 0) or 0
+        bucket["blk"] += safe_float(stats.get("blocks_favour"), 0) or 0
+        bucket["pts"] += points
+        bucket["allowed"] += allowed or 0
         bucket["poss"] += safe_float(stats.get("possessions"), 0) or 0
+        bucket["games"] += 1
+        if allowed is not None:
+            if points > allowed:
+                bucket["wins"] += 1
+            elif points < allowed:
+                bucket["losses"] += 1
+            margin_values.setdefault(row.team_id, []).append(points - allowed)
+        score_values.setdefault(row.team_id, []).append(points)
         drb[(row.game_id, row.team_id)] = safe_float(stats.get("defensiverebounds"), 0) or 0
     for row in team_games:
         bucket = acc[row.team_id]
@@ -316,16 +348,47 @@ def _team_aggregates(team_games: list[TeamGame], games_by_id: dict[int, list[Tea
     out = {}
     for team_id, bucket in acc.items():
         fga = bucket["fga"]
+        games = bucket["games"] or 0
         denom = fga + 0.44 * bucket["fta"] + bucket["tov"]
         orb_denom = bucket["orb"] + bucket["opp_drb"]
+        scores = score_values.get(team_id, [])
+        margins = margin_values.get(team_id, [])
+        score_sd = pstdev(scores) if len(scores) > 1 else None
+        avg_score = bucket["pts"] / games if games else None
         out[team_id] = {
             "efg": (bucket["fgm"] + 0.5 * bucket["fgm3"]) / fga if fga else None,
+            "ts_pct": (bucket["pts"] / (2 * (fga + 0.44 * bucket["fta"]))) if (fga + 0.44 * bucket["fta"]) else None,
             "tov_pct": bucket["tov"] / denom if denom else None,
             "orb_pct": bucket["orb"] / orb_denom if orb_denom else None,
             "ft_rate": bucket["fta"] / fga if fga else None,
+            "fg2_pct": bucket["fgm2"] / bucket["fga2"] if bucket["fga2"] else None,
+            "fg3_pct": bucket["fgm3"] / bucket["fga3"] if bucket["fga3"] else None,
+            "three_rate": bucket["fga3"] / fga if fga else None,
+            "ast_per_fgm": bucket["ast"] / bucket["fgm"] if bucket["fgm"] else None,
+            "ppg": avg_score,
+            "opp_ppg": bucket["allowed"] / games if games else None,
+            "avg_margin": mean(margins) if margins else None,
+            "scoring_sd": score_sd,
+            "scoring_cv": (score_sd / avg_score) if score_sd is not None and avg_score else None,
+            "win_pct": (bucket["wins"] / games) if games else None,
+            "apg": bucket["ast"] / games if games else None,
+            "spg": bucket["stl"] / games if games else None,
+            "bpg": bucket["blk"] / games if games else None,
+            "topg": bucket["tov"] / games if games else None,
             "points": bucket["pts"],
             "possessions": bucket["poss"],
-            "games": sum(1 for row in team_games if row.team_id == team_id),
+            "games": games,
+            "wins": bucket["wins"],
+            "losses": bucket["losses"],
+            "fgm": bucket["fgm"],
+            "fga": bucket["fga"],
+            "fgm3": bucket["fgm3"],
+            "fga3": bucket["fga3"],
+            "fta": bucket["fta"],
+            "orb": bucket["orb"],
+            "drb": bucket["drb"],
+            "ast": bucket["ast"],
+            "tov": bucket["tov"],
         }
     return out
 
@@ -358,6 +421,229 @@ def _form_rows(team_games: list[TeamGame], db_to_api: dict[int, int]) -> dict[st
     return out
 
 
+def _team_game_logs(team_games: list[TeamGame], games_by_id: dict[int, list[TeamGame]],
+                    db_to_api: dict[int, int]) -> dict[str, list[dict]]:
+    logs: dict[str, list[dict]] = {}
+    for row in team_games:
+        game = row.game
+        opponent = next((item for item in games_by_id.get(game.id, []) if item.team_id != row.team_id), None)
+        opponent_team = game.away_team if row.is_home else game.home_team
+        stats = row.stats or {}
+        team_partials = list(row.partials or [])
+        if len(team_partials) < 4:
+            team_partials = [safe_float(stats.get(f"partials{i}"), 0) or 0 for i in range(1, 5)]
+        opp_stats = (opponent.stats or {}) if opponent else {}
+        opp_partials = list(opponent.partials or []) if opponent else []
+        if len(opp_partials) < 4:
+            opp_partials = [safe_float(opp_stats.get(f"partials{i}"), 0) or 0 for i in range(1, 5)]
+        quarters_team = [safe_float(value, 0) or 0 for value in team_partials[:4]]
+        quarters_opp = [safe_float(value, 0) or 0 for value in opp_partials[:4]]
+        points = safe_float(row.points)
+        allowed = safe_float(row.allowed_points)
+        if points is None:
+            points = safe_float(stats.get("standingScore"), 0) or 0
+        if allowed is None:
+            allowed = safe_float(opp_stats.get("standingScore"), 0) or 0
+        half1 = sum(quarters_team[:2])
+        half2 = sum(quarters_team[2:4])
+        opp_half1 = sum(quarters_opp[:2])
+        opp_half2 = sum(quarters_opp[2:4])
+        log = {
+            "game_id": game.id,
+            "game_api_id": game.api_id,
+            "date": game.date_played.isoformat() if game.date_played else "",
+            "round": game.round_title,
+            "opponent": opponent_team.name if opponent_team else "",
+            "opponent_id": opponent_team.api_id if opponent_team else None,
+            "opponent_mark": opponent_team.mark if opponent_team else "",
+            "opponent_short": team_short_name(opponent_team.name, opponent_team.alias) if opponent_team else "",
+            "is_home": bool(row.is_home),
+            "points": points,
+            "allowed": allowed,
+            "win": points > allowed,
+            "margin": points - allowed,
+            "extra_periods": row.extra_periods or game.extra_periods or 0,
+            "quarters_team": quarters_team,
+            "quarters_opponent": quarters_opp,
+            "quarter_margins": [quarters_team[index] - quarters_opp[index] for index in range(4)],
+            "half1": half1,
+            "half2": half2,
+            "opp_half1": opp_half1,
+            "opp_half2": opp_half2,
+            "half_margins": [half1 - opp_half1, half2 - opp_half2],
+            "stats": {
+                "offensive_rating": safe_float(stats.get("offensive_rating")),
+                "defensive_rating": safe_float(stats.get("defensive_rating")),
+                "possessions": safe_float(stats.get("possessions")),
+                "field_goals_made_total": safe_float(stats.get("field_goals_made_total")),
+                "field_goals_attempted_total": safe_float(stats.get("field_goals_attempted_total")),
+                "field_goals_made_two": safe_float(stats.get("field_goals_made_two")),
+                "field_goals_attempted_two": safe_float(stats.get("field_goals_attempted_two")),
+                "field_goals_made_three": safe_float(stats.get("field_goals_made_three")),
+                "field_goals_attempted_three": safe_float(stats.get("field_goals_attempted_three")),
+                "free_throws_made": safe_float(stats.get("free_throws_made")),
+                "free_throws_attempted": safe_float(stats.get("free_throws_attempted")),
+                "turnovers": safe_float(stats.get("turnovers")),
+                "offensiverebounds": safe_float(stats.get("offensiverebounds")),
+                "defensiverebounds": safe_float(stats.get("defensiverebounds")),
+                "assistances": safe_float(stats.get("assistances")),
+                "steal": safe_float(stats.get("steal")),
+                "blocks_favour": safe_float(stats.get("blocks_favour")),
+            },
+        }
+        api_id = db_to_api.get(row.team_id, row.team_id)
+        logs.setdefault(str(api_id), []).append(log)
+    for rows in logs.values():
+        rows.sort(key=lambda item: (item["date"], item["game_api_id"]))
+    return logs
+
+
+def _prior_team_history() -> dict[str, dict]:
+    prior = TeamSeason.objects.filter(season__api_id=5).select_related("team", "season")
+    out = {}
+    for ts in prior:
+        stats = ts.stats or {}
+        positional = {}
+        for _, (off_key, def_key) in POSITION_KEYS.items():
+            positional[off_key] = safe_float(stats.get(off_key))
+            positional[def_key] = safe_float(stats.get(def_key))
+        out[ts.team.name] = {
+            "season": ts.season.title,
+            "season_label": _season_label(ts.season.title),
+            "games_played": ts.games_played or 0,
+            "wins": ts.wins or 0,
+            "losses": ts.losses or 0,
+            "pace": ts.pace,
+            "ppp": ts.ppp,
+            "allowed_ppp": ts.allowed_ppp,
+            "ppp_diff": ts.ppp_diff,
+            "positional": positional,
+            "stats": {
+                "offensive_rating": safe_float(stats.get("offensive_rating")),
+                "defensive_rating": safe_float(stats.get("defensive_rating")),
+                "points_per_possession": safe_float(stats.get("points_per_possession")),
+                "allowed_points_per_possession": safe_float(stats.get("allowed_points_per_possession")),
+            },
+        }
+    return out
+
+
+def _league_history() -> list[dict]:
+    out = []
+    for season in Season.objects.filter(api_id__in=(5, 6)).order_by("title"):
+        rows = list(TeamSeason.objects.filter(season=season).select_related("team"))
+        if not rows:
+            continue
+        paces = [ts.pace for ts in rows if ts.pace is not None]
+        ppps = [ts.ppp for ts in rows if ts.ppp is not None]
+        allowed = [ts.allowed_ppp for ts in rows if ts.allowed_ppp is not None]
+        diffs = [ts.ppp_diff for ts in rows if ts.ppp_diff is not None]
+        ortg = [safe_float((ts.stats or {}).get("offensive_rating")) for ts in rows]
+        drtg = [safe_float((ts.stats or {}).get("defensive_rating")) for ts in rows]
+        ortg = [value for value in ortg if value is not None]
+        drtg = [value for value in drtg if value is not None]
+        out.append({
+            "season": season.title,
+            "season_label": _season_label(season.title),
+            "teams": len(rows),
+            "avg_pace": mean(paces) if paces else None,
+            "avg_ppp": mean(ppps) if ppps else None,
+            "avg_allowed_ppp": mean(allowed) if allowed else None,
+            "avg_ppp_diff": mean(diffs) if diffs else None,
+            "avg_ortg": mean(ortg) if ortg else None,
+            "avg_drtg": mean(drtg) if drtg else None,
+            "three_attempts": None,
+            "three_attempts_note": "Historical league 3PA totals are not in the normalized data.",
+        })
+    return out
+
+
+PLAYER_BUNDLE_KEYS = (
+    "score", "time_played", "usage_pct", "usage_rate", "ts_pct", "efg_pct",
+    "field_goals_two_attempted", "field_goals_two_attempted_avg", "field_goals_two_percent",
+    "field_goals_three_attempted", "field_goals_three_attempted_avg",
+    "field_goals_three_percent", "field_goals_three_made_avg",
+    "free_throws_attempted", "free_throws_attempted_avg", "free_throws_made_avg",
+    "free_throws_percent", "assistances", "turnovers", "ast_pct", "ast_to_ratio",
+    "offensiverebounds", "defensiverebounds", "total_rebounds", "oreb_pct", "drb_pct",
+    "trb_pct", "steal", "blocks_favour", "blocks_against", "stocks", "minus_plus",
+    "net_rating", "offensive_rating", "defensive_rating", "per", "cv",
+    "consistency_score", "age", "position_title", "valuation", "pps", "three_p_rate",
+    "tov_pct", "tov_rate", "ast_ratio",
+)
+
+
+def _player_bundle_stats(stats: dict) -> dict:
+    values = {key: safe_float(stats.get(key)) for key in PLAYER_BUNDLE_KEYS}
+    ratios = []
+    for total_key, avg_key in (
+        ("field_goals_two_attempted", "field_goals_two_attempted_avg"),
+        ("field_goals_three_attempted", "field_goals_three_attempted_avg"),
+        ("free_throws_attempted", "free_throws_attempted_avg"),
+    ):
+        total = safe_float(stats.get(total_key))
+        avg = safe_float(stats.get(avg_key))
+        if total is not None and avg is not None and total > 0 and avg > 0:
+            ratios.append(total / avg)
+    if ratios:
+        derived = int(round(median(ratios)))
+        values["derived_games"] = derived
+        values["derived_games_min"] = round(min(ratios), 2)
+        values["derived_games_max"] = round(max(ratios), 2)
+        values["derived_games_consistent"] = (max(ratios) - min(ratios)) <= 1.0
+    else:
+        values["derived_games"] = None
+        values["derived_games_min"] = None
+        values["derived_games_max"] = None
+        values["derived_games_consistent"] = None
+    two_att = values.get("field_goals_two_attempted") or 0
+    three_att = values.get("field_goals_three_attempted") or 0
+    two_pct = values.get("field_goals_two_percent") or 0
+    three_pct = values.get("field_goals_three_percent") or 0
+    ft_att = values.get("free_throws_attempted") or 0
+    ft_pct = values.get("free_throws_percent") or 0
+    two_made = two_att * two_pct / 100
+    three_made = three_att * three_pct / 100
+    ft_made = ft_att * ft_pct / 100
+    fgm = two_made + three_made
+    fga_total = two_att + three_att
+    values["two_made"] = two_made
+    values["three_made"] = three_made
+    values["free_throws_made"] = ft_made
+    values["fgm_total"] = fgm
+    values["shot_attempts"] = fga_total
+    values["shot_attempts_avg"] = (values.get("field_goals_two_attempted_avg") or 0) + (
+        values.get("field_goals_three_attempted_avg") or 0
+    )
+    values["fg_pct"] = (fgm / fga_total * 100) if fga_total else None
+    values["points_excluding_ft"] = (
+        values["score"] - values["free_throws_made_avg"]
+        if values.get("score") is not None and values.get("free_throws_made_avg") is not None
+        else None
+    )
+    values["share_points_from_three"] = (
+        3 * values["field_goals_three_made_avg"] / values["score"]
+        if values.get("score") and values.get("field_goals_three_made_avg") is not None
+        else None
+    )
+    minutes = values.get("time_played")
+    values["points_per_40"] = values["score"] / minutes * 40 if values.get("score") is not None and minutes else None
+    values["points_per_30"] = values["score"] / minutes * 30 if values.get("score") is not None and minutes else None
+    values["assists_per_40"] = values["assistances"] / minutes * 40 if values.get("assistances") is not None and minutes else None
+    values["rebounds_per_40"] = values["total_rebounds"] / minutes * 40 if values.get("total_rebounds") is not None and minutes else None
+    values["stocks_per_40"] = values["stocks"] / minutes * 40 if values.get("stocks") is not None and minutes else None
+    values["free_throw_rate"] = (
+        (values.get("free_throws_attempted_avg") or 0) / values["shot_attempts_avg"]
+        if values.get("shot_attempts_avg") else None
+    )
+    values["scoring_sd"] = (
+        values["score"] * values["cv"]
+        if values.get("score") is not None and values.get("cv") is not None
+        else None
+    )
+    return values
+
+
 def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
     """Freeze the active-season data needed by all six templates."""
     snapshot = snapshot or DataSnapshot.objects.filter(is_current=True).first()
@@ -376,6 +662,7 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         games_by_id.setdefault(row.game_id, []).append(row)
     aggregates = _team_aggregates(team_games, games_by_id)
     db_to_api = {ts.team_id: ts.team.api_id for ts in team_seasons}
+    prior_by_name = _prior_team_history()
 
     teams = []
     for ts in team_seasons:
@@ -385,6 +672,25 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         for _, (off_key, def_key) in POSITION_KEYS.items():
             positional[off_key] = safe_float(stats.get(off_key))
             positional[def_key] = safe_float(stats.get(def_key))
+        aggregate = aggregates.get(ts.team_id, {})
+        guard = safe_float(positional.get("guard_points_per_possession"))
+        forward = safe_float(positional.get("forward_points_per_possession"))
+        center = safe_float(positional.get("center_points_per_possession"))
+        guard_allowed = safe_float(positional.get("allowed_guard_points_per_possession"))
+        forward_allowed = safe_float(positional.get("allowed_forward_points_per_possession"))
+        center_allowed = safe_float(positional.get("allowed_center_points_per_possession"))
+        total_pos = sum(value for value in (guard, forward, center) if value is not None)
+        total_allowed = sum(value for value in (guard_allowed, forward_allowed, center_allowed) if value is not None)
+        shares = {
+            "guard_share": guard / total_pos if total_pos and guard is not None else None,
+            "forward_share": forward / total_pos if total_pos and forward is not None else None,
+            "center_share": center / total_pos if total_pos and center is not None else None,
+            "allowed_guard_share": guard_allowed / total_allowed if total_allowed and guard_allowed is not None else None,
+            "allowed_forward_share": forward_allowed / total_allowed if total_allowed and forward_allowed is not None else None,
+            "allowed_center_share": center_allowed / total_allowed if total_allowed and center_allowed is not None else None,
+        }
+        share_values = [value for key, value in shares.items() if key.endswith("_share") and not key.startswith("allowed_") and value is not None]
+        position_spread = pstdev(share_values) if len(share_values) > 1 else None
         teams.append({
             "id": team.api_id,
             "team_season_id": ts.id,
@@ -401,14 +707,18 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
             "ppp": ts.ppp,
             "allowed_ppp": ts.allowed_ppp,
             "ppp_diff": ts.ppp_diff,
+            "win_pct": (ts.wins / ts.games_played) if ts.games_played else None,
             "positional": positional,
-            "aggregate": aggregates.get(ts.team_id, {}),
+            "shares": shares,
+            "position_spread": position_spread,
+            "aggregate": aggregate,
+            "previous": prior_by_name.get(team.name),
         })
     teams.sort(key=lambda team: team["name"])
 
     players = []
     for row in PlayerTeamSeason.objects.filter(season=season).select_related("player", "team"):
-        stats = row.stats or {}
+        stats = _player_bundle_stats(row.stats or {})
         name = row.player.display_name or row.player.name
         players.append({
             "id": row.id,
@@ -421,14 +731,10 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
             "mark": row.team.mark,
             "position": row.position or row.player.position,
             "qualified": bool(row.qualified_min_games),
-            "stats": {
-                "usage_pct": safe_float(stats.get("usage_pct")),
-                "ts_pct": safe_float(stats.get("ts_pct")),
-                "time_played": safe_float(stats.get("time_played")),
-                "score": safe_float(stats.get("score")),
-                "field_goals_three_attempted": safe_float(stats.get("field_goals_three_attempted")),
-                "field_goals_three_percent": safe_float(stats.get("field_goals_three_percent")),
-            },
+            "games_played": stats.get("derived_games"),
+            "games_played_source": "derived from season total attempts divided by per-game attempts",
+            "games_played_consistent": stats.get("derived_games_consistent"),
+            "stats": stats,
         })
     players.sort(key=lambda player: (player["name"], player["id"]))
 
@@ -501,6 +807,8 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "code": season.code,
         "label": _season_label(season.title),
     }
+    team_game_logs = _team_game_logs(team_games, games_by_id, db_to_api)
+    league_history = _league_history()
     return {
         "schema": BUNDLE_SCHEMA,
         "generated_at": datetime.now(TZ).isoformat(),
@@ -518,6 +826,21 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "fixtures": fixtures,
         "weeks": weeks,
         "form": {"by_team_id": _form_rows(team_games, db_to_api), "window_max": 12},
+        "team_game_logs": team_game_logs,
+        "league_history": league_history,
+        "league_summary": {
+            "teams": len(teams),
+            "players": len(players),
+            "qualified_players": sum(1 for player in players if player.get("qualified")),
+            "completed_games": len({row.game_id for row in team_games}),
+            "upcoming_games": len(fixtures),
+            "team_game_rows": len(team_games),
+        },
+        "data_notes": {
+            "player_games": "Derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
+            "history": "Normalized team seasons 2025-26 and 2026-27 only; player career/history and historical league 3PA are not normalized.",
+            "player_game_logs": "Not normalized; last-five and game-by-game player ideas are blocked rather than reconstructed.",
+        },
     }
 
 
@@ -677,6 +1000,9 @@ def pick_default_game(bundle: dict, week_start: str, template_key: str, min_game
 
 
 def default_config(template_key: str, bundle: dict) -> dict:
+    if template_key.startswith("idea:"):
+        from analytics.services import m4_ideas
+        return m4_ideas.default_config(m4_ideas.parse_template_key(template_key), bundle)
     template_def(template_key)
     weeks = _weeks(bundle)
     week_start = weeks[0]["start"] if weeks else ""
@@ -726,6 +1052,9 @@ def default_config(template_key: str, bundle: dict) -> dict:
 
 
 def normalize_config(template_key: str, bundle: dict, config: dict | None) -> dict:
+    if template_key.startswith("idea:"):
+        from analytics.services import m4_ideas
+        return m4_ideas.normalize_config(m4_ideas.parse_template_key(template_key), bundle, config)
     base = default_config(template_key, bundle)
     if not isinstance(config, dict):
         return base
@@ -1701,6 +2030,9 @@ EVIDENCE_BUILDERS = {
 
 
 def build_evidence(template_key: str, bundle: dict, config: dict | None = None) -> dict:
+    if template_key.startswith("idea:"):
+        from analytics.services import m4_ideas
+        return m4_ideas.build_evidence(m4_ideas.parse_template_key(template_key), bundle, config)
     template_def(template_key)
     validate_bundle(bundle)
     normalized = normalize_config(template_key, bundle, config)
@@ -2051,8 +2383,13 @@ BODY_RENDERERS = {
 def render_evidence_html(evidence: dict, headline: str | None = None, subtitle: str | None = None) -> str:
     headline = (headline if headline is not None else evidence.get("headline") or "").strip() or "Catch & Stats"
     subtitle = (subtitle if subtitle is not None else evidence.get("subtitle") or "").strip()
+    extra_css = M3_CSS
     if not evidence.get("available"):
         body = _unavailable_html(evidence)
+    elif evidence["template_key"].startswith("idea:"):
+        from analytics.services import m4_charts, m4_ideas
+        body = m4_ideas.render_body(evidence)
+        extra_css = M3_CSS + m4_charts.M4_CSS
     else:
         renderer = BODY_RENDERERS[evidence["template_key"]]
         body = renderer(evidence)
@@ -2068,7 +2405,7 @@ def render_evidence_html(evidence: dict, headline: str | None = None, subtitle: 
         body=body,
         footer_source=footer_source,
         sample=evidence["sample"],
-        extra_css=M3_CSS,
+        extra_css=extra_css,
     )
 
 
@@ -2086,6 +2423,7 @@ def public_evidence(evidence: dict) -> dict:
         "available", "headline", "subtitle", "source", "filters", "sample",
         "sample_text", "units", "qualifications", "warnings", "findings",
         "config", "signature", "captions", "resolved", "unavailable_message",
+        "status", "distinctiveness", "reliability", "visual_clarity",
     )
     return {key: evidence.get(key) for key in keys}
 

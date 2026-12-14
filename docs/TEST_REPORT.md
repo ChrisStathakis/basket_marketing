@@ -1,110 +1,131 @@
-# Test Report — M1 / M2.2 / M3
+# Test Report — M1 / M2.2 / M3 / M4
 
 Date: 2026-12-14
 Environment: Windows, Python 3.12.10, Django 5.2.18, Node 24, Playwright Chromium.
+Snapshot used by M3/M4: **#3**, 13 Dec 2026, 2026-2027.
 
-## Final M3 checks
+## Final M4 checks
 
 | Command | Result |
 |---|---|
-| `.\.venv\Scripts\python.exe -m pytest -q` | **38 passed** |
+| `.\.venv\Scripts\python.exe -m pytest -q` | **52 passed** |
+| `.\.venv\Scripts\python.exe -m pytest studio/tests/test_m4.py -q` | **14 passed** |
 | `.\.venv\Scripts\python.exe studio\manage.py check` | **0 issues** |
-| `.\.venv\Scripts\python.exe studio\manage.py verify_workspace` | **pass** |
-| `.\.venv\Scripts\python.exe studio\manage.py build_m3_gallery` | **6/6 latest exports** |
-| `npm.cmd run typecheck` | **pass** |
-| `npm.cmd run build` | **pass** |
+| `.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run` | **No changes detected** |
+| `.\.venv\Scripts\python.exe studio\manage.py verify_workspace` | **Pass**; only pre-existing R14 gaps |
+| `.\.venv\Scripts\python.exe studio\manage.py build_m3_gallery` | **6/6 M3 exports** |
+| `.\.venv\Scripts\python.exe studio\manage.py export_m4_matrix` | **90 registered · 68 available · 8 partial · 14 blocked · 0 gaps · 76/76 rendered · 0 failures** |
+| `npm.cmd run typecheck` | **Pass** |
+| `npm.cmd run build` | **Pass** |
 
-## M3 automated coverage
+## M4 automated coverage
 
-`studio/tests/test_m3.py` adds 16 tests:
+`studio/tests/test_m4.py` adds 14 tests:
 
-- Pace evidence: approved slower-pace headline when supported; claim suppression and neutral headline when top three are not all below median pace; data-driven top three and labels.
-- Usage evidence: true-shooting percentage scale (not decimals); median line; Nunn/Hifi labels; high-usage group.
-- Three-point evidence: Bonga accuracy and Grigonis volume labels/headline.
-- Team matchup: default OLY/PAR fixture, clean takeaway, three approved metrics, no ORTG/DRTG public copy.
-- Positional matchup: automatic forward focus, team-possession denominator, bright-spot takeaway, no edge claim.
-- Recent Form: G5 endpoint values vs separate five-game averages; G3 window labels and 3-game averages; insufficient-window warning with a partial form set.
-- Config normalization: clamps, invalid highlight ids removed, boolean handling.
-- Default fixture selection: role-specific selections (team, positional, recent form).
-- Captions: deterministic, source/filters traceable, Instagram and Facebook distinct, custom headline reflected.
-- Evidence signature changes when inputs change.
-- API create/options/list/detail/preview/save/render; CSRF required.
-- Snapshot refresh simulation: saved project evidence/headline unchanged; stale state reported.
-- Export wiring: same HTML renderer used; unavailable evidence blocks export.
+- Exact canonical 90-row registry from `data/social-series.html`, 60 Wednesday / 30 Sunday, exact IDs/titles/metrics.
+- Every row has a supported visualization, a calculation key, required data, configurable filters and a valid status.
+- All 90 evidence evaluations:
+  - 68 available;
+  - 8 partial;
+  - 14 blocked missing data;
+  - 0 implementation gaps;
+  - 76 successful HTML renders with no public internal abbreviations.
+- All 20 visualization families represented by real computable ideas.
+- Sunday ideas resolve a real confirmed upcoming fixture; no ORTG/DRTG scatter axes.
+- Derived games played is not the min-5 flag; 50/40/90 thresholds; two-season historical timeline; real paired/similarity values.
+- All six M3 templates still build and render.
+- Discovery exact weights, score recomputation, diversity, all five component explanations.
+- Repeat suppression for dismissals (14 days), creations (7 days), saved candidates and preview novelty reduction.
+- M4 library/detail/preview/favorite/duplicate/create APIs.
+- Idea project opens in the M3 editor, previews, saves and renders through `/studio/render/<id>/`.
+- Blocked create returns 422; mutations require CSRF.
+- Idea export filenames are Windows-safe (`idea:1` → `idea_1`).
+- Latest matrix has 90 rows, 76 rendered PNGs and 76 phone PNGs with no overflow failures.
 
-## Existing suite
+The all-90 tests use `studio/tests/fixtures/m4_bundle.json.gz`, a frozen gzipped copy of the real snapshot bundle (1.2 MB raw, no local paths or credentials). It is not hand-built fake data.
+
+## M4 render matrix and gallery
+
+Machine-readable artifacts:
+
+- `data/exports/m4/M4_2026-12-14_v6/matrix.json`
+- `data/exports/m4/M4_2026-12-14_v6/matrix.csv`
+- `data/exports/m4/M4_2026-12-14_v6/summary.json`
+- `data/exports/m4/M4_2026-12-14_v6/renders/` — 76 native PNGs, 76 phone PNGs, 76 saved HTML files
+- `data/exports/m4/M4_2026-12-14_v6/M4_gallery_2026-12-14.png`
+- `data/exports/m4/M4_2026-12-14_v6/gallery.html`
+
+Each available/partial row records render status, overflow result, chart-node count, PNG path, phone path and HTML path. Each blocked row records the explicit missing-data reason and was not rendered with a substitute metric.
+
+## M4 browser validation
+
+Chromium, local Studio, real snapshot #3:
+
+| Area | Flow exercised | Result |
+|---|---|---|
+| Library | 90 cards; search “Every Possession” → 1; Sunday → 30; blocked → 14; favorites-only; custom-only | passed |
+| Favorite | Toggle on/off; count and card state update | passed |
+| Preview modal | Real iframe render; headline, sample, status and create action | passed |
+| Create | Modal → project editor → control change → preview → save | passed |
+| Export | Idea project PNG **1080×1350**; phone **390×488**; unique Windows-safe filename | passed |
+| Idea detail | Controls change; evidence updates to “min 10 completed games”; history; full-size preview | passed |
+| Duplicate | Custom idea 1001 created from base 1; lineage visible; detail and preview work | passed |
+| Discovery | 20 candidates; five 30/20/20/15/15 weights; save; dismiss; suppressed disclosure; open idea | passed |
+| M3 regression | Project 2 preview and save | passed |
+| M3 render routes | `/studio/render/2` through `/studio/render/7` | 200 OK |
+| Mobile 390 | Library, detail, discovery; no horizontal overflow; preview modal 390px wide | passed |
+
+No browser console errors and no unexpected API 4xx responses in the final pass.
+
+## Defects fixed during M4
+
+- Player field alias for idea 28.
+- Ranked-bar density caused footer overflow.
+- Empty 50/40/90 table produced no chart node.
+- Idea 71 mixed units on one slope axis → historical record table.
+- Idea 79 mixed units → labelled positional-share slope.
+- Duplicate partial-data notes.
+- Authored replacement-character separators → ASCII-safe season labels.
+- Idea 66 chart type corrected to record table.
+- Export failed on Windows because `idea:1` contained a colon; filename sanitization added.
+- Mobile discovery overflowed to 397px; non-wrapping panel label fixed.
+- Quadrant labels were semantically swapped.
+- Slope series lacked direct labels.
+- Detail serialization reported `can_preview=false` for an available idea.
+- Snapshot-angle leader copy corrections.
+
+## M3 regression status
+
+- All 52 tests pass, including the 38 existing M2/M3 tests.
+- The six M3 templates still build and render from the frozen bundle.
+- M3 projects 2–7 remain saved and editable.
+- M3 gallery rebuilt: **6/6** latest exports.
+- Prior M2.2 v7 exports and archive are intact.
+
+## Existing suite coverage
 
 - SQLite backup/archive manifest verification.
 - Legacy routes/assets and old redirects.
 - CSRF protection.
 - SPA routes and `/asset-library/`.
-- Health endpoint.
+- Health endpoint and M3 options.
 - Metric formulas and data-quality checks.
 - Sync-failure snapshot preservation.
-- M2.1 G5 endpoint regression.
-- Positional pair/no-edge regression.
-- Sunday numbering.
+- M2.1 G5 endpoint regression; positional pair/no-edge regression; Sunday numbering.
+- M3 evidence, captions, stale-copy, export wiring and project API.
 
-## M3 browser validation
+## M4 limitations of this run
 
-All six workflows were exercised from `/create` in Chromium:
+- Blocked ideas cannot be rendered until their datasets are normalized; they are not approximated.
+- The local render gate checks canvas/footer overflow and chart presence, not editorial judgement of every headline.
+- Export requires local Playwright/Chromium.
+- Discovery ranking is a transparent heuristic, not a trained model.
+- The M4 matrix is intentionally canonical: 90 rows, because the validation custom idea was deleted after testing.
 
-| Template | Inputs exercised | Result |
-|---|---|---|
-| Pace | min games 30 → unavailable; ASVEL highlight; restore | passed |
-| Usage | 40 MPG → unavailable; 35% usage changed leader; Nunn highlight; caption edit/reload | passed |
-| Three-Point | 300 attempts → unavailable; 50-attempt floor changed headline | passed |
-| Team | current double-round week; week 21; Real Madrid–Bayern fixture; min games 40 → unavailable; stale-copy warning | passed |
-| Positional | Guards focus; ASVEL–Dubai fixture; min games 40 → unavailable | passed |
-| Recent Form | G5/averages; 3-game window → G3; OLY/PAR fixture; restore | passed |
+## Links
 
-All six were then saved, reopened, reset to evidence copy, regenerated captions and exported. A simulated newer global snapshot (#4) showed the frozen-snapshot warning while the project stayed on snapshot #3; the original current snapshot #3 was restored afterward.
-
-## Export and visual QA
-
-- Six native PNGs: **1080×1350**.
-- Six phone previews: **390×488**.
-- Preview/export parity: fresh screenshots of `/studio/render/<id>/` at 1080×1350 compared with the final PNGs: **0.0 mean pixel difference, max 0** for all six.
-- Public visible-text scan: no `snapshot`, `ppp`, `ortg`, `drtg`, `matchup edge`, `validation` or `descriptive comparison`.
-- Native and phone renders inspected for all six.
-- Defects fixed during M3:
-  - Usage chart y-axis plotted true-shooting decimals instead of percentages.
-  - Pace median label collided with the leader label.
-  - Scatter reference labels were drawn underneath data dots.
-  - Usage median label was replaced with a clean dashed-line legend for phone legibility.
-  - Team finding date changed from raw ISO to a readable date.
-
-## M2.2 regression status
-
-The approved M2.2 v7 exports and tests remain intact:
-
-- `test_recent_form_endpoint_labels_are_g5_values_not_averages`
-- `test_recent_form_aligns_shared_game_order_but_keeps_team_specific_schedules`
-- `test_recent_form_requires_five_completed_games_per_team`
-- `test_positional_comparison_pairs_correct_values_and_has_no_edge_claim`
-- `test_sunday_numbering_is_dynamic_and_unique`
-
-M2.2 final paths remain under `data/exports/prototypes/M2.2_2026-12-14_v7/`.
-
-## M3 final paths
-
-Native PNGs:
-
-1. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_002_pace_vs_ppp_095541.png`
-2. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_003_usage_vs_ts_095649.png`
-3. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_004_three_point_snipers_095550.png`
-4. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_005_team_matchup_095554.png`
-5. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_006_positional_matchup_095558.png`
-6. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_007_recent_form_095602.png`
-
-Gallery:
-
-- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\M3_gallery_2026-12-14.png`
-- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\gallery.html`
-- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\gallery_manifest.json`
-
-## Limitations of this test run
-
-- Recent Form's live-data insufficient-window state cannot be triggered because every current team has 16 completed games; the automated synthetic test covers it.
-- The global refresh button uses the existing live Catch & Stats sync. The no-silent-change behavior was verified by creating a simulated newer current snapshot rather than mutating the live external data.
-- Export tests use local Playwright/Chromium. Browser availability is an environment dependency, not a shipped cloud service.
+- M4 review: `docs/M4_REVIEW.md`
+- M3 review: `docs/M3_REVIEW.md`
+- M2.2 review: `docs/M2_VISUAL_REVIEW.md`
+- Current gallery: `data/exports/m4/M4_2026-12-14_v6/gallery.html`
+- Current matrix: `data/exports/m4/M4_2026-12-14_v6/matrix.json`

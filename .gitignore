@@ -21,6 +21,7 @@ node_modules/
 **/node_modules/
 studio/frontend/dist/
 studio/static/studio/assets/
+studio/static/studio/index.html
 
 # Archives and generated media
 archive/

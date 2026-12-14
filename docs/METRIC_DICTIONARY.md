@@ -50,3 +50,34 @@ Definitions used by the M2 prototypes. Display precision is not storage precisio
 - Do not make causal claims from correlations.
 - Always show source, snapshot timestamp, sample size and applied filters.
 - No ORTG vs DRTG scatter is permitted.
+
+## M4 derived metrics and availability
+
+| Metric | Definition | Disclosure |
+|---|---|---|
+| Derived games played | Median of `season total 2PA / 2PA per game`, `total 3PA / 3PA per game`, `total FTA / FTA per game` | Derived; never the min-5-GP flag. Consistency range is retained in the bundle. |
+| Team true shooting % | `points / (2 * (FGA + 0.44 * FTA))` from completed team-game totals | Completed games only |
+| Team turnover rate | `TOV / (FGA + 0.44 * FTA + TOV)` | Completed games only |
+| Team offensive rebound % | `ORB / (ORB + opponent DRB)` | Completed games only |
+| Three-point rate | `3PA / FGA` | Completed games only |
+| Assists per made FG | `AST / FGM` | Completed games only |
+| Scoring SD | `score * source CV` | Source CV, not reconstructed from game logs |
+| Points per 30 / 40 | `score / minutes * 30` (or 40) | Minimum-minutes filter applies |
+| Assists / rebounds / stocks per 40 | `stat / minutes * 40` | Minimum-minutes filter applies |
+| Free-throw rate (player) | `FTA per game / (2PA per game + 3PA per game)` | Attempt-based |
+| Points excluding free throws | `score - FTM per game` | Derived |
+| Share of points from three | `3 * 3PM per game / score` | Derived |
+| Player 2P/3P/FT | Source season totals and percentages; `FG%` derived from weighted makes/attempts | Attempt floors apply to the 50/40/90 table |
+| Positional share | Position PPP / (guard + forward + center PPP) | Team-possession denominator |
+| Allowed positional share | Allowed position PPP / (sum of allowed positional PPP) | Opponent perspective |
+| Standardized similarity | Euclidean distance of z-scored metric vectors; display score = `max(0, 100 - distance * 35)` | Descriptive, not probability |
+| Percentile rank | Share of teams a value is better than; lower-is-better handled for allowed PPP and turnover rate | Current 20-team pool |
+| Range bar | Mean and min/max of completed game values | Sample count shown |
+| Rolling form | Last five completed games, season reference dashed | No upcoming games |
+
+Availability tiers used by every M4 idea:
+
+- `available` - real calculation and supported visualization.
+- `partial` - real calculation with a disclosed derived field or limited season coverage.
+- `blocked_missing_data` - required dataset is not normalized; no calculation or substitute chart.
+- `blocked_implementation_gap` - no calculator exists. Current count: **0**.

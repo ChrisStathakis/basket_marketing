@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -308,11 +309,19 @@ def _apply_payload(project: Project, payload: dict) -> tuple[Project, dict]:
     return project, evidence
 
 
+def _filename_segment(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", value or "project").strip("_") or "project"
+
+
+def _export_filename_base(project: Project, now: datetime) -> str:
+    return f"m3_{project.pk:03d}_{_filename_segment(project.template_key)}_{now:%H%M%S}"
+
+
 def _export_png(project: Project, evidence: dict, html: str) -> dict:
     now = datetime.now(m3.TZ)
     out_dir = Path(settings.DATA_ROOT) / "exports" / "m3" / f"{now:%Y-%m-%d}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    base = f"m3_{project.pk:03d}_{project.template_key}_{now:%H%M%S}"
+    base = _export_filename_base(project, now)
     suffix = 1
     while True:
         name = base if suffix == 1 else f"{base}_v{suffix}"

@@ -253,6 +253,160 @@ interface M3Preview {
   draft_signature_changed: boolean
 }
 
+interface M4Counts {
+  registered: number
+  canonical: number
+  custom: number
+  available: number
+  partial: number
+  blocked: number
+  implementation_gaps: number
+  favorites: number
+  rendered?: number
+  rendered_ok?: number
+  render_failures?: number
+}
+
+interface M4ChartType {
+  key: string
+  name: string
+  clarity: number
+  description: string
+}
+
+interface M4RenderRow {
+  rendered?: boolean
+  overflow_ok?: boolean
+  chart_nodes?: number
+  render_error?: string
+  png?: string | null
+  phone?: string | null
+}
+
+interface M4Idea {
+  id: number
+  db_id: number | null
+  title: string
+  series: 'wednesday' | 'sunday'
+  metric: string
+  chart_type: string
+  chart_name: string
+  entity_type: string
+  required_data: string[]
+  filters: M3Control[]
+  data_status: string
+  status: string
+  status_label: string
+  status_note: string
+  blocked_reason: string
+  visual_clarity: number
+  temporal_scope: string
+  is_custom: boolean
+  base_id: number | null
+  favorite: boolean
+  headline: string | null
+  subtitle: string | null
+  findings: string[]
+  sample_text: string | null
+  units: string | null
+  config: Record<string, any>
+  selected_fixture: Record<string, any> | null
+  distinctiveness: number
+  reliability: number
+  preview_url: string
+  open_url: string
+  can_preview: boolean
+  can_create: boolean
+  render?: M4RenderRow | null
+}
+
+interface M4LibraryResponse {
+  count: number
+  returned: number
+  counts: M4Counts
+  filters: { q: string; series: string; chart_type: string; entity: string; status: string; favorite: boolean; custom: boolean }
+  data: {
+    season: M3Options['data']['season']
+    snapshot: M3Options['data']['snapshot']
+    source: M3Options['data']['source']
+    league: Record<string, number> | null
+  }
+  chart_types: M4ChartType[]
+  render_matrix: string | null
+  results: M4Idea[]
+}
+
+interface M4HistoryRow {
+  kind: string
+  created_at: string | null
+  metadata: Record<string, any>
+}
+
+interface M4DetailResponse {
+  idea: M4Idea
+  evidence: M3Evidence
+  config: Record<string, any>
+  history: M4HistoryRow[]
+  favorite: boolean
+  can_preview: boolean
+  can_create: boolean
+  data: {
+    season: M3Options['data']['season']
+    snapshot: M3Options['data']['snapshot']
+    source: M3Options['data']['source']
+  }
+}
+
+interface M4PreviewResponse {
+  html: string
+  evidence: M3Evidence
+  status: string
+  available: boolean
+  reason: string
+  config: Record<string, any>
+  headline: string
+  subtitle: string
+  captions: { instagram: string; facebook: string }
+  warnings: string[]
+}
+
+interface M4DiscoveryCandidate {
+  id: number
+  db_id: number | null
+  title: string
+  series: 'wednesday' | 'sunday'
+  metric: string
+  chart_type: string
+  chart_name: string
+  entity_type: string
+  status: string
+  status_note: string
+  headline: string | null
+  subtitle: string | null
+  findings: string[]
+  sample_text: string | null
+  units: string | null
+  config: Record<string, any>
+  selected_fixture: Record<string, any> | null
+  scores: Record<'distinctiveness' | 'reliability' | 'novelty' | 'timeliness' | 'visual_clarity', number>
+  weights: Record<string, number>
+  total: number
+  explanations: Record<string, string>
+  summary: string
+  saved: boolean
+  suppressed: string | null
+  open_url: string
+  favorite?: boolean
+}
+
+interface M4DiscoveryResponse {
+  weights: Record<string, number>
+  counts: { registered: number; active: number; ranked: number; suppressed: number; returned: number }
+  candidates: M4DiscoveryCandidate[]
+  suppressed: M4DiscoveryCandidate[]
+  series: string | null
+}
+
 const NAV = [
   ['/', 'Dashboard'],
   ['/create', 'Create Content'],
@@ -387,7 +541,7 @@ function DashboardPage() {
         eyebrow="Catch & Stats Studio"
         title="Wednesday and Sunday, without the scramble."
         description="A local production desk for validated EuroLeague statistics, editorial graphics and carousels."
-        action={<div className="action-row"><Link href="/create" className="button primary">Create content</Link><Link href="/data" className="button">Data Manager</Link></div>}
+        action={<div className="action-row"><Link href="/create" className="button primary">Create content</Link><Link href="/ideas" className="button">90 ideas</Link><Link href="/data" className="button">Data Manager</Link></div>}
       />
       {data.warnings.length > 0 && (
         <div className="warning-stack">
@@ -430,7 +584,7 @@ function DashboardPage() {
               ))}
             </div>
           )}
-          <Link href="/ideas" className="text-link">Inspect the approved M2.2 archive →</Link>
+          <Link href="/ideas/archive" className="text-link">Inspect the approved M2.2 archive →</Link>
         </section>
       </div>
       <div className="panel">
@@ -446,6 +600,11 @@ function DashboardPage() {
           ))}
         </div>
         <Link href="/create" className="text-link">Open Create Content →</Link>
+      </div>
+      <div className="panel">
+        <div className="panel-head"><h2>M4 idea library is live</h2><span>90 ideas · 20 visualization types</span></div>
+        <p className="muted">Every canonical Wednesday and Sunday idea is registered with its exact metric, required data, filters, chart type and honest availability. Preview real evidence, favorite or duplicate ideas, and create snapshot-bound projects from anything the data supports.</p>
+        <div className="m3-action-row"><Link href="/ideas" className="button">Browse the 90 ideas</Link><Link href="/discover" className="button">Open discovery</Link><Link href="/ideas/archive" className="text-link">M2.2 archive →</Link></div>
       </div>
       <div className="panel">
         <div className="panel-head"><h2>Quality gate</h2><span>{data.snapshot?.quality?.issues?.length ? 'Issues recorded' : 'No recorded issues'}</span></div>
@@ -573,7 +732,7 @@ function AssetList({ assets }: { assets: Asset[] }) {
   return <div className="asset-list">{assets.map((asset) => <a href={asset.url} target="_blank" rel="noreferrer" key={asset.relpath}><span>{asset.relpath}</span><small>{bytes(asset.bytes)}</small></a>)}</div>
 }
 
-function IdeasPage() {
+function ArchivePage() {
   const [prototypes, setPrototypes] = useState<Prototype[]>([])
   const [state, setState] = useState<ApiState>('loading')
   const [error, setError] = useState('')
@@ -586,7 +745,7 @@ function IdeasPage() {
   if (state === 'error') return <ErrorState message={error} />
   return (
     <>
-      <PageHeader eyebrow="Ideas Library · M2.2 archive" title="Six approved directions. One preserved archive." description="The M2.2 visuals are preserved exactly as approved. M3 turns these six directions into editable, snapshot-bound projects with live controls and export history." action={<Link href="/create" className="button primary">Create content</Link>} />
+      <PageHeader eyebrow="M2.2 archive" title="Six approved directions. Preserved exactly." description="The approved M2.2 visuals remain available here and in the export history. The current Ideas Library is the 90-idea M4 registry." action={<div className="action-row"><Link href="/ideas" className="button primary">Open the 90-idea library</Link><Link href="/create" className="button">Create content</Link></div>} />
       <div className="prototype-grid large">
         {prototypes.map((prototype) => (
           <a className="prototype" href={prototype.url} target="_blank" rel="noreferrer" key={prototype.slug}>
@@ -596,9 +755,9 @@ function IdeasPage() {
         ))}
       </div>
       <div className="panel">
-        <div className="panel-head"><h2>What changed in M3</h2><span>Live workflows</span></div>
-        <p className="muted">Each of the six directions is now a working project: data-driven selection, editable filters and copy, deterministic Instagram and Facebook captions, frozen snapshots, reopen and 1080×1350 export. The 90-idea discovery registry and carousel builder remain out of scope.</p>
-        <Link href="/create" className="text-link">Open the six M3 workflows →</Link>
+        <div className="panel-head"><h2>Archive status</h2><span>Unchanged</span></div>
+        <p className="muted">These six M2.2 designs are preserved. M3 turned the same directions into editable, snapshot-bound projects with live controls, deterministic captions and export history. M4 adds the 90-idea library and evidence-based discovery without replacing this archive.</p>
+        <div className="m3-action-row"><Link href="/create" className="text-link">Open the six M3 workflows →</Link><Link href="/ideas" className="text-link">Open the M4 registry →</Link><Link href="/exports" className="text-link">Open export history →</Link></div>
       </div>
     </>
   )
@@ -1176,7 +1335,7 @@ function CreatePage() {
         eyebrow="Create Content · M3"
         title="Six approved workflows. Real data. Editable projects."
         description="Start from a data-driven template, change the inputs, edit the copy, save, reopen and export a 1080×1350 PNG. Every project freezes its own snapshot."
-        action={<Link href="/projects" className="button">My Projects</Link>}
+        action={<div className="action-row"><Link href="/ideas" className="button">90-idea library</Link><Link href="/projects" className="button">My Projects</Link></div>}
       />
       {(syncMessage || syncError) && <div className={syncError ? 'warning error' : 'warning'}>{syncError || syncMessage}</div>}
       {createError && <div className="warning error">{createError}</div>}
@@ -1226,8 +1385,9 @@ function CreatePage() {
         ))}
       </div>
       <div className="panel m3-policy-panel">
-        <div className="panel-head"><h2>What is live in M3</h2><span>Scope guard</span></div>
-        <p className="muted">These six workflows are the complete M3 scope. The 90-idea discovery library, carousel builder, calendar automation and publishing remain out of scope until later milestones.</p>
+        <div className="panel-head"><h2>What is live now</h2><span>Scope guard</span></div>
+        <p className="muted">These six M3 workflows remain the fast path for recurring content. The M4 90-idea library and evidence-based discovery console are now live alongside them. Carousel automation, calendar scheduling and publishing remain later milestones.</p>
+        <div className="m3-action-row"><Link href="/ideas" className="text-link">Browse the 90-idea library →</Link><Link href="/discover" className="text-link">Open discovery →</Link></div>
       </div>
     </>
   )
@@ -1556,6 +1716,864 @@ function ProjectEditorPage({ id }: { id: number }) {
   )
 }
 
+function m4Tone(status: string): 'ok' | 'partial' | 'blocked' {
+  if (status === 'available') return 'ok'
+  if (status === 'partial') return 'partial'
+  return 'blocked'
+}
+
+function M4StatusPill({ status, label }: { status: string; label?: string }) {
+  const fallback = status === 'available' ? 'Available'
+    : status === 'partial' ? 'Partial data'
+      : status === 'blocked_implementation_gap' ? 'Implementation gap'
+        : 'Blocked: missing data'
+  return <span className={`m4-status ${m4Tone(status)}`}>{label || fallback}</span>
+}
+
+function M4IdeaCard({ idea, onPreview, onFavorite, favoriteBusy }: {
+  idea: M4Idea
+  onPreview: (idea: M4Idea) => void
+  onFavorite: (idea: M4Idea) => void
+  favoriteBusy: boolean
+}) {
+  return (
+    <article className={`m4-idea-card ${idea.series}`}>
+      <div className="m4-idea-top">
+        <span className="m4-idea-number">{String(idea.id).padStart(2, '0')}</span>
+        <div className="m4-idea-badges">
+          <span className={`m4-series ${idea.series}`}>{idea.series === 'wednesday' ? 'Wed · Stat Drop' : 'Sun · Matchup'}</span>
+          {idea.is_custom && <span className="m4-custom">Custom</span>}
+        </div>
+      </div>
+      <Link href={`/ideas/${idea.id}`} className="m4-idea-title-link"><h2>{idea.title}</h2></Link>
+      <p className="m4-idea-metric">{idea.metric}</p>
+      <div className="m4-idea-pills">
+        <M4StatusPill status={idea.status} label={idea.status_label} />
+        <span className="m4-chip">{idea.chart_name}</span>
+        <span className="m4-chip">{idea.entity_type}</span>
+        {idea.render?.overflow_ok && <span className="m4-chip ok">Render gate ✓</span>}
+      </div>
+      <p className={`m4-idea-headline ${idea.can_preview ? '' : 'muted'}`}>
+        {idea.headline || idea.blocked_reason || 'No calculation performed in this snapshot.'}
+      </p>
+      <div className="m4-idea-meta">
+        <span>{idea.sample_text || 'Sample not available'}</span>
+        <span>{idea.temporal_scope} · clarity {idea.visual_clarity}</span>
+      </div>
+      <div className="m4-idea-actions">
+        <button className="button" onClick={() => onPreview(idea)}>{idea.can_preview ? 'Preview' : 'Why blocked?'}</button>
+        <Link href={`/ideas/${idea.id}`} className="button">Details</Link>
+        <button
+          type="button"
+          className={`m4-star ${idea.favorite ? 'active' : ''}`}
+          onClick={() => onFavorite(idea)}
+          disabled={favoriteBusy}
+          aria-label={idea.favorite ? `Remove idea ${idea.id} from favorites` : `Favorite idea ${idea.id}`}
+          title={idea.favorite ? 'Remove from favorites' : 'Add to favorites'}
+        >{favoriteBusy ? '…' : idea.favorite ? '★' : '☆'}</button>
+      </div>
+    </article>
+  )
+}
+
+function M4PreviewModal({ idea, preview, loading, error, creating, onCreate, onClose }: {
+  idea: M4Idea
+  preview: M4PreviewResponse | null
+  loading: boolean
+  error: string
+  creating: boolean
+  onCreate: () => void
+  onClose: () => void
+}) {
+  const [device, setDevice] = useState<'feed' | 'phone'>('feed')
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const evidence = preview?.evidence
+  const warnings = preview?.warnings ?? []
+  return (
+    <div className="m4-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <section className="m4-modal" role="dialog" aria-modal="true" aria-label={`${idea.title} preview`}>
+        <header className="m4-modal-head">
+          <div className="m4-modal-title">
+            <span className="eyebrow">Idea {String(idea.id).padStart(2, '0')} · {seriesName(idea.series)}</span>
+            <h2>{idea.title}</h2>
+            <p>{idea.metric}</p>
+          </div>
+          <div className="m4-modal-controls">
+            <div className="m3-device-toggle">
+              <button className={device === 'feed' ? 'active' : ''} onClick={() => setDevice('feed')}>Feed 1080</button>
+              <button className={device === 'phone' ? 'active' : ''} onClick={() => setDevice('phone')}>Phone 390</button>
+            </div>
+            <button className="m4-close" onClick={onClose} aria-label="Close preview">×</button>
+          </div>
+        </header>
+        <div className="m4-modal-grid">
+          <div className="m4-modal-preview">
+            {loading ? (
+              <div className="state-card">Rendering the current evidence preview…</div>
+            ) : error ? (
+              <div className="state-card error"><strong>Preview failed.</strong><p>{error}</p></div>
+            ) : preview?.available ? (
+              <PreviewFrame html={preview.html} device={device} />
+            ) : (
+              <div className="m4-blocked-panel">
+                <span className="eyebrow">No calculation performed</span>
+                <h3>This idea is blocked by missing data.</h3>
+                <p>{preview?.reason || idea.blocked_reason || idea.status_note || 'The required dataset is not normalized.'}</p>
+                <div className="m4-required-list">
+                  {idea.required_data.map((item) => <span key={item}>{item}</span>)}
+                </div>
+              </div>
+            )}
+          </div>
+          <aside className="m4-modal-side">
+            <div className="m4-side-head">
+              <M4StatusPill status={idea.status} label={idea.status_label} />
+              <span className="m4-chip">{idea.chart_name}</span>
+            </div>
+            <dl className="detail-list m4-detail-list">
+              <dt>Sample</dt><dd>{evidence?.sample_text || idea.sample_text || '—'}</dd>
+              <dt>Units</dt><dd>{evidence?.units || idea.units || '—'}</dd>
+              <dt>Data date</dt><dd>{evidence?.source?.data_date || '—'}</dd>
+              <dt>Visualization</dt><dd>{idea.chart_name}</dd>
+            </dl>
+            {warnings.length > 0 && <div className="warning-stack m4-side-warnings">{warnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}</div>}
+            <div className="m4-side-findings">
+              <span className="m3-section-label">Evidence facts</span>
+              {(evidence?.findings || idea.findings).slice(0, 4).map((finding) => <div className="m3-finding" key={finding}>{finding}</div>)}
+            </div>
+            <div className="m4-modal-actions">
+              <Link href={`/ideas/${idea.id}`} className="button">Open idea</Link>
+              <button className="button primary" onClick={onCreate} disabled={!idea.can_create || !preview?.available || creating}>
+                {creating ? 'Creating…' : 'Create project'}
+              </button>
+            </div>
+            <p className="muted small">Preview, saved project and PNG export use the same renderer. Blocked ideas never substitute a different metric.</p>
+          </aside>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function M4IdeasPage() {
+  const [data, setData] = useState<M4LibraryResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [series, setSeries] = useState('')
+  const [chartType, setChartType] = useState('')
+  const [entity, setEntity] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [customOnly, setCustomOnly] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [favoriteBusy, setFavoriteBusy] = useState<number | null>(null)
+  const [previewIdea, setPreviewIdea] = useState<M4Idea | null>(null)
+  const [preview, setPreview] = useState<M4PreviewResponse | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 250)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  const queryKey = useMemo(() => {
+    const params = new URLSearchParams()
+    if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim())
+    if (series) params.set('series', series)
+    if (chartType) params.set('chart_type', chartType)
+    if (entity) params.set('entity', entity)
+    if (statusFilter) params.set('status', statusFilter)
+    if (favoritesOnly) params.set('favorite', '1')
+    if (customOnly) params.set('custom', '1')
+    params.set('limit', '200')
+    return params.toString()
+  }, [debouncedQuery, series, chartType, entity, statusFilter, favoritesOnly, customOnly])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    getJSON<M4LibraryResponse>(`/studio-api/v1/m4/ideas/?${queryKey}`)
+      .then((payload) => { if (!cancelled) setData(payload) })
+      .catch((exc: Error) => { if (!cancelled) setError(exc.message) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [queryKey, reloadKey])
+
+  const resetFilters = () => {
+    setQuery('')
+    setDebouncedQuery('')
+    setSeries('')
+    setChartType('')
+    setEntity('')
+    setStatusFilter('')
+    setFavoritesOnly(false)
+    setCustomOnly(false)
+  }
+
+  const toggleFavorite = async (idea: M4Idea) => {
+    setFavoriteBusy(idea.id)
+    setActionError('')
+    try {
+      const result = await postJSON<{ favorite: boolean }>(`/studio-api/v1/m4/ideas/${idea.id}/favorite/`)
+      setData((prev) => prev ? {
+        ...prev,
+        counts: { ...prev.counts, favorites: Math.max(0, prev.counts.favorites + (result.favorite ? 1 : -1)) },
+        results: prev.results.map((item) => item.id === idea.id ? { ...item, favorite: result.favorite } : item),
+      } : prev)
+      if (favoritesOnly && !result.favorite) setReloadKey((value) => value + 1)
+    } catch (exc: any) {
+      setActionError(exc.message || 'Could not update the favorite.')
+    } finally {
+      setFavoriteBusy(null)
+    }
+  }
+
+  const openPreview = (idea: M4Idea) => {
+    setPreviewIdea(idea)
+    setPreview(null)
+    setPreviewError('')
+    if (!idea.can_preview) {
+      setPreviewLoading(false)
+      return
+    }
+    setPreviewLoading(true)
+    sendJSON<M4PreviewResponse>(`/studio-api/v1/m4/ideas/${idea.id}/preview/`, 'POST', { config: idea.config })
+      .then((payload) => setPreview(payload))
+      .catch((exc: any) => setPreviewError(exc.message || 'Preview failed.'))
+      .finally(() => setPreviewLoading(false))
+  }
+
+  const closePreview = () => {
+    setPreviewIdea(null)
+    setPreview(null)
+    setPreviewError('')
+    setPreviewLoading(false)
+  }
+
+  const createProject = async () => {
+    if (!previewIdea) return
+    setCreating(true)
+    setPreviewError('')
+    try {
+      const result = await sendJSON<{ project: { id: number } }>(
+        `/studio-api/v1/m4/ideas/${previewIdea.id}/create/`,
+        'POST',
+        { config: preview?.config ?? previewIdea.config },
+      )
+      closePreview()
+      navigate(`/projects/${result.project.id}`)
+    } catch (exc: any) {
+      setPreviewError(exc.message || 'Could not create the project.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  if (!data && loading) return <Loading />
+  if (!data && error) return <ErrorState message={error} retry={() => setReloadKey((value) => value + 1)} />
+  const counts = data?.counts
+  const results = data?.results ?? []
+  return (
+    <>
+      <PageHeader
+        eyebrow="Ideas Library · M4"
+        title="90 ideas. Every one accounted for."
+        description="Search the exact Wednesday and Sunday registry, inspect the evidence, change the filters, favorite or duplicate an idea, preview the real graphic and create a snapshot-bound project. Blocked ideas state the missing dataset instead of substituting a metric."
+        action={<div className="action-row"><Link href="/discover" className="button primary">Discover ideas</Link><Link href="/ideas/archive" className="button">M2.2 archive</Link></div>}
+      />
+      <div className="m4-count-grid">
+        <div className="m4-count"><span>Registered</span><b>{counts?.registered ?? '—'}</b><small>{counts ? `${counts.canonical} canonical · ${counts.custom} custom` : 'M4 registry'}</small></div>
+        <div className="m4-count ok"><span>Available</span><b>{counts?.available ?? '—'}</b><small>Calculation + render</small></div>
+        <div className="m4-count partial"><span>Partial data</span><b>{counts?.partial ?? '—'}</b><small>Labelled coverage</small></div>
+        <div className="m4-count blocked"><span>Blocked</span><b>{counts?.blocked ?? '—'}</b><small>Missing datasets</small></div>
+        <div className="m4-count"><span>Implementation gaps</span><b>{counts?.implementation_gaps ?? '—'}</b><small>No calculator missing</small></div>
+        <div className="m4-count"><span>Favorites</span><b>{counts?.favorites ?? '—'}</b><small>Saved in this workspace</small></div>
+      </div>
+      <div className="m4-chart-strip" aria-label="Visualization type filters">
+        <button className={`m4-chart-chip ${chartType === '' ? 'active' : ''}`} onClick={() => setChartType('')}>All 20 types</button>
+        {(data?.chart_types ?? []).map((chart) => (
+          <button
+            key={chart.key}
+            className={`m4-chart-chip ${chartType === chart.key ? 'active' : ''}`}
+            onClick={() => setChartType(chartType === chart.key ? '' : chart.key)}
+            title={chart.description}
+          >{chart.name}</button>
+        ))}
+      </div>
+      <div className="m4-toolbar">
+        <label className="m4-search-field">
+          <span>Search</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Title, metric, chart or required data…" />
+        </label>
+        <label className="m4-filter-field"><span>Series</span>
+          <select value={series} onChange={(event) => setSeries(event.target.value)}>
+            <option value="">All series</option>
+            <option value="wednesday">Wednesday · Stat Drop</option>
+            <option value="sunday">Sunday · Matchup Watch</option>
+          </select>
+        </label>
+        <label className="m4-filter-field"><span>Entity</span>
+          <select value={entity} onChange={(event) => setEntity(event.target.value)}>
+            <option value="">All entities</option>
+            <option value="team">Team</option>
+            <option value="player">Player</option>
+            <option value="league">League</option>
+          </select>
+        </label>
+        <label className="m4-filter-field"><span>Status</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">All statuses</option>
+            <option value="available">Available</option>
+            <option value="partial">Partial data</option>
+            <option value="blocked">Blocked</option>
+            <option value="implementation_gap">Implementation gap</option>
+          </select>
+        </label>
+        <label className="m4-check"><input type="checkbox" checked={favoritesOnly} onChange={(event) => setFavoritesOnly(event.target.checked)} /><span>Favorites only</span></label>
+        <label className="m4-check"><input type="checkbox" checked={customOnly} onChange={(event) => setCustomOnly(event.target.checked)} /><span>Custom only</span></label>
+        <button className="button" onClick={resetFilters}>Reset filters</button>
+      </div>
+      {actionError && <div className="warning error">{actionError}</div>}
+      {error && <div className="warning error">Library refresh failed: {error}</div>}
+      <div className="m4-results-head">
+        <span>{data ? `${data.count} matching idea${data.count === 1 ? '' : 's'}` : 'Loading registry…'}</span>
+        <span>{loading ? 'Updating…' : data?.render_matrix ? 'Latest render matrix attached' : 'Run the M4 render matrix to attach render evidence'}</span>
+      </div>
+      {results.length === 0 && !loading ? (
+        <div className="state-card">
+          <strong>No idea matches these filters.</strong>
+          <p>The registry is not hidden; clear a filter or search a different metric.</p>
+          <button className="button" onClick={resetFilters}>Reset filters</button>
+        </div>
+      ) : (
+        <div className={`m4-idea-grid ${loading ? 'updating' : ''}`}>
+          {results.map((idea) => (
+            <M4IdeaCard
+              idea={idea}
+              key={idea.id}
+              onPreview={openPreview}
+              onFavorite={toggleFavorite}
+              favoriteBusy={favoriteBusy === idea.id}
+            />
+          ))}
+        </div>
+      )}
+      <div className="panel m4-library-note">
+        <div className="panel-head"><h2>How the registry stays honest</h2><span>68 available · 8 partial · 14 blocked</span></div>
+        <p className="muted">Available ideas calculate from the frozen snapshot and have a supported visualization. Partial ideas disclose the missing or derived field. Blocked ideas require datasets that are not normalized, such as historical player seasons or player game logs. The count of implementation gaps is reported separately and is zero in this build.</p>
+        <p className="muted small">Canonical titles and metric mappings come from <code>data/social-series.html</code>. The runtime registry is committed as <code>studio/content/idea_registry.json</code>. Sunday ideas always resolve a confirmed upcoming fixture from the selected week.</p>
+        <div className="m3-action-row"><Link href="/discover" className="text-link">Open the discovery console →</Link><Link href="/ideas/archive" className="text-link">M2.2 archive →</Link></div>
+      </div>
+      {previewIdea && (
+        <M4PreviewModal
+          idea={previewIdea}
+          preview={preview}
+          loading={previewLoading}
+          error={previewError}
+          creating={creating}
+          onCreate={createProject}
+          onClose={closePreview}
+        />
+      )}
+    </>
+  )
+}
+
+function M4HistoryPanel({ history }: { history: M4HistoryRow[] }) {
+  const labels: Record<string, string> = {
+    view: 'Viewed', preview: 'Previewed', open: 'Opened', favorite: 'Favorited',
+    unfavorite: 'Unfavorited', saved_candidate: 'Saved from discovery', dismiss: 'Dismissed',
+    create: 'Created a project', export: 'Exported', duplicate: 'Duplicated as custom',
+  }
+  return (
+    <div className="m4-history">
+      {history.length === 0 ? <div className="state-card">No activity recorded yet.</div> : history.map((row, index) => (
+        <div className="m4-history-row" key={`${row.kind}-${row.created_at}-${index}`}>
+          <span className={`m4-history-dot ${row.kind}`} />
+          <div><b>{labels[row.kind] || row.kind.replace(/_/g, ' ')}</b><small>{athensDate(row.created_at)}</small></div>
+          {Object.keys(row.metadata || {}).length > 0 && <code>{JSON.stringify(row.metadata)}</code>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function M4EvidencePanel({ idea, evidence, history }: { idea: M4Idea; evidence: M3Evidence | null; history: M4HistoryRow[] }) {
+  return (
+    <div className="m3-evidence m4-evidence">
+      {!evidence?.available && (
+        <div className="m3-evidence-card m4-blocked-card">
+          <h3>Why this idea is blocked</h3>
+          <p>{idea.blocked_reason || evidence?.unavailable_message || idea.status_note || 'The required dataset is not available.'}</p>
+          <div className="m4-required-list">{idea.required_data.map((item) => <span key={item}>{item}</span>)}</div>
+          <p className="muted small">The renderer is not shown because no honest calculation can be produced from the current snapshot.</p>
+        </div>
+      )}
+      <div className="m3-evidence-card">
+        <h3>Source &amp; sample</h3>
+        <dl className="detail-list">
+          <dt>Dataset</dt><dd>{evidence?.source?.label || 'Catch &amp; Stats'}</dd>
+          <dt>Data date</dt><dd>{evidence?.source?.data_date || '—'}</dd>
+          <dt>Season</dt><dd>{evidence?.source?.season_label || '—'}</dd>
+          <dt>Snapshot</dt><dd>#{evidence?.source?.snapshot_id ?? '—'} (frozen)</dd>
+          <dt>Sample</dt><dd>{evidence?.sample_text || idea.sample_text || '—'}</dd>
+          <dt>Units</dt><dd>{evidence?.units || idea.units || '—'}</dd>
+          <dt>Temporal scope</dt><dd>{idea.temporal_scope}</dd>
+        </dl>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>Filters applied</h3>
+        <dl className="detail-list">
+          {(evidence?.filters?.items ?? []).map((item) => <React.Fragment key={`${item.label}-${item.value}`}><dt>{item.label}</dt><dd>{item.value}</dd></React.Fragment>)}
+        </dl>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>Evidence facts</h3>
+        <div className="m3-findings m4-findings-list">
+          {(evidence?.findings || idea.findings).map((finding) => <div className="m3-finding" key={finding}>{finding}</div>)}
+        </div>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>Qualifications</h3>
+        <ul className="issue-list">{(evidence?.qualifications ?? []).map((item) => <li key={item}>{item}</li>)}</ul>
+      </div>
+      {(evidence?.warnings?.length ?? 0) > 0 && (
+        <div className="m3-evidence-card">
+          <h3>Evidence warnings</h3>
+          <div className="warning-stack m3-warning-stack">{(evidence?.warnings ?? []).map((warning) => <div className="warning" key={warning}>{warning}</div>)}</div>
+        </div>
+      )}
+      <div className="m3-evidence-card">
+        <h3>Required data</h3>
+        <div className="m4-required-list">{(idea.required_data.length ? idea.required_data : evidence?.qualifications ?? []).map((item) => <span key={item}>{item}</span>)}</div>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>History</h3>
+        <M4HistoryPanel history={history} />
+      </div>
+    </div>
+  )
+}
+
+function openHtmlDocument(html: string) {
+  const blob = new Blob([html], { type: 'text/html' })
+  const url = URL.createObjectURL(blob)
+  window.open(url, '_blank', 'noopener,noreferrer')
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+
+function M4IdeaDetailPage({ id }: { id: number }) {
+  const [state, setState] = useState<ApiState>('loading')
+  const [detail, setDetail] = useState<M4DetailResponse | null>(null)
+  const [options, setOptions] = useState<M3Options | null>(null)
+  const [optionsError, setOptionsError] = useState('')
+  const [error, setError] = useState('')
+  const [config, setConfig] = useState<Record<string, any>>({})
+  const [configReady, setConfigReady] = useState(false)
+  const [tab, setTab] = useState<'controls' | 'evidence' | 'history'>('controls')
+  const [device, setDevice] = useState<'feed' | 'phone'>('feed')
+  const [previewHtml, setPreviewHtml] = useState('')
+  const [preview, setPreview] = useState<M4PreviewResponse | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [favoriteBusy, setFavoriteBusy] = useState(false)
+  const [duplicateOpen, setDuplicateOpen] = useState(false)
+  const [duplicateTitle, setDuplicateTitle] = useState('')
+  const [duplicating, setDuplicating] = useState(false)
+  const [message, setMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const previewSeq = useRef(0)
+
+  useEffect(() => {
+    let cancelled = false
+    setState('loading')
+    setError('')
+    setOptionsError('')
+    setConfigReady(false)
+    Promise.allSettled([
+      getJSON<M4DetailResponse>(`/studio-api/v1/m4/ideas/${id}/`),
+      getJSON<M3Options>('/studio-api/v1/m3/options/'),
+    ]).then(([detailResult, optionsResult]) => {
+      if (cancelled) return
+      if (detailResult.status === 'rejected') {
+        setError(detailResult.reason?.message || 'Could not load the idea.')
+        setState('error')
+        return
+      }
+      setDetail(detailResult.value)
+      setConfig(detailResult.value.config)
+      setConfigReady(true)
+      if (optionsResult.status === 'fulfilled') setOptions(optionsResult.value)
+      else setOptionsError(optionsResult.reason?.message || 'Control options are unavailable.')
+      setState('ready')
+    })
+    return () => { cancelled = true }
+  }, [id, reloadKey])
+
+  useEffect(() => {
+    if (!detail || !detail.can_preview || !configReady) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      const seq = ++previewSeq.current
+      setPreviewLoading(true)
+      setPreviewError('')
+      sendJSON<M4PreviewResponse>(`/studio-api/v1/m4/ideas/${id}/preview/`, 'POST', { config })
+        .then((payload) => {
+          if (cancelled || seq !== previewSeq.current) return
+          setPreview(payload)
+          setPreviewHtml(payload.html)
+        })
+        .catch((exc: any) => {
+          if (!cancelled && seq === previewSeq.current) setPreviewError(exc.message || 'Preview failed.')
+        })
+        .finally(() => {
+          if (!cancelled && seq === previewSeq.current) setPreviewLoading(false)
+        })
+    }, 300)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [id, config, configReady, detail?.can_preview, reloadKey])
+
+  const toggleFavorite = async () => {
+    if (!detail) return
+    setFavoriteBusy(true)
+    setActionError('')
+    try {
+      const result = await postJSON<{ favorite: boolean }>(`/studio-api/v1/m4/ideas/${id}/favorite/`)
+      setDetail({ ...detail, favorite: result.favorite, idea: { ...detail.idea, favorite: result.favorite } })
+    } catch (exc: any) {
+      setActionError(exc.message || 'Could not update the favorite.')
+    } finally {
+      setFavoriteBusy(false)
+    }
+  }
+
+  const createProject = async () => {
+    setCreating(true)
+    setActionError('')
+    try {
+      const result = await sendJSON<{ project: { id: number } }>(`/studio-api/v1/m4/ideas/${id}/create/`, 'POST', { config })
+      navigate(`/projects/${result.project.id}`)
+    } catch (exc: any) {
+      setActionError(exc.message || 'Could not create the project.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const startDuplicate = () => {
+    if (!detail) return
+    setDuplicateTitle(`${detail.idea.title} (custom)`)
+    setDuplicateOpen(true)
+    setMessage('')
+    setActionError('')
+  }
+
+  const duplicate = async () => {
+    setDuplicating(true)
+    setActionError('')
+    try {
+      const result = await sendJSON<{ idea: { id: number } }>(`/studio-api/v1/m4/ideas/${id}/duplicate/`, 'POST', { title: duplicateTitle.trim() })
+      navigate(`/ideas/${result.idea.id}`)
+    } catch (exc: any) {
+      setActionError(exc.message || 'Could not duplicate the idea.')
+    } finally {
+      setDuplicating(false)
+    }
+  }
+
+  if (state === 'loading') return <Loading />
+  if (state === 'error' || !detail) return <ErrorState message={error} retry={() => setReloadKey((value) => value + 1)} />
+  const idea = detail.idea
+  const evidence = preview?.evidence ?? detail.evidence
+  const canPreview = detail.can_preview
+  const canCreate = detail.can_create
+  const template: M3Template = {
+    key: `idea:${idea.id}`,
+    name: idea.title,
+    series: idea.series,
+    issue: `IDEA ${idea.id}`,
+    kicker: idea.metric,
+    description: idea.subtitle || idea.metric,
+    controls: idea.filters,
+  }
+  return (
+    <>
+      <div className="m4-detail-head">
+        <div className="m4-detail-title-block">
+          <Link href="/ideas" className="text-link m3-back">← Ideas Library</Link>
+          <div className="m4-detail-kicker">
+            <span className="m4-idea-number">{String(idea.id).padStart(2, '0')}</span>
+            <SeriesBadge series={idea.series} />
+            <M4StatusPill status={idea.status} label={idea.status_label} />
+            {idea.is_custom && <span className="m4-custom">Custom idea{idea.base_id ? ` · base ${idea.base_id}` : ''}</span>}
+            {detail.favorite && <span className="m4-fav-mark">★ Favorite</span>}
+          </div>
+          <h1>{idea.title}</h1>
+          <p>{idea.metric}</p>
+        </div>
+        <div className="m4-detail-actions">
+          <button className={`m4-star button ${detail.favorite ? 'active' : ''}`} onClick={toggleFavorite} disabled={favoriteBusy}>{favoriteBusy ? 'Updating…' : detail.favorite ? '★ Favorited' : '☆ Favorite'}</button>
+          <button className="button" onClick={startDuplicate}>Duplicate as custom</button>
+          <button className="button primary" onClick={createProject} disabled={!canCreate || creating}>{creating ? 'Creating…' : 'Create project'}</button>
+        </div>
+      </div>
+      {message && <div className="warning m3-success">{message}</div>}
+      {actionError && <div className="warning error">{actionError}</div>}
+      {duplicateOpen && (
+        <div className="panel m4-duplicate-panel">
+          <div className="panel-head"><h2>Duplicate as a custom idea</h2><span>Inherits the base calculation</span></div>
+          <p className="muted">The custom idea keeps the canonical calculation, chart and data status, but gets its own title and workspace history. It does not invent a new metric.</p>
+          <label className="m3-field"><span>Custom title</span><input value={duplicateTitle} maxLength={240} onChange={(event) => setDuplicateTitle(event.target.value)} /></label>
+          <div className="m3-action-row"><button className="button primary" onClick={duplicate} disabled={duplicating || !duplicateTitle.trim()}>{duplicating ? 'Duplicating…' : 'Create custom idea'}</button><button className="button" onClick={() => setDuplicateOpen(false)}>Cancel</button></div>
+        </div>
+      )}
+      <div className="m4-detail-status">
+        <span>{idea.chart_name}</span>
+        <span>{idea.entity_type}</span>
+        <span>{idea.sample_text || evidence.sample_text || 'Sample not stated'}</span>
+        <span>{idea.temporal_scope}</span>
+        <span>Distinctiveness {idea.distinctiveness}</span>
+        <span>Reliability {idea.reliability}</span>
+        <span>Visual clarity {idea.visual_clarity}</span>
+      </div>
+      <div className="m4-detail-grid">
+        <section className="m4-detail-panel">
+          <div className="m3-tabs">
+            {(['controls', 'evidence', 'history'] as const).map((item) => (
+              <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
+                {item === 'controls' ? 'Controls' : item === 'evidence' ? 'Evidence' : 'History'}
+              </button>
+            ))}
+          </div>
+          {tab === 'controls' && (
+            options ? (
+              <ControlPanel template={template} config={config} options={options} onChange={setConfig} />
+            ) : (
+              <div className="state-card">{optionsError || 'Control options are unavailable.'}</div>
+            )
+          )}
+          {tab === 'evidence' && <M4EvidencePanel idea={idea} evidence={evidence} history={detail.history} />}
+          {tab === 'history' && <M4HistoryPanel history={detail.history} />}
+        </section>
+        <section className="m4-detail-preview">
+          <div className="m4-preview-head">
+            <div><span className="eyebrow">Live evidence preview</span><h2>{canPreview ? 'Rendered from the frozen snapshot' : 'Blocked by missing data'}</h2></div>
+            <div className="m3-device-toggle">
+              <button className={device === 'feed' ? 'active' : ''} onClick={() => setDevice('feed')}>Feed 1080</button>
+              <button className={device === 'phone' ? 'active' : ''} onClick={() => setDevice('phone')}>Phone 390</button>
+            </div>
+          </div>
+          {previewLoading && <div className="m4-inline-state">Updating preview from the current controls…</div>}
+          {previewError && <div className="warning error">Preview: {previewError}</div>}
+          {canPreview ? (
+            previewHtml ? <PreviewFrame html={previewHtml} device={device} /> : <div className="state-card">Preparing the first render…</div>
+          ) : (
+            <div className="m4-blocked-panel">
+              <span className="eyebrow">No calculation performed</span>
+              <h3>This idea cannot be rendered honestly yet.</h3>
+              <p>{idea.blocked_reason || idea.status_note || evidence.unavailable_message || 'The required dataset is missing.'}</p>
+              <div className="m4-required-list">{idea.required_data.map((item) => <span key={item}>{item}</span>)}</div>
+            </div>
+          )}
+          <div className="m4-preview-foot">
+            <div className="m3-preview-notes">
+              <span>Source {evidence.source?.data_date || '—'}</span>
+              <span>{evidence.sample_text || '—'}</span>
+            </div>
+            <div className="m3-action-row">
+              <button className="button" onClick={() => openHtmlDocument(previewHtml)} disabled={!previewHtml}>Open full size</button>
+              {canCreate && <button className="button primary" onClick={createProject} disabled={creating}>{creating ? 'Creating…' : 'Create project'}</button>}
+            </div>
+          </div>
+          {idea.status === 'partial' && <div className="warning m4-partial-note">{idea.status_note || 'Partial data coverage; see evidence warnings.'}</div>}
+          {idea.status_note && idea.status !== 'partial' && <div className="m4-status-note">{idea.status_note}</div>}
+        </section>
+      </div>
+    </>
+  )
+}
+
+const M4_SCORE_LABELS = [
+  ['distinctiveness', 'Distinctiveness'],
+  ['reliability', 'Reliability'],
+  ['novelty', 'Novelty'],
+  ['timeliness', 'Timeliness'],
+  ['visual_clarity', 'Visual clarity'],
+] as const
+
+function M4DiscoverPage() {
+  const [data, setData] = useState<M4DiscoveryResponse | null>(null)
+  const [state, setState] = useState<ApiState>('loading')
+  const [error, setError] = useState('')
+  const [series, setSeries] = useState('')
+  const [includeSaved, setIncludeSaved] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [busy, setBusy] = useState('')
+  const [message, setMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    setState('loading')
+    setError('')
+    const params = new URLSearchParams({ limit: '20' })
+    if (series) params.set('series', series)
+    if (includeSaved) params.set('include_saved', '1')
+    getJSON<M4DiscoveryResponse>(`/studio-api/v1/m4/discovery/?${params.toString()}`)
+      .then((payload) => { if (!cancelled) { setData(payload); setState('ready') } })
+      .catch((exc: Error) => { if (!cancelled) { setError(exc.message); setState('error') } })
+    return () => { cancelled = true }
+  }, [series, includeSaved, reloadKey])
+
+  const act = async (candidate: M4DiscoveryCandidate, kind: 'save' | 'dismiss') => {
+    setBusy(`${kind}-${candidate.id}`)
+    setMessage('')
+    setActionError('')
+    try {
+      await postJSON(`/studio-api/v1/m4/discovery/${candidate.id}/${kind}/`)
+      setMessage(kind === 'save' ? `Saved idea ${candidate.id}. It stays in your favorites and is suppressed from discovery until you include saved ideas.` : `Dismissed idea ${candidate.id}. It is suppressed from discovery for 14 days.`)
+      setReloadKey((value) => value + 1)
+    } catch (exc: any) {
+      setActionError(exc.message || `Could not ${kind} the candidate.`)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (state === 'loading' && !data) return <Loading />
+  if (state === 'error' && !data) return <ErrorState message={error} retry={() => setReloadKey((value) => value + 1)} />
+  const weights = data?.weights ?? { distinctiveness: 0.3, reliability: 0.2, novelty: 0.2, timeliness: 0.15, visual_clarity: 0.15 }
+  return (
+    <>
+      <PageHeader
+        eyebrow="Discover Insights · M4"
+        title="Evidence first. Then the idea."
+        description="Ranked from the real 90-idea evidence pool. Distinctiveness and reliability outrank novelty by design; repeat dismissals and recently created projects are suppressed. Every candidate opens its real calculation, sample and preview."
+        action={<Link href="/ideas" className="button">Open Ideas Library</Link>}
+      />
+      <div className="m4-weight-panel">
+        <div>
+          <span className="eyebrow">Score weights</span>
+          <div className="m4-weight-chips">
+            {M4_SCORE_LABELS.map(([key, label]) => <span key={key}><b>{Math.round((weights[key] ?? 0) * 100)}%</b>{label}</span>)}
+          </div>
+        </div>
+        <div className="m4-discovery-filters">
+          <label className="m4-filter-field"><span>Series</span>
+            <select value={series} onChange={(event) => setSeries(event.target.value)}>
+              <option value="">Both series</option>
+              <option value="wednesday">Wednesday · Stat Drop</option>
+              <option value="sunday">Sunday · Matchup Watch</option>
+            </select>
+          </label>
+          <label className="m4-check"><input type="checkbox" checked={includeSaved} onChange={(event) => setIncludeSaved(event.target.checked)} /><span>Include saved</span></label>
+          <button className="button" onClick={() => setReloadKey((value) => value + 1)}>Refresh ranking</button>
+        </div>
+      </div>
+      <div className="m4-discovery-counts">
+        <Card label="Ranked candidates" value={data?.counts.ranked ?? '—'} detail={`${data?.counts.active ?? '—'} active ideas in the pool`} />
+        <Card label="Returned now" value={data?.counts.returned ?? '—'} detail="Diversity-limited to the best evidence" />
+        <Card label="Suppressed" value={data?.counts.suppressed ?? '—'} detail="Recent dismissals, creations or saved items" />
+        <Card label="Registry" value={data?.counts.registered ?? '—'} detail="Canonical + custom ideas" />
+      </div>
+      {message && <div className="warning m3-success">{message}</div>}
+      {actionError && <div className="warning error">{actionError}</div>}
+      {error && <div className="warning error">Discovery refresh failed: {error}</div>}
+      {state === 'ready' && (data?.candidates.length ?? 0) === 0 ? (
+        <div className="state-card">
+          <strong>No unsuppressed candidates in this series.</strong>
+          <p>Dismissed ideas return after 14 days; created projects after 7 days. Include saved ideas or switch series.</p>
+        </div>
+      ) : (
+        <div className="m4-discovery-list">
+          {(data?.candidates ?? []).map((candidate, index) => (
+            <article className={`m4-candidate ${candidate.series}`} key={candidate.id}>
+              <div className="m4-candidate-rank">
+                <span>{String(index + 1).padStart(2, '0')}</span>
+                <b>{candidate.total.toFixed(1)}</b>
+                <small>weighted score</small>
+              </div>
+              <div className="m4-candidate-body">
+                <div className="m4-candidate-top">
+                  <div className="m4-candidate-kicker">
+                    <span className="m4-idea-number">{String(candidate.id).padStart(2, '0')}</span>
+                    <span className={`m4-series ${candidate.series}`}>{candidate.series === 'wednesday' ? 'Wed · Stat Drop' : 'Sun · Matchup'}</span>
+                    <span className="m4-chip">{candidate.chart_name}</span>
+                    <M4StatusPill status={candidate.status} />
+                  </div>
+                  <Link href={`/ideas/${candidate.id}`} className="button">Open idea</Link>
+                </div>
+                <Link href={`/ideas/${candidate.id}`} className="m4-candidate-title"><h2>{candidate.title}</h2></Link>
+                <p className="m4-candidate-headline">{candidate.headline || candidate.subtitle || candidate.metric}</p>
+                <p className="m4-candidate-summary">{candidate.summary}</p>
+                <div className="m4-candidate-findings">
+                  {candidate.findings.slice(0, 3).map((finding) => <span key={finding}>{finding}</span>)}
+                </div>
+                <div className="m4-score-grid">
+                  {M4_SCORE_LABELS.map(([key, label]) => (
+                    <div className="m4-score-row" key={key}>
+                      <div className="m4-score-label"><span>{label}</span><em>{Math.round((weights[key] ?? 0) * 100)}% weight</em></div>
+                      <div className="m4-score-bar"><i style={{ width: `${Math.max(0, Math.min(100, candidate.scores[key] ?? 0))}%` }} /></div>
+                      <b>{candidate.scores[key] ?? 0}</b>
+                    </div>
+                  ))}
+                </div>
+                <details className="m4-explain">
+                  <summary>Why this candidate ranks here</summary>
+                  <ul>
+                    {M4_SCORE_LABELS.map(([key, label]) => <li key={key}><b>{label}:</b> {candidate.explanations[key]}</li>)}
+                  </ul>
+                </details>
+                <div className="m4-candidate-meta">
+                  <span>{candidate.sample_text || 'Sample not stated'}</span>
+                  <span>{candidate.units || candidate.metric}</span>
+                  {candidate.selected_fixture && <span>{candidate.selected_fixture.home_short} vs {candidate.selected_fixture.away_short} · {candidate.selected_fixture.date}</span>}
+                </div>
+                <div className="m4-candidate-actions">
+                  <button className="button" onClick={() => act(candidate, 'save')} disabled={!!busy || candidate.saved}>{candidate.saved ? 'Saved ★' : busy === `save-${candidate.id}` ? 'Saving…' : 'Save candidate'}</button>
+                  <button className="button" onClick={() => act(candidate, 'dismiss')} disabled={!!busy}>{busy === `dismiss-${candidate.id}` ? 'Dismissing…' : 'Dismiss'}</button>
+                  <Link href={`/ideas/${candidate.id}`} className="button">Read the evidence</Link>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {(data?.suppressed.length ?? 0) > 0 && (
+        <details className="panel m4-suppressed">
+          <summary>{data?.suppressed.length} suppressed candidate{data?.suppressed.length === 1 ? '' : 's'} — repeat suppression</summary>
+          <div className="m4-suppressed-list">
+            {(data?.suppressed ?? []).map((candidate) => (
+              <div className="m4-suppressed-row" key={candidate.id}>
+                <span>{String(candidate.id).padStart(2, '0')}</span>
+                <b>{candidate.title}</b>
+                <small>{candidate.suppressed === 'saved' ? 'Saved or favorited; use Include saved to show it.' : candidate.summary}</small>
+                <Link href={`/ideas/${candidate.id}`} className="text-link">Open →</Link>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      <div className="panel m4-discovery-note">
+        <div className="panel-head"><h2>How repeat suppression works</h2><span>14-day dismissals · 7-day creations</span></div>
+        <p className="muted">A dismissal suppresses the idea for 14 days. A created project suppresses it for 7 days. Previews and views lower novelty for three days rather than hiding the idea. Saved candidates are excluded unless you explicitly include saved ideas. The ranking never invents a candidate: only ideas with a real calculation enter the pool.</p>
+      </div>
+    </>
+  )
+}
+
 function EmptyPage({ eyebrow, title, description, next }: { eyebrow: string; title: string; description: string; next: string }) {
   return (
     <>
@@ -1612,18 +2630,21 @@ function App() {
   const page = useMemo(() => {
     const projectMatch = path.match(/^\/projects\/(\d+)$/)
     if (projectMatch) return <ProjectEditorPage id={Number(projectMatch[1])} key={projectMatch[1]} />
+    const ideaMatch = path.match(/^\/ideas\/(\d+)$/)
+    if (ideaMatch) return <M4IdeaDetailPage id={Number(ideaMatch[1])} key={ideaMatch[1]} />
     switch (path) {
       case '/': return <DashboardPage />
       case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />
-      case '/ideas': return <IdeasPage />
+      case '/ideas': return <M4IdeasPage />
+      case '/ideas/archive': return <ArchivePage />
       case '/matchups': return <MatchupsPage />
       case '/projects': return <ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />
-      case '/discover': return <EmptyPage eyebrow="Discover Insights" title="Discovery is not part of M3." description="The six approved workflows are now live and editable. The 90-idea discovery engine remains a later milestone." next="Use Create Content for the M3 scope." />
-      case '/calendar': return <EmptyPage eyebrow="Content Calendar" title="Wednesday and Sunday slots come later." description="The calendar will respect Europe/Athens dates and the two editorial series." next="Scheduled content is not simulated in M3." />
+      case '/discover': return <M4DiscoverPage />
+      case '/calendar': return <EmptyPage eyebrow="Content Calendar" title="Wednesday and Sunday slots come later." description="The calendar will respect Europe/Athens dates and the two editorial series." next="Scheduled content is not simulated yet." />
       default: return <EmptyPage eyebrow="Studio" title="Route not found." description={path} next="Use the navigation to return to the Dashboard." />
     }
   }, [path])

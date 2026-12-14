@@ -1,0 +1,4866 @@
+[
+  {
+    "id": 1,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 01",
+    "title": "Does Faster Mean More Efficient?",
+    "metric": "Pace vs points per possession",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "ppp",
+      "x_label": "PACE",
+      "y_label": "POINTS PER POSSESSION",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_season.ppp"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 01"
+  },
+  {
+    "id": 2,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 02",
+    "title": "Can You Run and Defend?",
+    "metric": "Pace vs points allowed per possession",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "allowed_ppp",
+      "x_label": "PACE",
+      "y_label": "POINTS ALLOWED PER POSSESSION",
+      "scope": "matchup",
+      "lower_better": true
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_season.allowed_ppp"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 02"
+  },
+  {
+    "id": 3,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 03",
+    "title": "Every Possession Counts",
+    "metric": "Scored and allowed PPP by team",
+    "chart_type": "paired_bar",
+    "entity_type": "team",
+    "calculation": "team_paired",
+    "params": {
+      "left": "ppp",
+      "right": "allowed_ppp",
+      "left_label": "Scored per Possession",
+      "right_label": "Allowed per Possession"
+    },
+    "required_data": [
+      "team_season.ppp",
+      "team_season.allowed_ppp"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Paired comparison bar",
+    "chart_description": "Two comparable values per entity on a shared scale.",
+    "visualization": "paired_bar",
+    "issue": "STAT DROP 03"
+  },
+  {
+    "id": 4,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 04",
+    "title": "Is Slower Better?",
+    "metric": "Pace vs PPP differential",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "ppp_diff_per100",
+      "x_label": "PACE",
+      "y_label": "POINTS PER POSSESSION DIFF. / 100",
+      "headline_label": "POINTS-PER-POSSESSION DIFFERENTIAL",
+      "scope": "league"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_season.ppp_diff"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 04"
+  },
+  {
+    "id": 5,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 05",
+    "title": "The Cost of Speed",
+    "metric": "Pace vs turnover rate",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "tov_pct",
+      "x_label": "PACE",
+      "y_label": "TURNOVER RATE",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_game.turnovers",
+      "team_game.fga",
+      "team_game.fta"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 05"
+  },
+  {
+    "id": 6,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 06",
+    "title": "Speed and Accuracy",
+    "metric": "Pace vs effective FG%",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "efg",
+      "x_label": "PACE",
+      "y_label": "EFFECTIVE FG %",
+      "scope": "league"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_game.field_goals"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 06"
+  },
+  {
+    "id": 7,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 07",
+    "title": "Run and Gun",
+    "metric": "Pace vs share of shots from three",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "three_rate",
+      "x_label": "PACE",
+      "y_label": "3PA SHARE OF FGA",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_game.three_point_attempts"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 07"
+  },
+  {
+    "id": 8,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 08",
+    "title": "Second Chances",
+    "metric": "Pace vs offensive rebound rate",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "orb_pct",
+      "x_label": "PACE",
+      "y_label": "OFFENSIVE REBOUND %",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_game.rebounds"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 08"
+  },
+  {
+    "id": 9,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 09",
+    "title": "Different Speeds, Same Record",
+    "metric": "Pace vs win percentage",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "pace",
+      "y": "win_pct",
+      "x_label": "PACE",
+      "y_label": "WIN %",
+      "scope": "league"
+    },
+    "required_data": [
+      "team_season.pace",
+      "team_season.wins",
+      "team_season.games_played"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 09"
+  },
+  {
+    "id": 10,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 10",
+    "title": "A Decade of Pace",
+    "metric": "League pace by season",
+    "chart_type": "timeline",
+    "entity_type": "league",
+    "calculation": "blocked_league_pace_history",
+    "params": {
+      "metrics": [
+        "pace"
+      ],
+      "seasons": 10
+    },
+    "required_data": [
+      "historical_league_pace_by_season"
+    ],
+    "filters": [
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Only 2025-26 and 2026-27 team data are available. A decade of league pace requires at least eight historical seasons.",
+    "visual_clarity": 80,
+    "temporal_scope": "current",
+    "chart_name": "Historical timeline",
+    "chart_description": "A metric across available seasons with explicit coverage.",
+    "visualization": "timeline",
+    "issue": "STAT DROP 10"
+  },
+  {
+    "id": 11,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 11",
+    "title": "The Price of Being a Superstar",
+    "metric": "Usage vs true shooting",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "usage_pct",
+      "y": "ts_pct",
+      "x_label": "USAGE %",
+      "y_label": "TRUE SHOOTING %",
+      "mode": "high_usage"
+    },
+    "required_data": [
+      "player_season.usage_pct",
+      "player_season.ts_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 11"
+  },
+  {
+    "id": 12,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 12",
+    "title": "Volume and Efficiency",
+    "metric": "Points per game vs true shooting",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "score",
+      "y": "ts_pct",
+      "x_label": "POINTS PER GAME",
+      "y_label": "TRUE SHOOTING %",
+      "mode": "volume"
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.ts_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 12"
+  },
+  {
+    "id": 13,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 13",
+    "title": "The Most Efficient Scorers",
+    "metric": "True shooting with an attempt minimum",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "ts_pct",
+      "label": "TRUE SHOOTING %",
+      "direction": "desc",
+      "top_n": 15,
+      "min_attempts_key": "min_attempts"
+    },
+    "required_data": [
+      "player_season.ts_pct",
+      "player_season.shot_attempts"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min shot attempts (2PA+3PA)",
+        "min": 0,
+        "max": 500,
+        "step": 5,
+        "default": 75
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 13"
+  },
+  {
+    "id": 14,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 14",
+    "title": "Doing More With Less",
+    "metric": "Points per 40 vs minutes played",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "minutes",
+      "y": "points_per_40",
+      "x_label": "MINUTES PER GAME",
+      "y_label": "POINTS PER 40"
+    },
+    "required_data": [
+      "player_season.time_played",
+      "player_season.score"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 14"
+  },
+  {
+    "id": 15,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 15",
+    "title": "Who Delivers Every Night?",
+    "metric": "Scoring average vs standard deviation",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "score",
+      "y": "scoring_sd",
+      "x_label": "POINTS PER GAME",
+      "y_label": "SCORING STANDARD DEVIATION",
+      "mode": "scoring_sd",
+      "note": "Source-provided coefficient of variation multiplied by scoring average; not reconstructed from player game logs."
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.cv"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Game-score SD is derived from the source-provided coefficient of variation; player game logs are not in the normalized bundle.",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "historical",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 15"
+  },
+  {
+    "id": 16,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 16",
+    "title": "One-Man Army",
+    "metric": "Share of team scoring in games played",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "team_scoring_share",
+      "label": "SHARE OF TEAM POINTS",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.derived_games",
+      "team_game.points"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Games played are derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "historical",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 16"
+  },
+  {
+    "id": 17,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 17",
+    "title": "Who Carries the Load?",
+    "metric": "Usage vs minutes",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "usage_pct",
+      "y": "minutes",
+      "x_label": "USAGE %",
+      "y_label": "MINUTES PER GAME"
+    },
+    "required_data": [
+      "player_season.usage_pct",
+      "player_season.time_played"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 17"
+  },
+  {
+    "id": 18,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 18",
+    "title": "Take Away the Free Throws",
+    "metric": "Points per game excluding free throws",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "points_excluding_ft",
+      "label": "PTS/G EXCLUDING FREE THROWS",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.free_throws_made_avg"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 18"
+  },
+  {
+    "id": 19,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 19",
+    "title": "The Efficiency Gap",
+    "metric": "Player vs team true shooting",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_vs_team_ts",
+    "params": {
+      "x": "player_ts",
+      "y": "team_ts",
+      "x_label": "PLAYER TRUE SHOOTING %",
+      "y_label": "TEAM TRUE SHOOTING %",
+      "diagonal": true
+    },
+    "required_data": [
+      "player_season.ts_pct",
+      "team_game.true_shooting"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 78,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 19"
+  },
+  {
+    "id": 20,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 20",
+    "title": "High Usage, Few Mistakes",
+    "metric": "Usage vs turnover rate",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "matchup_player_scatter",
+    "params": {
+      "x": "usage_pct",
+      "y": "tov_pct",
+      "x_label": "USAGE %",
+      "y_label": "TURNOVER RATE",
+      "mode": "careful_usage"
+    },
+    "required_data": [
+      "player_season.usage_pct",
+      "player_season.tov_pct",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 20"
+  },
+  {
+    "id": 21,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 21",
+    "title": "The EuroLeague Snipers",
+    "metric": "Three-point attempts vs accuracy",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "three_attempts",
+      "y": "three_pct",
+      "x_label": "THREE-POINT ATTEMPTS",
+      "y_label": "THREE-POINT %",
+      "mode": "snipers"
+    },
+    "required_data": [
+      "player_season.three_attempts",
+      "player_season.three_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min three-point attempts",
+        "min": 0,
+        "max": 300,
+        "step": 1,
+        "default": 25
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 21"
+  },
+  {
+    "id": 22,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 22",
+    "title": "Living by the Three",
+    "metric": "Team three-point frequency vs accuracy",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "three_rate",
+      "y": "three_pct",
+      "x_label": "3PA SHARE OF FGA",
+      "y_label": "TEAM 3P %",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_game.three_point_attempts",
+      "team_game.three_point_makes"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 22"
+  },
+  {
+    "id": 23,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 23",
+    "title": "Beyond the Arc",
+    "metric": "Share of points from threes",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "share_points_from_three",
+      "label": "SHARE OF POINTS FROM THREES",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.three_point_made_avg",
+      "player_season.score"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 23"
+  },
+  {
+    "id": 24,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 24",
+    "title": "Inside the Arc",
+    "metric": "Two-point volume vs accuracy",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "two_attempts",
+      "y": "two_pct",
+      "x_label": "TWO-POINT ATTEMPTS / GAME",
+      "y_label": "TWO-POINT %"
+    },
+    "required_data": [
+      "player_season.two_attempts",
+      "player_season.two_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min shot attempts (2PA+3PA)",
+        "min": 0,
+        "max": 500,
+        "step": 5,
+        "default": 75
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 24"
+  },
+  {
+    "id": 25,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 25",
+    "title": "Getting to the Line",
+    "metric": "Free throw attempts per field goal attempt",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "free_throw_rate",
+      "label": "FTA PER FGA",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.free_throws_attempted_avg",
+      "player_season.shot_attempts"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 25"
+  },
+  {
+    "id": 26,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 26",
+    "title": "Complete Scorers",
+    "metric": "Two-point, three-point and free throw accuracy",
+    "chart_type": "record_table",
+    "entity_type": "player",
+    "calculation": "player_shot_table",
+    "params": {
+      "metrics": [
+        "two_pct",
+        "three_pct",
+        "free_throw_pct"
+      ],
+      "top_n": 8
+    },
+    "required_data": [
+      "player_season.two_pct",
+      "player_season.three_pct",
+      "player_season.free_throw_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min shot attempts (2PA+3PA)",
+        "min": 0,
+        "max": 500,
+        "step": 5,
+        "default": 75
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 78,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "STAT DROP 26"
+  },
+  {
+    "id": 27,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 27",
+    "title": "The 50/40/90 Club",
+    "metric": "Shooting splits with attempt minimums",
+    "chart_type": "record_table",
+    "entity_type": "player",
+    "calculation": "player_50_40_90",
+    "params": {
+      "fg_min": 50,
+      "three_min": 40,
+      "ft_min": 90,
+      "min_2pa": 50,
+      "min_3pa": 25,
+      "min_fta": 30
+    },
+    "required_data": [
+      "player_season.field_goals",
+      "player_season.three_point",
+      "player_season.free_throws"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 76,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "STAT DROP 27"
+  },
+  {
+    "id": 28,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 28",
+    "title": "Shot Mix and Accuracy",
+    "metric": "Shot distribution vs effective FG%",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "three_rate",
+      "y": "efg_pct",
+      "x_label": "3PA SHARE OF FGA",
+      "y_label": "EFFECTIVE FG %"
+    },
+    "required_data": [
+      "player_season.three_p_rate",
+      "player_season.efg_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 28"
+  },
+  {
+    "id": 29,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 29",
+    "title": "Points per Shot",
+    "metric": "Ranked scoring efficiency per shot",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "pps",
+      "label": "POINTS PER SHOT",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.pps",
+      "player_season.shot_attempts"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "min_attempts",
+        "type": "number",
+        "label": "Min shot attempts (2PA+3PA)",
+        "min": 0,
+        "max": 500,
+        "step": 5,
+        "default": 75
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 29"
+  },
+  {
+    "id": 30,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 30",
+    "title": "The Three-Point Revolution",
+    "metric": "Three-point attempts by season",
+    "chart_type": "timeline",
+    "entity_type": "league",
+    "calculation": "blocked_league_three_history",
+    "params": {
+      "metrics": [
+        "three_attempts"
+      ],
+      "seasons": 10
+    },
+    "required_data": [
+      "historical_league_three_attempts_by_season"
+    ],
+    "filters": [
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Historical three-point attempts by season are not in the normalized data; only current-season team-game totals are available.",
+    "visual_clarity": 80,
+    "temporal_scope": "current",
+    "chart_name": "Historical timeline",
+    "chart_description": "A metric across available seasons with explicit coverage.",
+    "visualization": "timeline",
+    "issue": "STAT DROP 30"
+  },
+  {
+    "id": 31,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 31",
+    "title": "Floor Generals",
+    "metric": "Assists vs turnovers",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "matchup_player_scatter",
+    "params": {
+      "x": "assists",
+      "y": "turnovers",
+      "x_label": "ASSISTS PER GAME",
+      "y_label": "TURNOVERS PER GAME",
+      "mode": "floor_generals"
+    },
+    "required_data": [
+      "player_season.assists",
+      "player_season.turnovers",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 31"
+  },
+  {
+    "id": 32,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 32",
+    "title": "Creators or Scorers?",
+    "metric": "Assist rate vs usage",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "blocked_player_ast_rate",
+    "params": {
+      "x": "ast_pct",
+      "y": "usage_pct"
+    },
+    "required_data": [
+      "player_season.ast_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "The current data returns zero for every player's assist percentage (ast_pct). No valid assist-rate field exists, so the requested assist-rate vs usage view cannot be calculated honestly.",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 32"
+  },
+  {
+    "id": 33,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 33",
+    "title": "The Safest Hands",
+    "metric": "Assist-to-turnover ratio",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "ast_to_ratio",
+      "label": "ASSIST-TO-TURNOVER RATIO",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.assistances",
+      "player_season.turnovers"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 33"
+  },
+  {
+    "id": 34,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 34",
+    "title": "Double Threats",
+    "metric": "Points vs assists",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "score",
+      "y": "assists",
+      "x_label": "POINTS PER GAME",
+      "y_label": "ASSISTS PER GAME"
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.assistances"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 34"
+  },
+  {
+    "id": 35,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 35",
+    "title": "Who Runs the Offense?",
+    "metric": "Share of team assists in games played",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "team_assist_share",
+      "label": "SHARE OF TEAM ASSISTS",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.assistances",
+      "player_season.derived_games",
+      "team_game.assists"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Games played are derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "historical",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 35"
+  },
+  {
+    "id": 36,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 36",
+    "title": "Team Basketball",
+    "metric": "Assists per made field goal",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_ranked",
+    "params": {
+      "metric": "ast_per_fgm",
+      "label": "ASSISTS PER MADE FIELD GOAL",
+      "direction": "desc",
+      "top_n": 20
+    },
+    "required_data": [
+      "team_game.assists",
+      "team_game.field_goals_made"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 36"
+  },
+  {
+    "id": 37,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 37",
+    "title": "The Turnover Problem",
+    "metric": "Turnover rate vs points per possession",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "tov_pct",
+      "y": "ppp",
+      "x_label": "TURNOVER RATE",
+      "y_label": "POINTS PER POSSESSION",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_game.turnovers",
+      "team_season.ppp"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 37"
+  },
+  {
+    "id": 38,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 38",
+    "title": "Productive Guards",
+    "metric": "Points and assists per 40",
+    "chart_type": "scatter",
+    "entity_type": "player",
+    "calculation": "player_scatter",
+    "params": {
+      "x": "points_per_40",
+      "y": "assists_per_40",
+      "x_label": "POINTS PER 40",
+      "y_label": "ASSISTS PER 40",
+      "position": "Guard"
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.assistances",
+      "player_season.position"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "STAT DROP 38"
+  },
+  {
+    "id": 39,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 39",
+    "title": "Playmaking Bigs",
+    "metric": "Center assists per 40",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "assists_per_40",
+      "label": "ASSISTS PER 40",
+      "direction": "desc",
+      "top_n": 12,
+      "position": "Center"
+    },
+    "required_data": [
+      "player_season.assistances",
+      "player_season.time_played",
+      "player_season.position"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 39"
+  },
+  {
+    "id": 40,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 40",
+    "title": "Becoming a Playmaker",
+    "metric": "Assist rate over a career",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_career_ast",
+    "params": {
+      "metrics": [
+        "ast_rate"
+      ],
+      "seasons": 5
+    },
+    "required_data": [
+      "player_career_seasons.ast_rate"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Player career seasons are not normalized. Only the 2026-27 player-season rows are available.",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 40"
+  },
+  {
+    "id": 41,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 41",
+    "title": "Built Differently",
+    "metric": "Scoring shares by position",
+    "chart_type": "stacked_share",
+    "entity_type": "team",
+    "calculation": "matchup_position_shares",
+    "params": {
+      "segments": [
+        "guard_share",
+        "forward_share",
+        "center_share"
+      ]
+    },
+    "required_data": [
+      "team_season.positional_points",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "current",
+    "chart_name": "Stacked share",
+    "chart_description": "How a total splits across categories.",
+    "visualization": "stacked_share",
+    "issue": "MATCHUP 41"
+  },
+  {
+    "id": 42,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 42",
+    "title": "Guard-Driven Teams",
+    "metric": "Guard share of scoring",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_ranked",
+    "params": {
+      "metric": "guard_share",
+      "label": "GUARD SHARE OF POINTS",
+      "direction": "desc",
+      "top_n": 20
+    },
+    "required_data": [
+      "team_season.guard_points"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 42"
+  },
+  {
+    "id": 43,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 43",
+    "title": "Center Stage",
+    "metric": "Center share of scoring",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_ranked",
+    "params": {
+      "metric": "center_share",
+      "label": "CENTER SHARE OF POINTS",
+      "direction": "desc",
+      "top_n": 20
+    },
+    "required_data": [
+      "team_season.center_points"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 43"
+  },
+  {
+    "id": 44,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 44",
+    "title": "The Forgotten Forwards",
+    "metric": "Forward share of scoring",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_ranked",
+    "params": {
+      "metric": "forward_share",
+      "label": "FORWARD SHARE OF POINTS",
+      "direction": "desc",
+      "top_n": 20
+    },
+    "required_data": [
+      "team_season.forward_points"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 44"
+  },
+  {
+    "id": 45,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 45",
+    "title": "Finding Balance",
+    "metric": "Spread of scoring across positions",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_ranked",
+    "params": {
+      "metric": "position_spread",
+      "label": "SPREAD OF POSITIONAL SHARES",
+      "direction": "asc",
+      "top_n": 20
+    },
+    "required_data": [
+      "team_season.positional_points"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 45"
+  },
+  {
+    "id": 46,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 46",
+    "title": "Where the Points Come From",
+    "metric": "Scoring by position across the league",
+    "chart_type": "stacked_share",
+    "entity_type": "team",
+    "calculation": "league_position_shares",
+    "params": {
+      "segments": [
+        "guard_share",
+        "forward_share",
+        "center_share"
+      ],
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.positional_points",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "current",
+    "chart_name": "Stacked share",
+    "chart_description": "How a total splits across categories.",
+    "visualization": "stacked_share",
+    "issue": "MATCHUP 46"
+  },
+  {
+    "id": 47,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 47",
+    "title": "Where Can They Be Hurt?",
+    "metric": "Opponent scoring by position per team possession",
+    "chart_type": "stacked_share",
+    "entity_type": "team",
+    "calculation": "matchup_allowed_position_shares",
+    "params": {
+      "segments": [
+        "allowed_guard_share",
+        "allowed_forward_share",
+        "allowed_center_share"
+      ]
+    },
+    "required_data": [
+      "team_season.allowed_positional_points",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "current",
+    "chart_name": "Stacked share",
+    "chart_description": "How a total splits across categories.",
+    "visualization": "stacked_share",
+    "issue": "MATCHUP 47"
+  },
+  {
+    "id": 48,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 48",
+    "title": "Can They Slow the Guards?",
+    "metric": "Guard scoring vs opponent guard points allowed per possession",
+    "chart_type": "paired_bar",
+    "entity_type": "team",
+    "calculation": "matchup_position_edge",
+    "params": {
+      "position": "guard",
+      "left": "own_offense",
+      "right": "opponent_allowed"
+    },
+    "required_data": [
+      "team_season.guard_points",
+      "team_season.allowed_guard_points",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Paired comparison bar",
+    "chart_description": "Two comparable values per entity on a shared scale.",
+    "visualization": "paired_bar",
+    "issue": "MATCHUP 48"
+  },
+  {
+    "id": 49,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 49",
+    "title": "Attack the Five",
+    "metric": "Center scoring vs opponent center points allowed per possession",
+    "chart_type": "paired_bar",
+    "entity_type": "team",
+    "calculation": "matchup_position_edge",
+    "params": {
+      "position": "center",
+      "left": "own_offense",
+      "right": "opponent_allowed"
+    },
+    "required_data": [
+      "team_season.center_points",
+      "team_season.allowed_center_points",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Paired comparison bar",
+    "chart_description": "Two comparable values per entity on a shared scale.",
+    "visualization": "paired_bar",
+    "issue": "MATCHUP 49"
+  },
+  {
+    "id": 50,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 50",
+    "title": "A New Identity",
+    "metric": "Scoring mix vs last season",
+    "chart_type": "stacked_share",
+    "entity_type": "team",
+    "calculation": "team_history_position_shares",
+    "params": {
+      "segments": [
+        "guard_share",
+        "forward_share",
+        "center_share"
+      ]
+    },
+    "required_data": [
+      "team_season_prior.positional_shares",
+      "team_season_current.positional_shares"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "historical",
+    "chart_name": "Stacked share",
+    "chart_description": "How a total splits across categories.",
+    "visualization": "stacked_share",
+    "issue": "STAT DROP 50"
+  },
+  {
+    "id": 51,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 51",
+    "title": "Who’s Heating Up?",
+    "metric": "Last five scoring average vs season",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_last5_scoring",
+    "params": {
+      "metrics": [
+        "scoring_last5",
+        "scoring_season"
+      ]
+    },
+    "required_data": [
+      "player_game_logs.last5"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "window",
+        "type": "number",
+        "label": "Games in window",
+        "min": 3,
+        "max": 20,
+        "step": 1,
+        "default": 5,
+        "help": "Filter retained for the missing player game-log dataset."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Player game logs are not normalized. The min-5-GP flag cannot substitute for five individual game scores.",
+    "visual_clarity": 82,
+    "temporal_scope": "recent",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 51"
+  },
+  {
+    "id": 52,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 52",
+    "title": "Who’s Cooling Down?",
+    "metric": "Last five true shooting vs earlier games",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_last5_ts",
+    "params": {
+      "metrics": [
+        "ts_last5",
+        "ts_earlier"
+      ]
+    },
+    "required_data": [
+      "player_game_logs.last5"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "window",
+        "type": "number",
+        "label": "Games in window",
+        "min": 3,
+        "max": 20,
+        "step": 1,
+        "default": 5,
+        "help": "Filter retained for the missing player game-log dataset."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Player game logs are not normalized; last-five true shooting cannot be derived from season aggregates.",
+    "visual_clarity": 82,
+    "temporal_scope": "recent",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 52"
+  },
+  {
+    "id": 53,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 53",
+    "title": "Two Offenses in Form?",
+    "metric": "Last five PPP vs season for both teams",
+    "chart_type": "rolling_lines",
+    "entity_type": "team",
+    "calculation": "matchup_form_vs_season",
+    "params": {
+      "metric": "ppp",
+      "window": 5
+    },
+    "required_data": [
+      "team_game.offensive_rating",
+      "team_season.ppp",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "current",
+    "chart_name": "Rolling form lines",
+    "chart_description": "Recent-game form over an ordered window.",
+    "visualization": "rolling_lines",
+    "issue": "MATCHUP 53"
+  },
+  {
+    "id": 54,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 54",
+    "title": "A Defense on the Rise?",
+    "metric": "Rolling points allowed per possession",
+    "chart_type": "rolling_lines",
+    "entity_type": "team",
+    "calculation": "matchup_rolling_allowed_ppp",
+    "params": {
+      "metric": "allowed_ppp",
+      "window": 5
+    },
+    "required_data": [
+      "team_game.defensive_rating",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Rolling form lines",
+    "chart_description": "Recent-game form over an ordered window.",
+    "visualization": "rolling_lines",
+    "issue": "MATCHUP 54"
+  },
+  {
+    "id": 55,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 55",
+    "title": "Night After Night",
+    "metric": "Scoring coefficient of variation",
+    "chart_type": "histogram",
+    "entity_type": "player",
+    "calculation": "player_cv_histogram",
+    "params": {
+      "metric": "cv",
+      "bins": 8
+    },
+    "required_data": [
+      "player_season.cv"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Uses the source-provided coefficient of variation field; player game logs are not independently available for reconstruction.",
+    "blocked_reason": "",
+    "visual_clarity": 80,
+    "temporal_scope": "historical",
+    "chart_name": "Distribution histogram",
+    "chart_description": "The shape of a metric across the league.",
+    "visualization": "histogram",
+    "issue": "STAT DROP 55"
+  },
+  {
+    "id": 56,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 56",
+    "title": "The Roller Coaster",
+    "metric": "Game-by-game scoring",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_game_scoring",
+    "params": {
+      "metrics": [
+        "game_scoring"
+      ]
+    },
+    "required_data": [
+      "player_game_logs"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "window",
+        "type": "number",
+        "label": "Games in window",
+        "min": 3,
+        "max": 20,
+        "step": 1,
+        "default": 5,
+        "help": "Filter retained for the missing player game-log dataset."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Player game-by-game scoring is not normalized; season totals and averages cannot be turned into a real game-by-game series.",
+    "visual_clarity": 82,
+    "temporal_scope": "historical",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 56"
+  },
+  {
+    "id": 57,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 57",
+    "title": "Biggest Improvers",
+    "metric": "Season-over-season changes",
+    "chart_type": "slope",
+    "entity_type": "team",
+    "calculation": "team_history_slope",
+    "params": {
+      "metrics": [
+        "ppp_diff_per100"
+      ],
+      "top_n": 10,
+      "mode": "improvers"
+    },
+    "required_data": [
+      "team_season_prior.ppp_diff",
+      "team_season_current.ppp_diff"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Team-level implementation: player season history is unavailable, so improvers are ranked on team PPP differential change across the two normalized seasons.",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "historical",
+    "chart_name": "Slope comparison",
+    "chart_description": "Two periods or states connected per entity.",
+    "visualization": "slope",
+    "issue": "STAT DROP 57"
+  },
+  {
+    "id": 58,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 58",
+    "title": "From Bench to Star",
+    "metric": "Minutes and scoring over time",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_history_minutes",
+    "params": {
+      "metrics": [
+        "minutes",
+        "score"
+      ],
+      "seasons": 3
+    },
+    "required_data": [
+      "player_history.minutes",
+      "player_history.score"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "No player career season history is normalized; minutes and scoring cannot be tracked over time.",
+    "visual_clarity": 82,
+    "temporal_scope": "historical",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 58"
+  },
+  {
+    "id": 59,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 59",
+    "title": "The Breakout Season",
+    "metric": "Career progression",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_history",
+    "params": {
+      "metrics": [
+        "career_progression"
+      ],
+      "seasons": 3
+    },
+    "required_data": [
+      "player_history"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "No player career season history is normalized.",
+    "visual_clarity": 82,
+    "temporal_scope": "historical",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 59"
+  },
+  {
+    "id": 60,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 60",
+    "title": "Momentum Shift",
+    "metric": "Rolling five-game PPP differential",
+    "chart_type": "line_series",
+    "entity_type": "team",
+    "calculation": "matchup_rolling_ppp_diff",
+    "params": {
+      "metric": "ppp_diff",
+      "window": 5
+    },
+    "required_data": [
+      "team_game.offensive_rating",
+      "team_game.defensive_rating",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "current",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "MATCHUP 60"
+  },
+  {
+    "id": 61,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 61",
+    "title": "Who Wins the Fourth?",
+    "metric": "Fourth-quarter scoring margins",
+    "chart_type": "range_bar",
+    "entity_type": "team",
+    "calculation": "team_quarter_range",
+    "params": {
+      "quarter": 4,
+      "metric": "margin"
+    },
+    "required_data": [
+      "team_game.quarter_scores",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Range bar",
+    "chart_description": "Mean performance with the game-level range.",
+    "visualization": "range_bar",
+    "issue": "MATCHUP 61"
+  },
+  {
+    "id": 62,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 62",
+    "title": "Fast Starters",
+    "metric": "First-quarter scoring margins",
+    "chart_type": "range_bar",
+    "entity_type": "team",
+    "calculation": "team_quarter_range",
+    "params": {
+      "quarter": 1,
+      "metric": "margin"
+    },
+    "required_data": [
+      "team_game.quarter_scores",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Range bar",
+    "chart_description": "Mean performance with the game-level range.",
+    "visualization": "range_bar",
+    "issue": "MATCHUP 62"
+  },
+  {
+    "id": 63,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 63",
+    "title": "After the Break",
+    "metric": "First-half vs second-half margins",
+    "chart_type": "split_bars",
+    "entity_type": "team",
+    "calculation": "team_half_split",
+    "params": {
+      "metric": "margin"
+    },
+    "required_data": [
+      "team_game.half_scores",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "current",
+    "chart_name": "Split bars",
+    "chart_description": "Performance split by half, venue or period.",
+    "visualization": "split_bars",
+    "issue": "MATCHUP 63"
+  },
+  {
+    "id": 64,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 64",
+    "title": "Comeback Kings",
+    "metric": "Wins when trailing at halftime",
+    "chart_type": "record_table",
+    "entity_type": "team",
+    "calculation": "team_comeback_records",
+    "params": {
+      "metric": "comeback_wins"
+    },
+    "required_data": [
+      "team_game.half_scores",
+      "team_game.result"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 78,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "MATCHUP 64"
+  },
+  {
+    "id": 65,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 65",
+    "title": "Can They Hold a Lead?",
+    "metric": "Losses when ahead after three quarters",
+    "chart_type": "record_table",
+    "entity_type": "team",
+    "calculation": "team_lead_loss_records",
+    "params": {
+      "metric": "lead_losses"
+    },
+    "required_data": [
+      "team_game.quarter_scores",
+      "team_game.result"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 78,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "MATCHUP 65"
+  },
+  {
+    "id": 66,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 66",
+    "title": "Home Advantage",
+    "metric": "Host home record vs visitor road record",
+    "chart_type": "record_table",
+    "entity_type": "team",
+    "calculation": "team_home_away_records",
+    "params": {
+      "metric": "record"
+    },
+    "required_data": [
+      "team_game.home_away",
+      "team_game.result",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 80,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "MATCHUP 66"
+  },
+  {
+    "id": 67,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 67",
+    "title": "Can Their Offense Travel?",
+    "metric": "Visitor home vs away PPP",
+    "chart_type": "split_bars",
+    "entity_type": "team",
+    "calculation": "team_home_away_ppp",
+    "params": {
+      "metric": "ppp",
+      "side": "visitor"
+    },
+    "required_data": [
+      "team_game.home_away",
+      "team_game.offensive_rating",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Split bars",
+    "chart_description": "Performance split by half, venue or period.",
+    "visualization": "split_bars",
+    "issue": "MATCHUP 67"
+  },
+  {
+    "id": 68,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 68",
+    "title": "Fortress or Illusion?",
+    "metric": "Host home vs away PPP allowed",
+    "chart_type": "split_bars",
+    "entity_type": "team",
+    "calculation": "team_home_away_allowed_ppp",
+    "params": {
+      "metric": "allowed_ppp",
+      "side": "host"
+    },
+    "required_data": [
+      "team_game.home_away",
+      "team_game.defensive_rating",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "current",
+    "chart_name": "Split bars",
+    "chart_description": "Performance split by half, venue or period.",
+    "visualization": "split_bars",
+    "issue": "MATCHUP 68"
+  },
+  {
+    "id": 69,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 69",
+    "title": "Down to the Wire",
+    "metric": "Records in games decided by five or fewer",
+    "chart_type": "record_table",
+    "entity_type": "team",
+    "calculation": "team_close_game_records",
+    "params": {
+      "max_margin": 5
+    },
+    "required_data": [
+      "team_game.result",
+      "team_game.margin"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 80,
+    "temporal_scope": "current",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "MATCHUP 69"
+  },
+  {
+    "id": 70,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 70",
+    "title": "Dominance or Survival?",
+    "metric": "Average winning margin vs win percentage",
+    "chart_type": "scatter",
+    "entity_type": "team",
+    "calculation": "team_scatter",
+    "params": {
+      "x": "win_pct",
+      "y": "avg_margin",
+      "x_label": "WIN %",
+      "y_label": "AVERAGE MARGIN",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.wins",
+      "team_game.margin"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 85,
+    "temporal_scope": "current",
+    "chart_name": "Scatter comparison",
+    "chart_description": "Two metrics on one board with direct labels.",
+    "visualization": "scatter",
+    "issue": "MATCHUP 70"
+  },
+  {
+    "id": 71,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 71",
+    "title": "A Year Apart",
+    "metric": "Team metrics vs last season",
+    "chart_type": "record_table",
+    "entity_type": "team",
+    "calculation": "team_history_table",
+    "params": {
+      "metrics": [
+        "pace",
+        "ppp",
+        "ppp_diff_per100"
+      ],
+      "top_n": 12
+    },
+    "required_data": [
+      "team_season_prior",
+      "team_season_current"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "historical",
+    "chart_name": "Record table",
+    "chart_description": "A compact record or threshold table.",
+    "visualization": "record_table",
+    "issue": "STAT DROP 71"
+  },
+  {
+    "id": 72,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 72",
+    "title": "Prime vs Prime",
+    "metric": "Two peak seasons side by side",
+    "chart_type": "profile_card",
+    "entity_type": "player",
+    "calculation": "blocked_player_peak",
+    "params": {
+      "metrics": [
+        "peak_seasons"
+      ]
+    },
+    "required_data": [
+      "player_history.peak_seasons"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Historical player peak seasons are not normalized; only 2026-27 player-season rows exist.",
+    "visual_clarity": 88,
+    "temporal_scope": "historical",
+    "chart_name": "Profile card",
+    "chart_description": "A single entity's distinctive statistical profile.",
+    "visualization": "profile_card",
+    "issue": "STAT DROP 72"
+  },
+  {
+    "id": 73,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 73",
+    "title": "Same Age, Different Eras",
+    "metric": "Players at the same age",
+    "chart_type": "similarity",
+    "entity_type": "player",
+    "calculation": "blocked_player_age_similarity",
+    "params": {
+      "metrics": [
+        "same_age_eras"
+      ]
+    },
+    "required_data": [
+      "historical_player_seasons.age"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Historical player-season rows with ages are not normalized.",
+    "visual_clarity": 86,
+    "temporal_scope": "historical",
+    "chart_name": "Similarity twin",
+    "chart_description": "Standardized nearest-neighbour comparison.",
+    "visualization": "similarity",
+    "issue": "STAT DROP 73"
+  },
+  {
+    "id": 74,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 74",
+    "title": "The Making of a Superstar",
+    "metric": "Career milestones and trends",
+    "chart_type": "line_series",
+    "entity_type": "player",
+    "calculation": "blocked_player_career",
+    "params": {
+      "metrics": [
+        "career_milestones"
+      ]
+    },
+    "required_data": [
+      "player_history.career"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Player career history is not normalized.",
+    "visual_clarity": 82,
+    "temporal_scope": "historical",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 74"
+  },
+  {
+    "id": 75,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 75",
+    "title": "How the Game Changed",
+    "metric": "League pace, PPP and threes by season",
+    "chart_type": "timeline",
+    "entity_type": "league",
+    "calculation": "league_timeline",
+    "params": {
+      "metrics": [
+        "pace",
+        "ppp"
+      ],
+      "missing_metrics": [
+        "three_rate"
+      ],
+      "seasons": 2
+    },
+    "required_data": [
+      "team_season_2025_26",
+      "team_season_2026_27",
+      "historical_league_three_attempts"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Two normalized seasons are available (2025-26, 2026-27). League pace and PPP are rendered as a two-point timeline; historical three-point volume is unavailable and is disclosed, not fabricated.",
+    "blocked_reason": "",
+    "visual_clarity": 80,
+    "temporal_scope": "historical",
+    "chart_name": "Historical timeline",
+    "chart_description": "A metric across available seasons with explicit coverage.",
+    "visualization": "timeline",
+    "issue": "STAT DROP 75"
+  },
+  {
+    "id": 76,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 76",
+    "title": "Great Shooting Seasons",
+    "metric": "Historical true shooting with minimum attempts",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "blocked_player_shooting_history",
+    "params": {
+      "metrics": [
+        "historical_ts"
+      ]
+    },
+    "required_data": [
+      "player_history.ts_pct"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      },
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Historical player shooting seasons are not normalized.",
+    "visual_clarity": 90,
+    "temporal_scope": "historical",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 76"
+  },
+  {
+    "id": 77,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 77",
+    "title": "Is Scoring Getting Easier?",
+    "metric": "League points per possession over time",
+    "chart_type": "line_series",
+    "entity_type": "league",
+    "calculation": "league_timeline",
+    "params": {
+      "metrics": [
+        "ppp"
+      ],
+      "seasons": 2
+    },
+    "required_data": [
+      "team_season_2025_26",
+      "team_season_2026_27"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Only two normalized seasons are available; this is a two-season league PPP comparison, not a long historical trend.",
+    "blocked_reason": "",
+    "visual_clarity": 82,
+    "temporal_scope": "historical",
+    "chart_name": "Line series",
+    "chart_description": "A metric changing across an ordered series.",
+    "visualization": "line_series",
+    "issue": "STAT DROP 77"
+  },
+  {
+    "id": 78,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 78",
+    "title": "The Modern Center",
+    "metric": "Center threes and assists by season",
+    "chart_type": "timeline",
+    "entity_type": "league",
+    "calculation": "blocked_league_center_history",
+    "params": {
+      "metrics": [
+        "center_three",
+        "center_assists"
+      ],
+      "seasons": 5
+    },
+    "required_data": [
+      "historical_center_stats"
+    ],
+    "filters": [
+      {
+        "key": "seasons",
+        "type": "number",
+        "label": "Seasons in view",
+        "min": 2,
+        "max": 20,
+        "step": 1,
+        "default": 10,
+        "help": "Filter retained for the missing historical dataset; no values are invented."
+      }
+    ],
+    "data_status": "blocked_missing_data",
+    "status_note": "",
+    "blocked_reason": "Historical center three-point and assist splits are not normalized.",
+    "visual_clarity": 80,
+    "temporal_scope": "historical",
+    "chart_name": "Historical timeline",
+    "chart_description": "A metric across available seasons with explicit coverage.",
+    "visualization": "timeline",
+    "issue": "STAT DROP 78"
+  },
+  {
+    "id": 79,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 79",
+    "title": "Then and Now",
+    "metric": "Team identity across seasons",
+    "chart_type": "slope",
+    "entity_type": "team",
+    "calculation": "team_history_slope",
+    "params": {
+      "metrics": [
+        "guard_share",
+        "forward_share",
+        "center_share"
+      ],
+      "top_n": 20
+    },
+    "required_data": [
+      "team_season_prior",
+      "team_season_current"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 84,
+    "temporal_scope": "historical",
+    "chart_name": "Slope comparison",
+    "chart_description": "Two periods or states connected per entity.",
+    "visualization": "slope",
+    "issue": "STAT DROP 79"
+  },
+  {
+    "id": 80,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 80",
+    "title": "Dominant Seasons",
+    "metric": "Historical PPP differential",
+    "chart_type": "ranked_bar",
+    "entity_type": "team",
+    "calculation": "team_history_ranked",
+    "params": {
+      "metric": "ppp_diff_per100",
+      "label": "PPP DIFFERENTIAL / 100",
+      "direction": "desc",
+      "top_n": 20,
+      "seasons": [
+        1,
+        2
+      ]
+    },
+    "required_data": [
+      "team_season_prior.ppp_diff",
+      "team_season_current.ppp_diff"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "partial",
+    "status_note": "Two normalized team seasons are available; this ranks those seasons and does not claim a longer historical span.",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "historical",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 80"
+  },
+  {
+    "id": 81,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 81",
+    "title": "The EuroLeague DNA Test",
+    "metric": "Team percentile profiles",
+    "chart_type": "radar",
+    "entity_type": "team",
+    "calculation": "matchup_team_radar",
+    "params": {
+      "metrics": [
+        "ppp",
+        "allowed_ppp",
+        "efg",
+        "tov_pct",
+        "orb_pct",
+        "three_rate"
+      ],
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season",
+      "team_game"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Radar / percentile profile",
+    "chart_description": "A multi-axis profile with percentile context.",
+    "visualization": "radar",
+    "issue": "MATCHUP 81"
+  },
+  {
+    "id": 82,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 82",
+    "title": "Find Your Team’s Twin",
+    "metric": "Similarity across standardized team stats",
+    "chart_type": "similarity",
+    "entity_type": "team",
+    "calculation": "team_similarity",
+    "params": {
+      "metrics": [
+        "ppp",
+        "allowed_ppp",
+        "pace",
+        "efg",
+        "tov_pct",
+        "orb_pct",
+        "three_rate"
+      ]
+    },
+    "required_data": [
+      "team_season",
+      "team_game"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Similarity twin",
+    "chart_description": "Standardized nearest-neighbour comparison.",
+    "visualization": "similarity",
+    "issue": "STAT DROP 82"
+  },
+  {
+    "id": 83,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 83",
+    "title": "Find Your Player’s Twin",
+    "metric": "Similarity across standardized player stats",
+    "chart_type": "similarity",
+    "entity_type": "player",
+    "calculation": "player_similarity",
+    "params": {
+      "metrics": [
+        "ts_pct",
+        "usage_pct",
+        "score",
+        "assists",
+        "turnovers",
+        "minutes",
+        "three_pct",
+        "pps"
+      ]
+    },
+    "required_data": [
+      "player_season"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "current",
+    "chart_name": "Similarity twin",
+    "chart_description": "Standardized nearest-neighbour comparison.",
+    "visualization": "similarity",
+    "issue": "STAT DROP 83"
+  },
+  {
+    "id": 84,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 84",
+    "title": "Blind Player Comparison",
+    "metric": "Reveal two players after comparing their numbers",
+    "chart_type": "quiz_reveal",
+    "entity_type": "player",
+    "calculation": "matchup_player_quiz",
+    "params": {
+      "scope": "matchup"
+    },
+    "required_data": [
+      "player_season",
+      "fixture"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 94,
+    "temporal_scope": "current",
+    "chart_name": "Blind quiz / reveal",
+    "chart_description": "Compare hidden identities, then reveal them.",
+    "visualization": "quiz_reveal",
+    "issue": "MATCHUP 84"
+  },
+  {
+    "id": 85,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 85",
+    "title": "Guess the Team",
+    "metric": "Reveal the team after three clues",
+    "chart_type": "clue_reveal",
+    "entity_type": "team",
+    "calculation": "team_clue_reveal",
+    "params": {
+      "clues": 3
+    },
+    "required_data": [
+      "team_season"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Clue reveal",
+    "chart_description": "Three evidence clues, then the answer.",
+    "visualization": "clue_reveal",
+    "issue": "STAT DROP 85"
+  },
+  {
+    "id": 86,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 86",
+    "title": "Thirty Minutes Each",
+    "metric": "Scoring rates scaled to 30 minutes",
+    "chart_type": "ranked_bar",
+    "entity_type": "player",
+    "calculation": "player_ranked",
+    "params": {
+      "metric": "points_per_30",
+      "label": "POINTS PER 30 MINUTES",
+      "direction": "desc",
+      "top_n": 15
+    },
+    "required_data": [
+      "player_season.score",
+      "player_season.time_played"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 90,
+    "temporal_scope": "current",
+    "chart_name": "Ranked bar",
+    "chart_description": "One metric ranked across the qualifying pool.",
+    "visualization": "ranked_bar",
+    "issue": "STAT DROP 86"
+  },
+  {
+    "id": 87,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 87",
+    "title": "The League’s Biggest Outlier",
+    "metric": "Distance from league averages",
+    "chart_type": "profile_card",
+    "entity_type": "team",
+    "calculation": "team_outlier_profile",
+    "params": {
+      "metric_set": [
+        "ppp",
+        "allowed_ppp",
+        "pace",
+        "efg",
+        "tov_pct",
+        "three_rate"
+      ]
+    },
+    "required_data": [
+      "team_season",
+      "team_game"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Profile card",
+    "chart_description": "A single entity's distinctive statistical profile.",
+    "visualization": "profile_card",
+    "issue": "STAT DROP 87"
+  },
+  {
+    "id": 88,
+    "series": "sunday",
+    "series_code": "sun",
+    "series_label": "SUN · MATCHUP WATCH / 88",
+    "title": "Beyond the Standings",
+    "metric": "PPP differential rank vs league position",
+    "chart_type": "quadrant",
+    "entity_type": "team",
+    "calculation": "matchup_quadrant",
+    "params": {
+      "x": "ppp_diff_per100",
+      "y": "win_pct",
+      "x_label": "POINTS PER POSSESSION DIFF. / 100",
+      "y_label": "WIN %",
+      "scope": "matchup"
+    },
+    "required_data": [
+      "team_season.ppp_diff",
+      "team_season.wins"
+    ],
+    "filters": [
+      {
+        "key": "week_start",
+        "type": "week",
+        "label": "Fixture week",
+        "default": ""
+      },
+      {
+        "key": "game_id",
+        "type": "fixture",
+        "label": "Confirmed fixture",
+        "default": 0
+      },
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "current",
+    "chart_name": "Quadrant map",
+    "chart_description": "Two metrics with median reference lines and quadrant labels.",
+    "visualization": "quadrant",
+    "issue": "MATCHUP 88"
+  },
+  {
+    "id": 89,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 89",
+    "title": "Build the Perfect Player",
+    "metric": "Category leaders combined into one fictional profile",
+    "chart_type": "category_combo",
+    "entity_type": "player",
+    "calculation": "team_perfect_player",
+    "params": {
+      "categories": [
+        "ts_pct",
+        "usage_pct",
+        "assists_per_40",
+        "rebounds_per_40",
+        "stocks_per_40"
+      ]
+    },
+    "required_data": [
+      "player_season"
+    ],
+    "filters": [
+      {
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
+      },
+      {
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 12
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 88,
+    "temporal_scope": "current",
+    "chart_name": "Category composite",
+    "chart_description": "Category leaders combined into a labelled fictional profile.",
+    "visualization": "category_combo",
+    "issue": "STAT DROP 89"
+  },
+  {
+    "id": 90,
+    "series": "wednesday",
+    "series_code": "wed",
+    "series_label": "WED · STAT DROP / 90",
+    "title": "One Stat per Team",
+    "metric": "One distinctive finding for each team",
+    "chart_type": "small_multiple",
+    "entity_type": "team",
+    "calculation": "team_one_stat",
+    "params": {
+      "metrics": [
+        "ppp_diff_per100",
+        "efg",
+        "tov_pct",
+        "orb_pct",
+        "three_rate"
+      ]
+    },
+    "required_data": [
+      "team_season",
+      "team_game"
+    ],
+    "filters": [
+      {
+        "key": "min_games",
+        "type": "number",
+        "label": "Min completed games",
+        "min": 1,
+        "max": 40,
+        "step": 1,
+        "default": 5
+      },
+      {
+        "key": "highlight_team_ids",
+        "type": "team_multi",
+        "label": "Focus team",
+        "max": 1,
+        "help": "Leave empty for the data-driven default."
+      }
+    ],
+    "data_status": "available",
+    "status_note": "",
+    "blocked_reason": "",
+    "visual_clarity": 86,
+    "temporal_scope": "current",
+    "chart_name": "Small multiples",
+    "chart_description": "One distinct finding per team in a grid.",
+    "visualization": "small_multiple",
+    "issue": "STAT DROP 90"
+  }
+]

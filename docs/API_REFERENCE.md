@@ -6,7 +6,7 @@ External base: `https://www.catchandstats.com/api`
 User agent: `CatchStatsStudio/0.1 (local editorial tool)`
 Timeout: 45s, 3 bounded retries, pagination max 30 pages.
 
-## External endpoints used by M1/M2
+## External endpoints used by M1/M2/M3/M4
 
 | Endpoint | Filters / notes | Use |
 |---|---|---|
@@ -16,7 +16,7 @@ Timeout: 45s, 3 bounded retries, pagination max 30 pages.
 | `GET /players/player-team-season/` | `season=<numeric>`, `min_games`, `min_minutes`, `min_usage`, `page_size=1000` | Player usage/TS and three-point screens |
 | `GET /games/game-list/` | `season=<numeric>`, `is_played=true/false`, `page_size=500` | Authoritative completion flag and fixtures |
 | `GET /games/game-team-list/` | `season=<numeric>`, `page_size=1000` | Scores, quarters, team-game stats, records, form |
-| `GET /players/player-game-stats/` | Supports `player`, `team`, `game`, `game_team`; **not** `season` on production; max page_size 1000 | Not used by M2/M3; future game logs |
+| `GET /players/player-game-stats/` | Supports `player`, `team`, `game`, `game_team`; **not** `season` on production; max page_size 1000 | Not used by M2/M3/M4; future game logs |
 
 ## Current snapshot (2026-12-13)
 
@@ -73,7 +73,7 @@ class PlayerGameStatsFilter(d_filters.FilterSet):
         fields = ['player', 'team', 'game', 'game_team']
 ```
 
-Add `OrderingFilter` with a deterministic `id` tie-breaker, `select_related('player__position', ...)`, serializer audit fields (`season_id`, `game_date`) and tests. Roll out to staging first, gate the Studio behind a config flag and retain the per-game-team fallback. **No external backend change was made in M1, M2 or M3.**
+Add `OrderingFilter` with a deterministic `id` tie-breaker, `select_related('player__position', ...)`, serializer audit fields (`season_id`, `game_date`) and tests. Roll out to staging first, gate the Studio behind a config flag and retain the per-game-team fallback. **No external backend change was made in M1, M2, M3 or M4.**
 
 ## Local Studio API — M3 project workflows
 
@@ -94,6 +94,35 @@ All mutations require the Django CSRF cookie/header (`X-CSRFToken`). Projects an
 | `GET /studio/render/<id>/` | Full-size server-rendered preview of the saved project |
 | `GET /studio-exports/m3/<path>` | Serve M3 PNGs, phone previews and saved HTML |
 
+## Local Studio API — M4 ideas and discovery
+
+Base: `http://127.0.0.1:8000`
+All POST mutations are CSRF-protected. Reads use the frozen local bundle; no external retrieval is triggered by these endpoints.
+
+| Method / path | Purpose |
+|---|---|
+| `GET /studio-api/v1/m4/ideas/` | Library with exact counts, chart taxonomy, render-matrix path and filtered results. Query: `q`, `series`, `chart_type`, `entity`, `status`, `favorite=1`, `custom=1`, `offset`, `limit` |
+| `GET /studio-api/v1/m4/ideas/<id>/` | Idea detail with fresh evidence, default config, history, favorite state and create/preview availability |
+| `POST /studio-api/v1/m4/ideas/<id>/preview/` | Render a draft from `{config}` with the shared renderer; returns HTML, public evidence, captions, status, reason and normalized config |
+| `POST /studio-api/v1/m4/ideas/<id>/favorite/` | Toggle favorite; returns `{favorite}` |
+| `POST /studio-api/v1/m4/ideas/<id>/duplicate/` | Create a custom idea from `{title, description?}`; inherits the base calculation, chart and data status; custom IDs start at 1001 |
+| `POST /studio-api/v1/m4/ideas/<id>/create/` | Create a snapshot-bound project from `{name?, config?}`; returns project editor/preview URLs. Blocked evidence returns 422 |
+| `POST /studio-api/v1/m4/ideas/<id>/open/` | Record an open activity (30-minute dedupe) |
+| `GET /studio-api/v1/m4/discovery/` | Weighted candidate ranking. Query: `series`, `limit`, `include_saved=1` |
+| `POST /studio-api/v1/m4/discovery/<id>/save/` | Save candidate as favorite and record `saved_candidate` |
+| `POST /studio-api/v1/m4/discovery/<id>/dismiss/` | Record a dismissal (14-day suppression) |
+| `GET /studio-api/v1/m4/matrix/` | 90-row status matrix plus attached render-matrix counts when an export exists |
+
+### M4 ranking and status rules
+
+- Weights are exactly distinctiveness 0.30, reliability 0.20, novelty 0.20, timeliness 0.15, visual clarity 0.15.
+- Dismissal suppresses for 14 days; creation for 7 days; previews/views reduce novelty for 3 days; saved items are hidden unless `include_saved=1`.
+- Candidate responses include `scores`, `weights`, `total`, per-component `explanations`, `summary`, `saved`, `suppressed` and `open_url`.
+- Availability values are `available`, `partial`, `blocked_missing_data` or `blocked_implementation_gap`. The current build has 68 / 8 / 14 / 0.
+- Custom ideas are duplicates of canonical calculations with their own title/lineage; they never invent a new metric.
+- Idea projects use `template_key="idea:<id>"` and the normal M3 project APIs for save, preview, export and render.
+- Export filename segments are sanitized for Windows (`idea:1` → `idea_1`).
+
 ### Response policy
 
 - A project stores a frozen `data_bundle` and a `config`; previews and exports read that bundle, not the current global snapshot.
@@ -102,3 +131,6 @@ All mutations require the Django CSRF cookie/header (`X-CSRFToken`). Projects an
 - Export blocked states return HTTP 422 with the evidence warning or layout error; no fake `ProjectExport` row is created.
 - Export files always receive a new timestamped filename. Previous exports are retained.
 - Public graphics intentionally omit snapshot ids and internal validation terminology; those details live in project/export metadata.
+- M4 blocked ideas return their missing-data reason. They never fall back to a generic chart or another metric.
+- M4 preview/create use the frozen bundle and the shared M3 renderer. Discovery and matrix responses are cached for 300 seconds and invalidated by snapshot/custom-idea changes.
+- Canonical registry rows live in `studio/content/idea_registry.json`; `manage.py sync_idea_registry` refreshes them from `data/social-series.html` without deleting custom ideas.
