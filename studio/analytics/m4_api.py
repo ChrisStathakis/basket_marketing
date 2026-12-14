@@ -168,12 +168,17 @@ def _counts(rows: list[dict], favorites: set[int]) -> dict:
 
 
 def _latest_render_matrix() -> tuple[dict[int, dict], str | None]:
-    root = Path(settings.DATA_ROOT) / "exports" / "m4"
-    if not root.exists():
-        return {}, None
-    files = sorted(root.glob("*/matrix.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+    roots = [
+        Path(settings.DATA_ROOT) / "exports" / "m8",
+        Path(settings.DATA_ROOT) / "exports" / "m4",
+    ]
+    files = []
+    for root in roots:
+        if root.exists():
+            files.extend(root.glob("*/matrix.json"))
     if not files:
         return {}, None
+    files = sorted(files, key=lambda path: path.stat().st_mtime, reverse=True)
     try:
         payload = json.loads(files[0].read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):

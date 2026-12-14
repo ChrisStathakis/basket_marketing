@@ -448,6 +448,10 @@ def _team_game_logs(team_games: list[TeamGame], games_by_id: dict[int, list[Team
         half2 = sum(quarters_team[2:4])
         opp_half1 = sum(quarters_opp[:2])
         opp_half2 = sum(quarters_opp[2:4])
+        regulation_points = sum(quarters_team)
+        overtime_points = max(0.0, (points or 0) - regulation_points)
+        source_extra = row.extra_periods or game.extra_periods or 0
+        overtime_detected = bool(source_extra) or overtime_points > 0.01
         log = {
             "game_id": game.id,
             "game_api_id": game.api_id,
@@ -462,7 +466,10 @@ def _team_game_logs(team_games: list[TeamGame], games_by_id: dict[int, list[Team
             "allowed": allowed,
             "win": points > allowed,
             "margin": points - allowed,
-            "extra_periods": row.extra_periods or game.extra_periods or 0,
+            "extra_periods": source_extra,
+            "regulation_points": regulation_points,
+            "overtime_points": round(overtime_points, 2) if overtime_points > 0.01 else 0.0,
+            "overtime_detected": overtime_detected,
             "quarters_team": quarters_team,
             "quarters_opponent": quarters_opp,
             "quarter_margins": [quarters_team[index] - quarters_opp[index] for index in range(4)],
@@ -495,6 +502,73 @@ def _team_game_logs(team_games: list[TeamGame], games_by_id: dict[int, list[Team
         logs.setdefault(str(api_id), []).append(log)
     for rows in logs.values():
         rows.sort(key=lambda item: (item["date"], item["game_api_id"]))
+    return logs
+
+
+def _player_game_logs(season, team_games: list[TeamGame], games_by_id: dict[int, list[TeamGame]]) -> dict[str, list[dict]]:
+    """Compact exact player-game rows (completed games, actual participation only)."""
+    from analytics.models import PlayerGameLog
+
+    by_game_team = {(row.game_id, row.team_id): row for row in team_games}
+    logs: dict[str, list[dict]] = {}
+    rows = (
+        PlayerGameLog.objects.filter(season=season)
+        .select_related("game", "player_season", "team", "game__home_team", "game__away_team")
+        .order_by("date_played", "game__api_id", "api_id")
+    )
+    for row in rows:
+        if not row.game or not row.game.is_played:
+            continue
+        stats = row.stats or {}
+        minutes = safe_float(stats.get("time_played"))
+        if minutes is None or minutes <= 0:
+            continue  # zero-minute DNP rows are not participation
+        game = row.game
+        team_game = by_game_team.get((row.game_id, row.team_id))
+        if team_game is None:
+            continue
+        opponent_row = next((item for item in games_by_id.get(row.game_id, []) if item.team_id != row.team_id), None)
+        opponent_team = game.away_team if team_game.is_home else game.home_team
+        team_points = safe_float(team_game.points)
+        if team_points is None:
+            team_points = safe_float((team_game.stats or {}).get("standingScore"))
+        team_assists = safe_float((team_game.stats or {}).get("assistances"))
+        score = safe_float(stats.get("score"), 0) or 0
+        assists = safe_float(stats.get("assistances"), 0) or 0
+        fga = safe_float(stats.get("field_goals_attempted_total"), 0) or 0
+        fta = safe_float(stats.get("free_throws_attempted"), 0) or 0
+        ts_denom = 2 * (fga + 0.44 * fta)
+        log = {
+            "game_id": game.id,
+            "game_api_id": game.api_id,
+            "date": game.date_played.isoformat() if game.date_played else "",
+            "round": game.round_title,
+            "opponent": opponent_team.name if opponent_team else "",
+            "opponent_id": opponent_team.api_id if opponent_team else None,
+            "opponent_short": team_short_name(opponent_team.name, opponent_team.alias) if opponent_team else "",
+            "opponent_mark": opponent_team.mark if opponent_team else "",
+            "is_home": bool(team_game.is_home),
+            "team_points": team_points,
+            "team_assists": team_assists,
+            "score": score,
+            "minutes": minutes,
+            "assists": assists,
+            "turnovers": safe_float(stats.get("turnovers"), 0) or 0,
+            "rebounds": safe_float(stats.get("total_rebounds"), 0) or 0,
+            "fga": fga,
+            "fgm": safe_float(stats.get("field_goals_made_total"), 0) or 0,
+            "fg3a": safe_float(stats.get("field_goals_attempted_three"), 0) or 0,
+            "fg3m": safe_float(stats.get("field_goals_made_three"), 0) or 0,
+            "fta": fta,
+            "ftm": safe_float(stats.get("free_throws_made"), 0) or 0,
+            "ts_pct": (score / ts_denom) if ts_denom else None,
+            "efg_pct": ((safe_float(stats.get("field_goals_made_total"), 0) or 0)
+                        + 0.5 * (safe_float(stats.get("field_goals_made_three"), 0) or 0)) / fga if fga else None,
+            "usage_rate": safe_float(stats.get("usage_rate")),
+            "start": bool(stats.get("startFive")),
+            "win": bool(stats.get("win_status")),
+        }
+        logs.setdefault(str(row.player_season_id), []).append(log)
     return logs
 
 
@@ -625,6 +699,11 @@ def _history_player_entry(row: PlayerTeamSeason) -> dict:
         "rebounds": safe_float(stats.get("total_rebounds")),
         "stocks": safe_float(stats.get("stocks")),
         "three_rate": safe_float(stats.get("three_p_rate")),
+        "three_attempts_per_game": (
+            safe_float(stats.get("field_goals_three_attempted_avg"))
+            if safe_float(stats.get("field_goals_three_attempted_avg")) is not None
+            else ((safe_float(stats.get("field_goals_three_attempted"), 0) or 0) / games if games else None)
+        ),
         "shot_attempts": shot_attempts,
         "position": row.position or row.player.position,
         "cv": safe_float(stats.get("cv")),
@@ -940,6 +1019,7 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "label": _season_label(season.title),
     }
     team_game_logs = _team_game_logs(team_games, games_by_id, db_to_api)
+    player_game_logs = _player_game_logs(season, team_games, games_by_id)
     history = _history_bundle()
     league_history = history["seasons"]
     return {
@@ -960,6 +1040,7 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
         "weeks": weeks,
         "form": {"by_team_id": _form_rows(team_games, db_to_api), "window_max": 12},
         "team_game_logs": team_game_logs,
+        "player_game_logs": player_game_logs,
         "league_history": league_history,
         "history": history,
         "league_summary": {
@@ -971,9 +1052,10 @@ def build_bundle(snapshot: DataSnapshot | None = None, season=None) -> dict:
             "team_game_rows": len(team_games),
         },
         "data_notes": {
-            "player_games": "Derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count.",
+            "player_games": "Derived from season total attempts divided by per-game attempts; the min-5-GP flag is not used as a game count. Player game-log ideas use exact ingested participation instead.",
             "history": "Completed team seasons 2016-17 through 2025-26 are imported from the public read-only API and cached locally; the active season is excluded from historical aggregates.",
-            "player_game_logs": "The public player game-log endpoint exists, but safe bounded ingestion is not enabled in M4.1; last-five and game-by-game player ideas remain honestly blocked.",
+            "player_game_logs": "Completed current-season games only; exact participation excludes zero-minute DNP rows; team points/assists come from the matching team-game row. Bounded cached ingestion via manage.py sync_game_logs; frozen project bundles never change on refresh.",
+            "active_analytics": "Current-season ast_pct/usage_pct and related fields come from the read-only active-season player-team-season analytics cache; zero values are preserved as real zeroes.",
         },
     }
 

@@ -98,18 +98,16 @@ def test_wednesday_candidates_evaluate_all_60_exclude_blocked_label_partial_and_
     counts = result["counts"]
     assert counts["registered"] == 60
     assert counts["evaluated"] == 60
-    assert counts["blocked"] == 8
-    assert counts["partial"] == 2
-    assert counts["available"] == 50
+    assert counts["blocked"] == 0
+    assert counts["partial"] == 0
+    assert counts["available"] == 60
     assert result["target_date"] == "2026-12-16"
     assert result["data_status"]["external_calls"] == 0
     assert result["data_status"]["offline_fallback"] is False
     assert 1 <= len(result["candidates"]) <= 5
     assert counts["returned"] == len(result["candidates"])
-    blocked_ids = {row["id"] for row in result["blocked"]}
-    assert {15, 16, 35, 51, 52, 55, 56, 78} <= blocked_ids
-    assert len(result["partial"]) == 2
-    assert all(row["status"] == "partial" and row["warning"] for row in result["partial"])
+    assert result["blocked"] == []
+    assert result["partial"] == []
     for blocked in result["blocked"]:
         assert blocked["reason"]
         assert blocked["id"] not in {c["id"] for c in result["candidates"]}
@@ -131,10 +129,13 @@ def test_wednesday_candidates_evaluate_all_60_exclude_blocked_label_partial_and_
         assert set(candidate["weights"]) == set(m4_discovery.WEIGHTS)
         expected = round(sum(candidate["scores"][k] * m4_discovery.WEIGHTS[k] for k in m4_discovery.WEIGHTS), 1)
         assert candidate["total"] == expected
-    # A blocked idea cannot be previewed as available.
-    preview = m7_generate.preview_concept(bundle, 78, {})
+    # A synthetic bundle without cached game logs reports unavailable honestly.
+    from copy import deepcopy
+    no_logs = deepcopy(bundle)
+    no_logs.pop("player_game_logs", None)
+    preview = m7_generate.preview_concept(no_logs, 15, {})
     assert preview["available"] is False
-    assert "center" in preview["reason"].lower() or preview["reason"]
+    assert "sync_game_logs" in preview["reason"]
 
 
 @pytest.mark.django_db
@@ -167,7 +168,12 @@ def test_wednesday_repeat_suppression_from_calendar_discovery_and_fewer_than_fiv
     # Synthetic edge: fewer than five available rows returns fewer honestly.
     all_rows = m4_ideas.matrix_rows(bundle)
     chosen = [next(row for row in all_rows if row["id"] == i) for i in (82, 45, 11)]
-    blocked = next(row for row in all_rows if row["id"] == 15)
+    blocked = {
+        **next(row for row in all_rows if row["id"] == 15),
+        "available": False,
+        "status": "blocked_missing_ingestion",
+        "reason": "Synthetic blocked row without cached logs.",
+    }
     monkeypatch.setattr(m7_generate.m4_ideas, "matrix_rows", lambda _bundle: chosen + [blocked])
     small = m7_generate.wednesday_candidates(bundle, today=date(2026, 12, 14))
     assert small["counts"]["registered"] == 60
@@ -761,7 +767,7 @@ def test_m7_api_endpoints_and_csrf_protection(bundle, snapshot, monkeypatch):
         content_type="application/json",
     )
     assert preview.status_code == 200 and preview.json()["available"] is True
-    workbench = client.get("/studio-api/v1/m7/sunday/workbench/")
+    workbench = client.get("/studio-api/v1/m7/sunday/workbench/?publication_sunday=2026-12-13")
     assert workbench.status_code == 200 and workbench.json()["publication_sunday"] == "2026-12-13"
     game_ids = [row["id"] for row in workbench.json()["suggestions"][:2]]
     angles = client.post(

@@ -278,9 +278,15 @@ function M7DataStatus({ status, onRefresh, refreshing }: { status: any; onRefres
         <div>
           <div className="eyebrow">Validated data · local snapshot</div>
           <b>Snapshot #{status.snapshot_id ?? '—'} · {status.source?.data_date || 'Date TBC'} · {status.source?.season_label || status.season?.label || '—'}</b>
-          <p className="muted small">{status.label} · external calls: {status.external_calls ?? 0} · offline-safe fallback · {status.policy}</p>
+          <p className="muted small">{status.label} · external calls: {status.external_calls ?? 0} · {status.policy}</p>
         </div>
-        <button className="button" onClick={onRefresh} disabled={refreshing}>{refreshing ? 'Refreshing local validation…' : 'Refresh validated data'}</button>
+        <div className="m7-row-actions">
+          <button className="button" onClick={onRefresh} disabled={refreshing}>{refreshing ? 'Re-validating local snapshot…' : 'Refresh validated data (local)'}</button>
+          <M7Link href="/data" className="button">Data Manager · Live sync →</M7Link>
+        </div>
+      </div>
+      <div className="m7-sync-distinction">
+        <b>Local snapshot revalidation vs live sync:</b> “Refresh validated data (local)” only re-validates the frozen local snapshot ({status.external_calls ?? 0} external calls) and never changes frozen projects. To fetch fresh public Catch & Stats data, open <M7Link href="/data" className="text-link">Data Manager</M7Link> and use <b>Sync data</b> (explicit live sync; new projects only).
       </div>
       {(status.warnings || []).length > 0 && (
         <div className="warning-stack">

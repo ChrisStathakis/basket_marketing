@@ -1,151 +1,103 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats.
+Local EuroLeague content production Studio for Catch & Stats. M1 through M7 are complete and frozen; **M8 (Phases 14-15: final QA, audit and Windows packaging) is complete and awaiting final review.**
 
-**Current state: M4.1 — M4 data-integrity and mobile review pass — complete, awaiting review.**
-The Studio has the full 90-idea registry (60 Wednesday, 30 Sunday), a shared 20-family chart engine, evidence-based discovery, search/filters/favorites/duplication, live previews and project creation. M4.1 corrects the share/CV integrity gaps, imports ten completed historical seasons and adds real historical calculations. The six approved M3 workflows and all prior M2.2/M3 exports remain intact. Do not start M5 or the carousel/calendar/publishing expansion until M4.1 is reviewed.
+- 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the current validated workspace.
+- On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
+- Evidence-backed editor, deterministic English copy studio with validation, responsive native/square/story exports and ZIP history, and a local Europe/Athens content calendar.
+- Windows one-click install and start launchers in the workspace root.
 
-## Run the Studio
+## Quick start on Windows
 
-```powershell
-cd D:\projects\potential_projects\videos
-.\.venv\Scripts\python.exe studio\manage.py migrate
-.\.venv\Scripts\python.exe studio\manage.py runserver 127.0.0.1:8000
+From any working directory (paths with spaces are supported):
+
+```bat
+"D:\projects\potential_projects\videos\install_studio.bat"
+"D:\projects\potential_projects\videos\start_studio.bat"
 ```
 
-Open:
+`install_studio.bat` creates/uses the isolated `.venv`, installs the pinned Python and frontend dependencies, builds the frontend, verifies Playwright Chromium, creates a safe SQLite backup of any existing `studio\db.sqlite3`, applies migrations and runs checks. `start_studio.bat` checks prerequisites/database readiness, reuses an already-running Studio or reports port conflicts with an actionable message, starts a loopback-only waitress server on `127.0.0.1:8000` (or a supplied port), waits for a bounded health check and opens `http://127.0.0.1:8000/` in the default browser. Normal startup never reinstalls packages.
 
-- Studio: `http://127.0.0.1:8000/`
-- 90-idea library: `http://127.0.0.1:8000/ideas`
-- Discovery console: `http://127.0.0.1:8000/discover`
-- Idea detail: `http://127.0.0.1:8000/ideas/1`
-- M2.2 archive: `http://127.0.0.1:8000/ideas/archive`
-- Create content (M3 workflows): `http://127.0.0.1:8000/create`
-- Saved projects: `http://127.0.0.1:8000/projects`
-- Legacy Studio: `http://127.0.0.1:8000/legacy/`
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for prerequisites, port selection, data bootstrap commands and troubleshooting, and [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) for backup/restore details.
 
-## M5 at a glance
+## Local URLs
 
-- Local dashboard: API status, active season, last successful sync, stale/offline notices, Wednesday/Sunday actions, discoveries, favorites, next-week fixtures and recent projects with resume editing.
-- Matchup Center: upcoming Athens Monday?Sunday default, 18 selectable weeks including honest empty weeks, deduplicated fixtures, double rounds, Time TBC, unplaced games, three suggested fixtures with the 30/25/20/15/10 ranking, manual selection/order and full opponent analysis.
-- Full Post Creator: M3 workflows plus M4 ready/partial ideas, live evidence controls, copy, design, autosave recovery, undo/redo, revisions, duplicate/rename and explicit Update Project Data diff/cancel/apply.
-- Carousel Builder: Wednesday five-slide story + single-image option, Sunday cover + two slides per selected game + closing question, cover/chart/comparison/highlight/matchup/takeaway/quiz/reveal/closing/custom slides, thumbnails, reorder, lock/regenerate, full preview and ordered native/phone PNG export.
-- #84/#85 question slides contain no answer in JSON, HTML or captions; the separate reveal slide is the only answer location.
-- Gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html` and `gallery.png`.
+When Studio is running at `http://127.0.0.1:8000`:
 
-## M5 gallery
+- Studio dashboard: `http://127.0.0.1:8000/`
+- Create Content: `http://127.0.0.1:8000/create`
+- Generate Wednesday: `http://127.0.0.1:8000/generate/wednesday`
+- Generate Sunday: `http://127.0.0.1:8000/generate/sunday`
+- Discover Insights: `http://127.0.0.1:8000/discover`
+- Ideas Library: `http://127.0.0.1:8000/ideas` (90 ideas)
+- Matchup Center: `http://127.0.0.1:8000/matchups`
+- My Projects: `http://127.0.0.1:8000/projects`
+- Content Calendar: `http://127.0.0.1:8000/calendar`
+- Export Center: `http://127.0.0.1:8000/exports`
+- Data Manager (explicit live sync): `http://127.0.0.1:8000/data`
+- Legacy Studio (unchanged): `http://127.0.0.1:8000/legacy/`
+- M8 audit gallery: `http://127.0.0.1:8000/studio-exports/m8/M8_2026-12-15_audit/gallery.html`
+- M7 gallery: `http://127.0.0.1:8000/studio-exports/m7/M7_2026-12-14_gallery/gallery.html`
+- M6 gallery: `http://127.0.0.1:8000/studio-exports/m6/M6_2026-12-14_gallery/gallery.html`
 
-- Gallery PNG: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.png`
-- Gallery HTML: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
-- Manifest: `data/exports/m5/M5_2026-12-14_gallery_v2/manifest.json`
-- Local gallery URL: `http://127.0.0.1:8000/studio-exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
-- Gallery projects: `/projects/23` (Wednesday), `/projects/24` (Sunday), `/projects/25` (quiz/reveal), `/projects/26` (single)
+## Local snapshot revalidation vs live sync
 
-## M4.1 at a glance
+Two separate actions exist and are visibly distinguished in the UI and docs:
 
-- **90 registered** ideas: **80 available**, **2 partial**, **8 blocked** = **1 missing source** + **7 missing ingestion**, **0 absent calculators**.
-- **82/82** computable ideas rendered at 1080×1350 with no layout/footer overflow; 390×488 phone previews included.
-- **20 visualization families** implemented; **19/20** have an accessible design. The histogram family is blocked by the source-CV integrity finding, not replaced.
-- The source `cv` is treated as an undocumented consistency coefficient, not scoring variation. #15/#55 are blocked; #16/#35 shares in games played are blocked rather than estimated.
-- Ten completed historical seasons (2016-17 through 2025-26) drive league pace/3PA, career trends, peak profiles, same-age similarity, team-season rankings and historical shooting.
-- Sunday ideas use selected real confirmed upcoming opponents; no ORTG/DRTG scatter.
-- Discovery weights: **distinctiveness 30, reliability 20, novelty 20, timeliness 15, visual clarity 15**, with repeat suppression (14-day dismissals, 7-day creations) and saved-item handling.
-- #48/#49 use readable large paired cards at phone size. #84/#85 hide answers until explicitly revealed; a single slide cannot show question and answer together.
-- Library search/filters (including source vs ingestion blockers), favorites, custom duplication, preview modal, detail controls, evidence/history and create-project flow.
-- Idea projects open in the existing M3 editor and use the same snapshot-bound save/preview/export pipeline.
+- **Refresh validated data (local)** in the M7 generation wizards only re-validates the frozen local snapshot. It makes **0 external calls**, never mutates snapshots and never changes frozen projects. It shows stale/offline fallback warnings when relevant.
+- **Data Manager -> Sync data** is the explicit read-only live fetch from the public Catch & Stats API. A successful sync writes a new validated snapshot used by new projects only; existing saved projects and exports keep their frozen bundle. The wizards link directly to Data Manager (`Data Manager - Live sync`).
 
-The M4 validation project is `http://127.0.0.1:8000/projects/9`; M3 projects are `/projects/2` through `/projects/7`.
+## Data bootstrap for a fresh workspace
 
-## M4.1 final artifacts
+The validated snapshot, historical cache, game-log cache and exports live under gitignored `data/` and `studio/db.sqlite3`. A fresh clone or clean install starts with an empty database and no validated snapshot:
 
-- M5 review: `docs/M5_REVIEW.md`
-- M5 test command: `pytest studio/tests/test_m5.py -q`
-- M5 gallery command: `manage.py export_m5_gallery`
-- Matrix: `data/exports/m4/M4_2026-12-14_v12/matrix.json`
-- CSV: `data/exports/m4/M4_2026-12-14_v12/matrix.csv`
-- Renders: `data/exports/m4/M4_2026-12-14_v12/renders/`
-- Gallery: `data/exports/m4/M4_2026-12-14_v12/M4_gallery_2026-12-14.png`
-- Gallery HTML: `data/exports/m4/M4_2026-12-14_v12/gallery.html`
-- Chart audit: `docs/M4.1_CHART_AUDIT.md`
+1. Open Data Manager and click **Sync data** (or run `.\.venv\Scripts\python.exe studio\manage.py sync_data --json`) to fetch the active-season snapshot.
+2. Run `.\.venv\Scripts\python.exe studio\manage.py sync_history` for the ten completed seasons used by historical ideas (bounded, cached under `data/history/raw/`).
+3. Run `.\.venv\Scripts\python.exe studio\manage.py sync_game_logs` for exact completed-game player logs and active-season player analytics (bounded, cached under `data/history/game_logs/`; first run 161 requests max, repeat runs 0 requests).
+4. Refresh the canonical registry when needed: `.\.venv\Scripts\python.exe studio\manage.py sync_idea_registry`.
 
-Earlier M4 render versions v1–v8 are preserved.
+If historical or game-log caches are absent, affected ideas return honest missing-ingestion blocks rather than estimates.
 
-## M3 workflows retained
+## M8 final audit result
 
-**Wednesday · Stat Drop**
+- **90 / 90** canonical ideas available and rendered as full coverage: 60 Wednesday / 30 Sunday; 0 partial; 0 missing-source; 0 missing-ingestion; 0 implementation gaps.
+- All 10 M4.1 blocked/partial IDs rechecked and resolved with supported data: #15, #16, #32, #35, #51, #52, #55, #56, #57, #78. The histogram family is now accessible via #55, so **20 / 20** chart families have a computable render (19 distinct renderer functions, 17 base primitives, 3 alternate treatments).
+- M8 audit: 90 native 1080x1350 PNGs, 90 phone-width 390x488 review previews, 90 HTML renders; 0 overflow, 0 clipped SVG text, 0 banned public-copy terms, 0 render failures.
+- Backend tests: **102 passed** (including 10 new M8 tests). Django check: 0 issues; no pending migrations; frontend typecheck/build pass.
+- Browser QA: full fresh-session Wednesday and Sunday flows, 10 QA scenarios, editing/copy/locking/revisions/save/reopen/calendar/export/re-download, edge cases, 18 validation ZIPs / 75 slides audited; 0 normal console errors, 0 broken images, 12/12 mobile routes at 390px without horizontal overflow. Temporary browser projects were cleaned; validation projects 94-98 and 149-150 remain untouched.
+- Launchers verified in an isolated clean workspace path with spaces: install, relaunch, already-running reuse, stop/restart persistence, safe backup on reinstall, port-conflict, missing-venv and missing-database errors.
 
-- Pace vs PPP Differential
-- Usage vs True Shooting
-- Three-Point Snipers
+See [docs/M8_REVIEW.md](docs/M8_REVIEW.md) for the full M1-M8 acceptance matrix, evidence, counts, residual limitations and paths.
 
-**Sunday · Matchup Watch**
-
-- Team Matchup
-- Positional Matchup
-- Recent Form Comparison
-
-Each supports template-appropriate controls, editable headline/subtitle, deterministic Instagram/Facebook captions, live draft preview, frozen snapshot evidence, save/reopen and unique PNG exports with 390×488 phone previews.
-
-## Final M3 exports retained
-
-`data/exports/m3/2026-12-14/`:
-
-1. `m3_002_pace_vs_ppp_095541.png`
-2. `m3_003_usage_vs_ts_095649.png`
-3. `m3_004_three_point_snipers_095550.png`
-4. `m3_005_team_matchup_095554.png`
-5. `m3_006_positional_matchup_095558.png`
-6. `m3_007_recent_form_095602.png`
-
-Gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png`, `gallery.html`, `gallery_manifest.json`.
-
-## Sync validated data
+## Manual development / verification commands
 
 ```powershell
-.\.venv\Scripts\python.exe studio\manage.py sync_data --json
-# one-time bounded completed-season history for M4.1 historical ideas
-.\.venv\Scripts\python.exe studio\manage.py sync_history
-```
-
-Raw snapshots: `data/snapshots/`. Sync is read-only against the public API. Saved projects keep their frozen bundle; a global refresh only affects new projects. M4 discovery and matrix generation use the local frozen bundle and make no external requests.
-
-Refresh the canonical idea registry from the local mapping file:
-
-```powershell
-.\.venv\Scripts\python.exe studio\manage.py sync_idea_registry
-```
-
-## Verify and test
-
-```powershell
+# from the workspace root
 .\.venv\Scripts\python.exe studio\manage.py check
-.\.venv\Scripts\python.exe studio\manage.py verify_workspace
+.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py build_m3_gallery
-.\.venv\Scripts\python.exe studio\manage.py export_m4_matrix
-```
+.\.venv\Scripts\python.exe studio\manage.py verify_workspace
+.\.venv\Scripts\python.exe studio\manage.py export_m8_audit
 
-Frontend:
-
-```powershell
 cd studio\frontend
-npm.cmd install
 npm.cmd run typecheck
 npm.cmd run build
 ```
 
+Existing validation projects remain at `/projects/94` through `/projects/98` (M6) and `/projects/149`, `/projects/150` (M7). Generated media, databases, backups, runtime files, credentials and exports are local/gitignored and are not committed.
+
 ## Documentation
 
-- `docs/M5_REVIEW.md`
-- `docs/M4.1_REVIEW.md`
-- `docs/M4.1_CHART_AUDIT.md`
-- `docs/M4_REVIEW.md`
-- `docs/IMPLEMENTATION_PROGRESS.md`
-- `docs/TEST_REPORT.md`
-- `docs/M3_REVIEW.md`
-- `docs/M2_VISUAL_REVIEW.md`
-- `docs/API_REFERENCE.md`
-- `docs/ARCHITECTURE.md`
-- `docs/METRIC_DICTIONARY.md`
-- `docs/DESIGN_SYSTEM.md`
-- `docs/KNOWN_LIMITATIONS.md`
+- [docs/M8_REVIEW.md](docs/M8_REVIEW.md) - final M1-M8 acceptance review, evidence and readiness verdict
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) - Windows installer/startup, prerequisites and troubleshooting
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) - end-to-end Studio workflows
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - runtime, services, data flow, models and routes
+- [docs/API_REFERENCE.md](docs/API_REFERENCE.md) - external data sources and local Studio API
+- [docs/METRIC_DICTIONARY.md](docs/METRIC_DICTIONARY.md) - metric definitions, units, denominators and audit notes
+- [docs/CONTENT_LIBRARY.md](docs/CONTENT_LIBRARY.md) - all 90 canonical ideas, status and caveats
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) - visual system, templates and formats
+- [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) - backups, recovery and preserving frozen data
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) - honest constraints and residual limitations by ID
+- [docs/TEST_REPORT.md](docs/TEST_REPORT.md) - automated, browser, ZIP and launcher verification results
+- [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md) - milestone progress and resume protocol
+- Historical milestone records: `docs/M7_REVIEW.md`, `docs/M6_REVIEW.md`, `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, `docs/M4_REVIEW.md`, `docs/M3_REVIEW.md`, `docs/M2_VISUAL_REVIEW.md`

@@ -110,6 +110,7 @@ urlpatterns = [
     path("studio-exports/m5/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m5"}),
     path("studio-exports/m6/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m6"}),
     path("studio-exports/m7/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m7"}),
+    path("studio-exports/m8/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m8"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

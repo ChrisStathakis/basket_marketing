@@ -1227,3 +1227,7 @@ code, .mono { font-family: Consolas, "Courier New", monospace; font-size: .86em;
 
 .panel.m7-create-panel .panel-head { flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .panel.m7-create-panel .panel-head span { white-space: normal; overflow-wrap: anywhere; }
+/* M8: local snapshot revalidation vs explicit live sync distinction */
+.m7-sync-distinction { background: rgba(56, 189, 248, .07); border: 1px solid rgba(56, 189, 248, .28); border-radius: 9px; padding: 8px 10px; color: #cbd5e1; font-size: 10px; line-height: 1.5; }
+.m7-sync-distinction b { color: var(--text); }
+.m7-sync-distinction .text-link { color: var(--gold); text-decoration: underline; }

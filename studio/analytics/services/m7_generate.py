@@ -156,7 +156,13 @@ def data_status(bundle: dict, mode: str = "reused_validated", extra_warnings: li
             "status": last_run.status if last_run else "never",
             "message": last_run.message if last_run else "",
         },
-        "policy": "Local validated snapshot only; no publishing, external scheduling or automatic snapshot mutation.",
+        "live_sync": {
+            "path": "/data",
+            "action": "Sync data",
+            "label": "Data Manager · Live sync",
+            "description": "Refresh validated data only re-validates the local frozen snapshot with zero external calls. Live sync is the separate explicit Data Manager action: open Data Manager and use Sync data.",
+        },
+        "policy": "Local revalidation only; no publishing, external scheduling or automatic snapshot mutation. Live public sync is the separate explicit Data Manager action.",
     }
 
 

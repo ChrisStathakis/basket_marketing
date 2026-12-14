@@ -747,7 +747,7 @@
     "metric": "Scoring average vs standard deviation",
     "chart_type": "scatter",
     "entity_type": "player",
-    "calculation": "blocked_player_scoring_sd",
+    "calculation": "player_scoring_sd",
     "params": {
       "x": "score",
       "y": "scoring_sd",
@@ -782,11 +782,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "The source cv is an undocumented consistency coefficient, not verified as scoring variation. Exact scoring game logs exist upstream but are not ingested; no scoring SD is estimated.",
+    "data_status": "available",
+    "status_note": "Scoring standard deviation is computed from exact ingested game-by-game scoring; the source cv is never presented as scoring variation.",
+    "blocked_reason": "",
     "visual_clarity": 85,
-    "temporal_scope": "historical",
+    "temporal_scope": "current",
     "chart_name": "Scatter comparison",
     "chart_description": "Two metrics on one board with direct labels.",
     "visualization": "scatter",
@@ -801,7 +801,7 @@
     "metric": "Share of team scoring in games played",
     "chart_type": "ranked_bar",
     "entity_type": "player",
-    "calculation": "blocked_team_points_share_games",
+    "calculation": "player_game_points_share",
     "params": {
       "metric": "team_scoring_share",
       "label": "SHARE OF TEAM POINTS IN GAMES PLAYED",
@@ -836,11 +836,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "Share in games played requires exact player participation and team points in those games. The upstream game logs exist but are not ingested; derived games played is not used as an exact denominator.",
+    "data_status": "available",
+    "status_note": "Exact share of team points across the games in which the player recorded minutes; zero-minute DNP rows are excluded.",
+    "blocked_reason": "",
     "visual_clarity": 90,
-    "temporal_scope": "historical",
+    "temporal_scope": "current",
     "chart_name": "Ranked bar",
     "chart_description": "One metric ranked across the qualifying pool.",
     "visualization": "ranked_bar",
@@ -1710,7 +1710,7 @@
     "metric": "Assist rate vs usage",
     "chart_type": "scatter",
     "entity_type": "player",
-    "calculation": "player_ast_usage_history",
+    "calculation": "player_ast_usage_current",
     "params": {
       "x": "ast_pct",
       "y": "usage_pct",
@@ -1718,8 +1718,9 @@
       "y_label": "USAGE %"
     },
     "required_data": [
-      "historical_player_season.ast_pct",
-      "historical_player_season.usage_pct"
+      "player_season.ast_pct",
+      "player_season.usage_pct",
+      "historical_player_season.ast_pct"
     ],
     "filters": [
       {
@@ -1745,11 +1746,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "partial",
-    "status_note": "The active season's ast_pct is zero in the source. This view uses the latest completed season with a real assist-rate field and labels that season; no zero value is treated as missing.",
+    "data_status": "available",
+    "status_note": "Current-season assist percentage and usage from the active-season player analytics endpoint; falls back to the latest completed season only when active analytics are unavailable.",
     "blocked_reason": "",
     "visual_clarity": 85,
-    "temporal_scope": "historical",
+    "temporal_scope": "current",
     "chart_name": "Scatter comparison",
     "chart_description": "Two metrics on one board with direct labels.",
     "visualization": "scatter",
@@ -1872,7 +1873,7 @@
     "metric": "Share of team assists in games played",
     "chart_type": "ranked_bar",
     "entity_type": "player",
-    "calculation": "blocked_team_assists_share_games",
+    "calculation": "player_game_assists_share",
     "params": {
       "metric": "team_assist_share",
       "label": "SHARE OF TEAM ASSISTS IN GAMES PLAYED",
@@ -1907,11 +1908,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "Share in games played requires exact player participation and team assists in those games. The upstream game logs exist but are not ingested; derived games played is not used as an exact denominator.",
+    "data_status": "available",
+    "status_note": "Exact share of team assists across the games in which the player recorded minutes; zero-minute DNP rows are excluded.",
+    "blocked_reason": "",
     "visual_clarity": 90,
-    "temporal_scope": "historical",
+    "temporal_scope": "current",
     "chart_name": "Ranked bar",
     "chart_description": "One metric ranked across the qualifying pool.",
     "visualization": "ranked_bar",
@@ -2709,7 +2710,7 @@
     "metric": "Last five scoring average vs season",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_last5_scoring",
+    "calculation": "player_last5_scoring",
     "params": {
       "metrics": [
         "scoring_last5",
@@ -2750,12 +2751,12 @@
         "max": 20,
         "step": 1,
         "default": 5,
-        "help": "Filter retained for the missing player game-log dataset."
+        "help": "Most recent completed games compared with the season or earlier baseline."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1. The min-5-GP flag cannot substitute for five actual game scores.",
+    "data_status": "available",
+    "status_note": "Most recent N completed games (default 5) versus season scoring average from exact ingested game logs.",
+    "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "recent",
     "chart_name": "Line series",
@@ -2772,7 +2773,7 @@
     "metric": "Last five true shooting vs earlier games",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_last5_ts",
+    "calculation": "player_last5_ts",
     "params": {
       "metrics": [
         "ts_last5",
@@ -2813,12 +2814,12 @@
         "max": 20,
         "step": 1,
         "default": 5,
-        "help": "Filter retained for the missing player game-log dataset."
+        "help": "Most recent completed games compared with the season or earlier baseline."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1; last-five true shooting cannot be derived from season aggregates.",
+    "data_status": "available",
+    "status_note": "Most recent N completed games versus earlier games; true shooting is computed from game-log totals (PTS / (2*(FGA+0.44*FTA))).",
+    "blocked_reason": "",
     "visual_clarity": 82,
     "temporal_scope": "recent",
     "chart_name": "Line series",
@@ -2938,9 +2939,9 @@
     "metric": "Scoring coefficient of variation",
     "chart_type": "histogram",
     "entity_type": "player",
-    "calculation": "blocked_player_scoring_cv",
+    "calculation": "player_scoring_cv",
     "params": {
-      "metric": "cv",
+      "metric": "cv_game_logs",
       "bins": 8
     },
     "required_data": [
@@ -2970,11 +2971,11 @@
         "help": "Leave empty for the data-driven default."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "The source cv is an undocumented consistency coefficient, not verified as scoring variation. Exact scoring game logs exist upstream but are not ingested; no scoring histogram is fabricated.",
+    "data_status": "available",
+    "status_note": "Coefficient of variation (game-score population SD / scoring average) from exact ingested scoring logs; the source cv is not used.",
+    "blocked_reason": "",
     "visual_clarity": 80,
-    "temporal_scope": "historical",
+    "temporal_scope": "current",
     "chart_name": "Distribution histogram",
     "chart_description": "The shape of a metric across the league.",
     "visualization": "histogram",
@@ -2989,7 +2990,7 @@
     "metric": "Game-by-game scoring",
     "chart_type": "line_series",
     "entity_type": "player",
-    "calculation": "blocked_player_game_scoring",
+    "calculation": "player_game_scoring",
     "params": {
       "metrics": [
         "game_scoring"
@@ -3024,19 +3025,19 @@
       {
         "key": "window",
         "type": "number",
-        "label": "Games in window",
+        "label": "Recent games shown",
         "min": 3,
         "max": 20,
         "step": 1,
-        "default": 5,
-        "help": "Filter retained for the missing player game-log dataset."
+        "default": 10,
+        "help": "Most recent completed games shown in the game-by-game line series."
       }
     ],
-    "data_status": "blocked_missing_ingestion",
-    "status_note": "",
-    "blocked_reason": "The public player game-log endpoint exists, but bounded ingestion is not enabled in M4.1; season totals and averages cannot become a real game-by-game series.",
+    "data_status": "available",
+    "status_note": "Game-by-game scoring line for the selected player from exact ingested game logs.",
+    "blocked_reason": "",
     "visual_clarity": 82,
-    "temporal_scope": "historical",
+    "temporal_scope": "recent",
     "chart_name": "Line series",
     "chart_description": "A metric changing across an ordered series.",
     "visualization": "line_series",
@@ -3050,38 +3051,44 @@
     "title": "Biggest Improvers",
     "metric": "Season-over-season changes",
     "chart_type": "slope",
-    "entity_type": "team",
-    "calculation": "team_history_slope",
+    "entity_type": "player",
+    "calculation": "player_history_improvers",
     "params": {
       "metrics": [
-        "ppp_diff_per100"
+        "score"
       ],
       "top_n": 10,
       "mode": "improvers"
     },
     "required_data": [
-      "historical_team_season.ppp_diff"
+      "historical_player_season.score"
     ],
     "filters": [
       {
-        "key": "min_games",
-        "type": "number",
-        "label": "Min completed games",
-        "min": 1,
-        "max": 40,
-        "step": 1,
-        "default": 5
+        "key": "qualified_only",
+        "type": "boolean",
+        "label": "Min 5 GP qualification",
+        "default": true
       },
       {
-        "key": "highlight_team_ids",
-        "type": "team_multi",
-        "label": "Focus team",
+        "key": "min_minutes",
+        "type": "number",
+        "label": "Min minutes per game",
+        "min": 0,
+        "max": 40,
+        "step": 1,
+        "default": 0
+      },
+      {
+        "key": "highlight_player_ids",
+        "type": "player_multi",
+        "label": "Focus player",
         "max": 1,
-        "help": "Leave empty for the data-driven default."
+        "help": "Leave empty for the data-driven historical target."
       }
     ],
-    "data_status": "partial",
-    "status_note": "Team-level implementation: player season history is unavailable, so improvers are ranked on team points-per-possession differential change across the two latest completed seasons.",
+    "data_status": "available",
+    "status_note": "Player-level season-over-season points-per-game change across the two latest completed seasons; completed seasons only and the active partial season is excluded.",
     "blocked_reason": "",
     "visual_clarity": 86,
     "temporal_scope": "historical",
@@ -4189,16 +4196,18 @@
     "metric": "Center threes and assists by season",
     "chart_type": "timeline",
     "entity_type": "league",
-    "calculation": "blocked_league_center_history",
+    "calculation": "league_center_history",
     "params": {
       "metrics": [
         "center_three",
         "center_assists"
       ],
-      "seasons": 5
+      "seasons": 10
     },
     "required_data": [
-      "historical_center_stats"
+      "historical_player_season.position",
+      "historical_player_season.three_attempts_per_game",
+      "historical_player_season.assists"
     ],
     "filters": [
       {
@@ -4212,9 +4221,9 @@
         "help": "Limit the completed-season window; the active partial season is excluded."
       }
     ],
-    "data_status": "blocked_missing_source",
-    "status_note": "",
-    "blocked_reason": "Historical team-season data contains center scoring points per possession, but not center three-point or assist splits. The requested source fields are unavailable; no substitute metric is shown.",
+    "data_status": "available",
+    "status_note": "Completed seasons only; center three-point attempts and assists per team game aggregated from historical player-season rows with Center position.",
+    "blocked_reason": "",
     "visual_clarity": 80,
     "temporal_scope": "historical",
     "chart_name": "Historical timeline",

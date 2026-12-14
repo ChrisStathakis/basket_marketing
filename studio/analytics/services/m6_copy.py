@@ -896,13 +896,14 @@ def _alt_text_for_slide(project, slide: dict, number: int) -> str:
     headline = plain(slide.get("headline") or "")
     subtitle = plain(slide.get("subtitle") or slide.get("question") or "")
     if kind == "reveal":
-        answer = plain(slide.get("answer") or m5_render.answer_from_evidence(slide.get("evidence") or {}))
+        answer = plain(slide.get("answer") or m5_render.answer_from_evidence(slide.get("evidence") or {})).rstrip(" .")
         explanation = plain(slide.get("explanation") or "")
-        return _clean_fact(f"Answer slide: {answer}. {slide.get('subtitle') or 'How the clues connect.'} {explanation}", limit=360)
+        subtitle_text = plain(slide.get("subtitle") or "How the clues connect.")
+        return _clean_fact(f"Answer slide: {answer}. {subtitle_text} {explanation}", limit=360)
     parts = []
     prefix = {
         "cover": "Cover",
-        "quiz": "Clue slide",
+        "quiz": "Quiz slide" if _quiz_chart_type(project) == "quiz_reveal" else "Clue slide",
         "main": "Main chart",
         "supporting": "Supporting chart",
         "comparison": "Comparison chart",

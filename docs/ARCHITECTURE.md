@@ -1,207 +1,115 @@
-# Architecture - M1 / M2.2 / M3 / M4 / M4.1 / M5
+# Architecture - Catch & Stats Studio (M1-M8)
 
 ## Runtime
 
-- Local Django 5.2 app on `127.0.0.1:8000`.
-- SQLite at `studio/db.sqlite3`.
-- React/Vite production build served by WhiteNoise from `studio/static/studio/`.
-- Legacy Studio under `/legacy/`; `/assets/` preserved.
-- Public Catch & Stats API read-only.
-- PNG export uses local Playwright/Chromium.
+- Local Django 5.2 application with React 19 + Vite 7 production build served by WhiteNoise from `studio/static/studio/`.
+- SQLite database at `studio/db.sqlite3` (gitignored).
+- Local data root `data/` (gitignored snapshots, history/game-log caches, exports, backups, runtime metadata; legacy media/assets preserved).
+- Supported Windows launchers: `install_studio.bat` -> `tools/install_studio.py`; `start_studio.bat` -> `tools/start_studio.py` -> `tools/serve_studio.py` (waitress, loopback-only `127.0.0.1:<port>`).
+- Legacy Studio remains under `/legacy/`; `/assets/` preserved.
+- Public Catch & Stats API is read-only; no production backend/database is modified.
+- PNG/ZIP export uses local Playwright/Chromium; no external rendering or AI service.
 
 ## Django apps
 
-- `library` — preserved legacy teams/assets/docs/credentials/publishing.
-- `analytics` — normalized source data, snapshots, sync, metrics, prototypes, M3 evidence/render service, M4 registry/calculators/chart engine/discovery, APIs.
-- `content` — `Project` (snapshot-bound project), canonical/custom `ContentIdea`, `IdeaFavorite`, `IdeaActivity`.
-- `exports` — registered M2 `PrototypeExport` and M3 `ProjectExport`.
-- `studio` — SPA shell, settings, routes.
+- `library` - preserved legacy teams/assets/docs/credentials/publishing routes.
+- `analytics` - normalized source data, snapshots, sync, metrics, prototypes, M3 evidence/render service, M4 registry/calculators/chart engine/discovery, M5 matchups/projects/rendering, M6 copy/export/calendar, M7 generation/jobs, M8 player game logs/audit; APIs live in `analytics/api.py`, `m3_api.py` ... `m7_api.py`, `m4_api.py`.
+- `content` - `Project`, `ContentIdea`, `IdeaFavorite`, `IdeaActivity`, `GenerationJob`, `ProjectRevision`.
+- `exports` - `PrototypeExport`, `ProjectExport`, `ExportVersion`.
+- `studio` - SPA shell, settings, routes, readiness health.
 
-## M3 data flow
+## Data flow
 
-```text
-Catch & Stats API
-  -> sync / normalized SQLite rows
-  -> build_bundle(): teams, aggregate eFG, players, completed-game form, confirmed upcoming weeks
-  -> Project.data_bundle (frozen)
-  -> build_evidence(template_key, bundle, config)
-  -> render_evidence_html() (M2.2 CSS/page + SVG charts)
-  -> iframe srcDoc preview
-  -> Playwright screenshot 1080x1350 -> ProjectExport + 390x488 preview + HTML
-```
-
-The same `render_evidence_html` output is used by the preview API, the `/studio/render/<id>/` route and the export screenshot. The parity check recorded 0.0 pixel difference for all six final projects.
-
-## M4 data flow
+### Active snapshot and validated bundle
 
 ```text
-data/social-series.html (canonical IDs, series, titles, metrics)
-  -> m4_catalog.build_registry()
-  -> studio/content/idea_registry.json (committed)
-  -> ContentIdea seed / sync_idea_registry
-
-build_bundle() frozen snapshot
-  -> m4_ideas.build_evidence(idea_id, bundle, config)
-  -> m4_charts.render_chart(chart_type, chart_data, evidence)
-  -> m3.render_evidence_html() (approved M2.2 page frame)
-  -> iframe preview / 1080x1350 PNG / 390x488 phone
-
-m4_ideas.matrix_rows()
-  -> m4_discovery.rank() (30/20/20/15/15 weights, suppression)
-  -> /ideas library, /discover console
-
-idea:<id> project
-  -> existing M3 Project model + editor + save/preview/export
+Catch & Stats public API (read-only)
+  -> sync_catchstats / Data Manager "Sync data" (explicit live fetch)
+  -> raw snapshot data/snapshots/<timestamp>_<season>/ + normalized SQLite rows
+  -> DataSnapshot quality gate (counts, duplicate ids, completion separation, positional sums, percentage ranges)
+  -> m3.build_bundle():
+       teams (pace/PPP/allowed PPP/positional metrics/aggregates),
+       players (stats incl. current-season analytics enrichment),
+       fixtures (confirmed upcoming), weeks (Athens Monday-Sunday),
+       form (last 12 completed games), team_game_logs (quarters/OT detection/halves),
+       player_game_logs (exact completed-game logs, zero-minute DNP excluded),
+       history (10 completed seasons, team and player seasons)
+  -> frozen into new Project.data_bundle
 ```
 
-Registry generation reads only the local mapping file. Discovery and matrix reads use the frozen local bundle and a 300-second cache.
+- M8 bundle additions: `player_game_logs` keyed by local player-season id, compact per-game fields incl. team points/assists from matching TeamGame rows; `history.player_seasons` includes `three_attempts_per_game`; `data_notes` documents sources and policies.
+- Overtime detection: `_team_game_logs` computes `regulation_points = sum(quarters)`, `overtime_points = max(0, points - regulation)`, `overtime_detected = source extra_periods or overtime_points > 0.01`; source quarter scores/points are never invented.
 
-### M4.1 historical import
+### M8 bounded ingestion layer
 
-```text
-manage.py sync_history (bounded read-only)
-  -> completed seasons 2016-17 through 2025-26
-  -> team-season list + team-game list
-  -> player-team-season list + player-team-season analytics
-  -> raw cache data/history/raw/ (gitignored)
-  -> TeamSeason / PlayerTeamSeason historical rows
-  -> build_bundle().history {seasons, team_seasons, player_seasons}
-  -> historical calculators (#10, #30, #40, #58, #59, #72, #73, #74, #75, #76, #77, #80, etc.)
-```
+`analytics/services/player_logs.py` + `manage.py sync_game_logs`:
 
-The import is four bounded requests per season, with retries and cache reuse. It is not invoked from page requests. The active 2026-27 partial season is excluded from historical aggregates. If the cache/DB is absent, historical ideas block as missing ingestion rather than fetching on demand.
+- One request to `analytics/player-team-season-analytics/?player_team_season__season=<active>` (bounded page 1000, 361 rows) cached in `data/history/game_logs/<season>/active_player_analytics.json`; merges real `ast_pct`/`usage_pct`/analytics keys into active `PlayerTeamSeason.stats` for new bundles only.
+- One request per completed active-season game to `players/player-game-stats/?game=<api_id>&page_size=1000` (160 completed games in snapshot #3), cached as `data/history/game_logs/<season>/game_<api_id>.json`.
+- Upserts `PlayerGameLog` rows (3,829 raw rows; 230 zero-minute DNP excluded from participation calculations; 3,599 participating rows; 311 players).
+- Quality checks per game: row team mapping, points sum and assists sum vs matching TeamGame; verified 0 issues across all 160 games.
+- Hard request bound `--max-requests 220`; repeat runs use cache (0 requests); `--limit`, `--refresh`, `--no-db` options.
+- Does not modify `DataSnapshot` rows, raw snapshots, frozen project bundles, exports or archive.
 
-## M4 idea layers
+### M4/M8 idea engine
 
-- `m4_catalog.py`: 90 canonical metadata rows, 20 visualization types, filter schemas, statuses and blocked reasons.
-- `m4_ideas.py`: per-idea calculators, config normalization, evidence construction, default fixtures, availability checks and `idea:<id>` template dispatch.
-- `m4_charts.py`: 20-family renderer map (19 renderer functions, 17 base primitives, 3 alternate treatments) injected into the M3 page renderer.
-- `m4_discovery.py`: weighted evidence ranking, novelty/timeliness, repeat suppression and diversity.
-- `m4_api.py`: library/detail/preview/favorite/duplicate/create/discovery/matrix endpoints.
-- `history.py` + `sync_history`: bounded completed-season ingestion, raw cache, validation and normalized upserts.
-- `export_m4_matrix.py`: all-90 evaluation, Playwright render gate, matrix JSON/CSV, 20-slot gallery and phone previews.
+- `m4_catalog.py`: canonical 90 metadata rows, 20 visualization types, filter schemas, statuses/reasons, `build_registry`/`load_registry`.
+- `m4_ideas.py`: per-idea calculators, config normalization, evidence construction, availability/blocked fallback, `matrix_rows`.
+  - M8 calculators: `calc_player_scoring_sd` (#15), `calc_player_game_points_share` (#16), `calc_player_ast_usage_current` (#32 with completed-season partial fallback), `calc_player_game_assists_share` (#35), `calc_player_last5_scoring` (#51), `calc_player_last5_ts` (#52), `calc_player_scoring_cv` (#55), `calc_player_game_scoring` (#56), `calc_player_history_improvers` (#57), `calc_league_center_history` (#78).
+  - `_history_player_series` combines multiple team rows for one player-season weighted by games; #57 does the same and matches players by source player id across teams.
+- `m4_charts.py`: 20-family renderer map (19 renderer functions, 17 base primitives, 3 alternate treatments: rolling_lines->line_series, quadrant->scatter, timeline->line_series).
+- `m4_discovery.py`: evidence-based ranking (distinctiveness 30%, reliability 20%, novelty 20%, timeliness 15%, visual clarity 15%), repeat suppression and diversity.
+- `m4_api.py`: library/detail/preview/favorite/duplicate/create/discovery/matrix endpoints; latest render matrix search includes M8 audit before M4 matrices.
+- `export_m8_audit.py`: evaluates/renders all 90 canonical ideas from current bundle; writes machine-readable `matrix.json`/`matrix.csv`, 90 native PNGs + 390px previews + HTML, `gallery.html`/PNG and `summary.json` under `data/exports/m8/M8_<date>_audit*`.
 
-## Template evidence builders
+### M3/M5 editorial and rendering
 
-`analytics/services/m3.py` contains six builders:
-
-- `_evidence_pace`: qualified teams, top three by PPP differential, median pace, configurable highlights/labels/median line.
-- `_evidence_usage`: qualified players, minutes/usage thresholds, true-shooting leader among high usage, median line, configurable highlights/reference lines.
-- `_evidence_three`: attempt floor, accuracy leader and volume leader among a configurable 3P% scope.
-- `_evidence_team`: confirmed fixture, selected metrics, effective FG, derived descriptive takeaway.
-- `_evidence_positional`: guard/forward/center table on team-possession denominator, automatic or explicit featured position, descriptive focus.
-- `_evidence_recent`: independent completed-game windows, G{N} endpoint labels, separate N-game averages, optional opponent detail.
-
-Common evidence fields: source/data date, filter items, sample text, units, qualifications, warnings, findings, config, resolved values and a SHA-256 signature.
+- `m3.py`: six approved M3 templates, evidence builders, shared HTML/CSS/SVG renderer, bundle builders (`build_bundle`, `_history_bundle`, `_team_game_logs`, `_player_game_logs`, `_player_bundle_stats`).
+- `m5_editorial.py`: Wednesday/Sunday editorial carousel generation anchored to selected idea/subject/filters/fixtures/order; quiz identity hiding until explained reveal; no filler.
+- `m5_render.py`: M2.2-based page renderer for designed single/cover/closing/highlight/takeaway/evidence/quiz/reveal slides.
+- `m5_matchups.py`: Athens weeks/double rounds/dedupe/unplaced/ranking/analysis.
+- `m5_projects.py`: single/carousel creation, save/reopen, revisions, duplicate, restore, template changes, regeneration (locked slides retained), explicit data update.
+- `m5_api.py`: dashboard, matchups, editor, revisions, update-data, ordered export endpoints.
+- `m6_copy.py` / `m6_ai.py`: deterministic offline English copy, manual flags, validation, quiz stripping/leak checks, stale-copy review, opt-in mock provider boundary only.
+- `m6_exports.py` / `m6_render.py`: native/square/story responsive render/validation and ZIP packages; `ExportVersion` history/retry/download.
+- `m6_calendar.py` / `m6_api.py`: local manual statuses, planned dates, Athens week/month calendar, conflict warnings/dismissal.
+- `m7_generate.py` / `m7_api.py` / `m7.tsx`: on-demand Wednesday/Sunday evaluation, ranking/suppression, fixture verification, angle selection, editable Draft creation, jobs/progress/cancel/retry/idempotency, M6 integration, local-vs-live sync status metadata.
+- `player_logs.py` / `sync_game_logs`: M8 bounded cached player game logs/active analytics.
 
 ## Models
 
-### `content.Project`
+### `content`
+- `Project`: name, template_key, series, kind (`single`/`carousel`), snapshot FK, frozen `data_bundle`, config, design, slides, evidence, headline/subtitle/captions, `copy_data`, `claims_stale`, status workflow (Draft/In Review/Ready/Exported/Published/Archived), planned_date, archived_at, timestamps, archived metadata.
+- `ProjectRevision`: manual save/autosave/restore/update-data revisions (pre-update revisions retain old bundle).
+- `ContentIdea`: canonical 1-90 and custom 1001+ ideas, status/blocked reason, filters/required data, lineage.
+- `IdeaFavorite`, `IdeaActivity`: favorites and discovery/history activity.
+- `GenerationJob`: unique idempotency_key, series, status/stage/progress, request/result JSON, project FK, error, cancel_requested, timestamps.
 
-- `name`, `template_key`, `series`
-- `snapshot` FK (frozen source snapshot)
-- `data_bundle` JSON (teams, players, fixtures, weeks, completed form, source metadata)
-- `config` JSON (normalized template controls)
-- `evidence` JSON (public evidence summary + suggestions + signature)
-- `headline`, `subtitle`, `captions`
-- `claims_stale`
-- `created_at`, `updated_at`
+### `analytics`
+- `DataSnapshot`, `Season`, `Team`, `Player`, `TeamSeason`, `PlayerTeamSeason`, `Game`, `TeamGame`, `SyncRun`.
+- `PlayerGameLog` (M8): unique api_id, game/game_team/player/player_season/team/season FKs, date_played, stats JSON; indexes season/date and player-season/game.
 
-### `exports.ProjectExport`
+### `exports`
+- `PrototypeExport`, `ProjectExport`, `ExportVersion` (format native/square/story, sequence_id, status/progress/error, out_dir/zip_path, slide_count, dimensions, metadata incl. snapshot/revision/public validation).
 
-- `project` FK, `path`, `width`, `height`
-- `metadata` JSON: snapshot, evidence signature, config, headline, subtitle, captions, source, filters, sample, units, HTML path, phone path, bytes, export time.
+## Routes
 
-### `content.ContentIdea`
+SPA routes: `/`, `/create`, `/generate/wednesday`, `/generate/sunday`, `/discover`, `/ideas`, `/ideas/<id>`, `/ideas/archive`, `/matchups`, `/projects`, `/projects/<id>`, `/calendar`, `/asset-library`, `/exports`, `/data`, `/settings`, plus preserved `/legacy/*`.
 
-- `permanent_id` (1–90 canonical; 1001+ custom), `title`, `series`, `is_custom`, `base_idea` lineage
-- `metric`, `description`, `chart_type`, `entity_type`, `calculation_key`
-- `required_data`, `filters`, `data_status`, `status_note`, `blocked_reason`
-- `visual_clarity`, `temporal_scope`, timestamps.
+API routes: see `docs/API_REFERENCE.md` for all `/studio-api/v1/...` endpoints. Static exports: `/studio-exports/m3/<path>`, `/m5/`, `/m6/`, `/m7/`, `/m8/` served before generic prototypes route. `/health/` and `/studio-api/v1/health/` return service/readiness/migration status; `/studio/render/<id>/` serves saved HTML.
 
-### `content.IdeaFavorite`
+## Windows launcher architecture
 
-- One-to-one favorite marker for an idea.
+- `install_studio.bat`: cmd bootstrap; finds Python 3.12/3.11+, creates `.venv` if absent, invokes `tools/install_studio.py`.
+- `tools/install_studio.py`: pinned pip install + pip check, npm ci/typecheck/build, frontend asset check, `playwright install chromium` + headless launch check, SQLite online backup + integrity check, migrate/check/migrate --check, writes `data/runtime/last_install.json`.
+- `start_studio.bat`: cmd bootstrap; checks `.venv`, invokes `tools/start_studio.py`.
+- `tools/start_studio.py`: prerequisite/static/DB checks; pending migration check via `MigrationExecutor`; probe health/service marker; reuse already-running Studio; actionable port conflict; detached waitress launch; bounded health wait; runtime JSON/log; default browser open via `webbrowser.open`.
+- `tools/serve_studio.py`: loopback-only waitress server; sets `STUDIO_PORT` before Django setup so `CSRF_TRUSTED_ORIGINS` includes alternate local port; records actual server PID/state in `data/runtime/studio_<port>.json`.
 
-### `content.IdeaActivity`
+## Snapshot, stale and security policy
 
-- `idea` FK, `kind` (view, preview, open, favorite, unfavorite, saved_candidate, dismiss, create, export, duplicate)
-- `snapshot_id`, `metadata`, timestamp
-- Drives history and discovery novelty/repeat suppression.
-
-## M4 routes
-
-- SPA: `/ideas`, `/ideas/<id>`, `/ideas/archive`, `/discover`.
-- JSON: `/studio-api/v1/m4/ideas/`, `/ideas/<id>/`, `/preview/`, `/favorite/`, `/duplicate/`, `/create/`, `/open/`, `/discovery/`, `/discovery/<id>/save/`, `/discovery/<id>/dismiss/`, `/matrix/`.
-- Idea projects reuse `/studio-api/v1/m3/projects/...` and `/studio/render/<id>/`.
-
-## M3 routes
-
-- SPA routes: `/create`, `/projects`, `/projects/:id`, `/exports`.
-- JSON API: `/studio-api/v1/m3/templates/`, `/options/`, `/projects/`, `/projects/<id>/`, `/save/`, `/preview/`, `/export/`, `/exports/`.
-- HTML render: `/studio/render/<id>/`.
-- Static M3 exports: `/studio-exports/m3/<path>` (declared before the preserved prototypes route).
-
-## Rendering variants
-
-- `M2_2026-12-13_v6` — original M2 six; preserved.
-- `M2.1_2026-12-13_v2` — phone-first redesign; preserved.
-- `M2.2_2026-12-14_v7` — approved design reference; preserved.
-- `M3 / data/exports/m3/2026-12-14/` — editable project exports and gallery.
-- `M4.1 / data/exports/m4/M4_2026-12-14_v12/` - 90-ID matrix, 82 native/phone renders, 20-slot gallery with 19 accessible families and the blocked histogram slot. v1-v11 are preserved.
-
-M3 reuses the M2.2 palette, masthead, typography, team panels, positional table and line chart structure. Direct scatter labels are 26px; the Usage reference legend sits under the chart for phone legibility. M4 injects its 20 chart families into the same page frame and keeps the approved orange/blue editorial identity.
-
-## Snapshot and stale policy
-
-- New M3 and M4 projects freeze the current validated snapshot bundle.
-- Preview/export never read current global data for a saved project.
-- Dynamic `stale` state reports a newer current snapshot and signature changes.
-- Custom copy saved after an evidence change sets `claims_stale`; the UI warns and offers reset/regenerate.
-- Saved projects are intentionally frozen; using newer data requires a new project.
-- Idea projects store the same frozen `data_bundle`, config and evidence as M3 projects.
-- Discovery reads the current frozen bundle but never rewrites saved projects.
-
-## Security / boundaries
-
-- No production backend/database changes.
-- Sync and all project mutations are CSRF-protected.
-- Settings API returns no credentials.
-- Local secret in gitignored `studio/studio/local_settings.py`.
-- Archive ignored by Git and reversible via manifest/restore.
-- No publishing, push or deployment in M3, M4 or M5.
-- M4 blocked ideas expose missing-data requirements only; no substitute metrics or fake renders.
-- M4.1 separates `blocked_missing_source` (field does not exist) from `blocked_missing_ingestion` (upstream data exists but is not cached).
-- Registry generation reads a local HTML file. Historical ingestion is a separate bounded command. Discovery and matrix generation make no external API calls.
-- Source `cv` is stored as an unverified consistency coefficient, never as scoring SD/CV; share-in-games-played rows are blocked until exact participation logs are ingested.
-
-## M5 architecture
-
-### Models
-
-- `Project.kind`: `single` or `carousel`.
-- `Project.design`: project-level colors, typography, layout, branding, numbering, footer and annotation.
-- `Project.slides`: ordered JSON slide payloads for carousels. Each slide stores kind, template/idea, config, evidence, copy, design override, lock/approve state, pair ids and (for a reveal) the answer.
-- `ProjectRevision`: manual save, autosave, restore, update-data and pre-update bundle snapshots. Pre-update revisions include the old frozen bundle for exact rollback.
-
-### Services
-
-- `m5_render.py`: M2.2-based page renderer for designed single slides, cover/text/closing/highlight/takeaway slides, evidence chart slides and separate reveal slides. It injects the existing M3/M4 CSS and keeps source/sample/scale metadata.
-- `m5_matchups.py`: Athens weeks, dedupe, unplaced games, ranking components/renormalization and opponent analysis.
-- `m5_projects.py`: carousel creation, quiz/reveal pairs, save/reopen, revisions, duplicate, restore, template changes, regeneration and explicit data updates.
-- `m5_api.py`: dashboard, matchup, editor, revision, update-data and ordered export endpoints.
-- `export_m5_gallery.py`: isolated review projects and gallery/manifest generation.
-
-### Routes
-
-- SPA: `/` (M5 dashboard), `/matchups`, `/projects/<id>` (unified single/carousel editor), `/create`.
-- JSON: all `/studio-api/v1/m5/...` routes listed in `docs/API_REFERENCE.md`.
-- Ordered exports: `/studio-exports/m5/<path>` (declared before the generic prototypes export route).
-
-### Data and export guarantees
-
-- All M5 calculations read the frozen project `data_bundle`; previews and saved slides never silently read a newer global snapshot.
-- The question side of #84/#85 is stored and rendered without the answer. The reveal slide is the only answer location.
-- Matchup ranking uses nominal weights 30/25/20/15/10 and renormalizes over available evidence. Verified history requires a real current-season H2H row.
-- Export renders each slide at 1080?1350, validates dimensions/blank/overflow, writes a phone 390?488 render and HTML, records a `ProjectExport` row per slide, and refuses to reuse an existing sequence filename.
-- M5 does not add publishing, ZIP packaging, the export center, calendar automation or external backend calls.
+- Every saved project freezes its snapshot bundle; previews/exports read that bundle; global sync/refresh and `sync_game_logs` updates never rewrite frozen projects.
+- Data Manager `Sync data` is explicit read-only live fetch; M7 wizard `Refresh validated data (local)` makes zero external calls and falls back visibly on failure/stale state.
+- CSRF protection on mutating local APIs; host allowlist localhost/127.0.0.1/testserver; loopback-only waitress; local secret in gitignored `studio/studio/local_settings.py`; no credentials in API responses; no publishing/push/deployment/external backend changes.
+- Legacy read-only library/assets preserved under `/legacy/` and `/assets/`; archive under `archive/` gitignored and reversible via `tools/archive_workspace.py`.
+- Generated media, DBs, caches, backups, runtime files, exports and secrets are excluded from Git.

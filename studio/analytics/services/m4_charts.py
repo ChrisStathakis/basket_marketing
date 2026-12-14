@@ -29,7 +29,7 @@ M4_CSS = """
 .m4-rank-row{display:grid;grid-template-columns:200px minmax(0,1fr) 108px;gap:10px;align-items:center;min-height:25px}
 .m4-rank-label{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m4-rank-track{height:17px;background:var(--grid);border-radius:999px;overflow:hidden;position:relative}
-.m4-rank-fill{height:100%;background:var(--primary);border-radius:999px}
+.m4-rank-fill{display:block;height:100%;background:var(--primary);border-radius:999px}
 .m4-rank-row.highlight .m4-rank-fill{background:var(--highlight)}
 .m4-rank-value{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:18px;text-align:right;white-space:nowrap}
 .m4-rank-detail{grid-column:2 / span 2;color:var(--muted);font-size:11px;margin-top:-3px}
@@ -452,11 +452,21 @@ def _line_series(data: dict, evidence: dict) -> str:
         parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left + plot_w}" y2="{y:.1f}" stroke="var(--grid)" stroke-width="1"/>')
         parts.append(_svg_text(left - 16, y + 7, fmt_value(tick, kind), size=19, fill="var(--muted)", anchor="end"))
     label_step = max(1, int(data.get("x_label_step", 1) or 1))
+    label_indices = list(range(0, len(x_labels), label_step))
+    if len(x_labels) > 1 and label_indices and label_indices[-1] != len(x_labels) - 1:
+        if len(x_labels) - 1 - label_indices[-1] < label_step:
+            label_indices.pop()
+        label_indices.append(len(x_labels) - 1)
     for index, label in enumerate(x_labels):
         x = sx(index)
         parts.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top + plot_h}" stroke="var(--grid)" stroke-width="1" opacity=".55"/>')
-        if index % label_step == 0 or index == len(x_labels) - 1:
-            parts.append(_svg_text(x, H - 56, label, size=19, fill="var(--muted)", anchor="middle", weight=700))
+        if index in label_indices:
+            anchor = "middle"
+            if len(x_labels) > 1 and index == 0:
+                anchor = "start"
+            elif len(x_labels) > 1 and index == len(x_labels) - 1:
+                anchor = "end"
+            parts.append(_svg_text(x, H - 56, label, size=19, fill="var(--muted)", anchor=anchor, weight=700))
     for ref in data.get("references", []):
         value = ref.get("value")
         if value is None or not (ylo < value < yhi):
@@ -496,7 +506,7 @@ def _slope(data: dict, evidence: dict) -> str:
     if not rows:
         return '<div class="m4-note">No comparable two-period data for this view.</div>'
     W, H = 952, 520
-    left, right, top, bottom = 170, 170, 44, 50
+    left, right, top, bottom = 230, 170, 44, 50
     plot_w, plot_h = W - left - right, H - top - bottom
     values = [row["before"] for row in rows] + [row["after"] for row in rows]
     ylo, yhi = _domain(values, 0.15)

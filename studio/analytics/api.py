@@ -88,18 +88,28 @@ def _prototype_files():
 def health(request):
     db_ok = True
     db_error = ""
+    pending_migrations = None
     try:
         with connection.cursor() as cur:
             cur.execute("SELECT 1")
             cur.fetchone()
+        try:
+            from django.db.migrations.executor import MigrationExecutor
+            executor = MigrationExecutor(connection)
+            pending_migrations = len(executor.migration_plan(executor.loader.graph.leaf_nodes()))
+        except Exception as exc:  # noqa: BLE001
+            pending_migrations = None
+            db_error = f"migration check: {exc}"
     except Exception as exc:  # noqa: BLE001
         db_ok, db_error = False, str(exc)
-    snapshot = DataSnapshot.objects.filter(is_current=True).first()
+    snapshot = DataSnapshot.objects.filter(is_current=True).first() if db_ok else None
     return JsonResponse({
         "ok": db_ok,
-        "database": {"ok": db_ok, "error": db_error},
+        "service": "catch-stats-studio",
+        "ready": bool(db_ok and not db_error and pending_migrations == 0),
+        "database": {"ok": db_ok, "error": db_error, "pending_migrations": pending_migrations},
         "snapshot": _snapshot_payload(snapshot),
-        "season": active_season().title if active_season() else None,
+        "season": active_season().title if db_ok and active_season() else None,
         "timezone": settings.TIME_ZONE,
     })
 

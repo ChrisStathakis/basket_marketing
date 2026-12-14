@@ -68,12 +68,9 @@ def test_canonical_registry_matches_the_social_series_mapping():
 def test_registry_has_honest_status_taxonomy_and_configurable_filters():
     registry = m4_catalog.load_registry()
     statuses = Counter(item["data_status"] for item in registry)
-    assert statuses == Counter({
-        "available": 80,
-        "partial": 2,
-        "blocked_missing_ingestion": 7,
-        "blocked_missing_source": 1,
-    })
+    # M8 closes the M4.1 ingestion gaps with exact cached game logs/active
+    # analytics/historical player seasons; all 90 canonical ideas are computable.
+    assert statuses == Counter({"available": 90})
     for item in registry:
         assert item["chart_type"] in m4_catalog.CHART_TYPES, item["id"]
         assert item["calculation"], item["id"]
@@ -87,13 +84,12 @@ def test_registry_has_honest_status_taxonomy_and_configurable_filters():
         if item["data_status"] == "partial":
             assert item["status_note"], item["id"]
 
-    # The old implementation-gap claim is now a real taxonomy.
     assert not any(item["data_status"] == "blocked_implementation_gap" for item in registry)
-    assert sum(1 for item in registry if item["data_status"] == "blocked_missing_source") == 1
-    assert sum(1 for item in registry if item["data_status"] == "blocked_missing_ingestion") == 7
+    assert sum(1 for item in registry if item["data_status"].startswith("blocked")) == 0
+    assert sum(1 for item in registry if item["data_status"] == "partial") == 0
 
 
-def test_source_cv_is_not_scoring_variation_and_share_estimates_are_blocked(bundle):
+def test_source_cv_is_never_scoring_variation_and_missing_logs_block_honestly(bundle):
     current = next(player for player in bundle["players"] if (player.get("stats") or {}).get("cv") is not None)
     stats = current["stats"]
     assert "scoring_sd" not in stats
@@ -112,37 +108,71 @@ def test_source_cv_is_not_scoring_variation_and_share_estimates_are_blocked(bund
     ]
     assert len(mismatches) >= int(len(history_rows) * 0.7)
 
+    # With exact game logs, #15/#55 use real game-score dispersion, not cv.
     for idea_id in (15, 55):
         evidence = m4_ideas.build_evidence(idea_id, bundle)
-        assert evidence["status"] == "blocked_missing_ingestion"
-        assert "undocumented" in evidence["unavailable_message"].lower()
-        assert "not verified as scoring" in evidence["unavailable_message"].lower()
-
+        assert evidence["status"] == "available"
+        assert evidence["available"] is True
+        assert "source cv" in " ".join(evidence.get("warnings") or [] + evidence.get("qualifications") or [] + [str((evidence.get("body_data") or {}).get("chart_data", {}).get("note", ""))]).lower()
     for idea_id in (16, 35):
         evidence = m4_ideas.build_evidence(idea_id, bundle)
-        assert evidence["status"] == "blocked_missing_ingestion"
-        assert "participation" in evidence["unavailable_message"].lower()
-        assert "not used" in evidence["unavailable_message"].lower()
+        assert evidence["status"] == "available"
+        assert evidence["available"] is True
+        assert "exact" in " ".join(evidence.get("qualifications") or []).lower()
+        assert "derived games played" in " ".join(evidence.get("qualifications") or []).lower()
 
-
-def test_missed_game_share_is_blocked_not_ranked_from_derived_gp(bundle):
-    """A player who missed games must not produce an estimated share ranking."""
+    # Synthetic edge without cached game logs keeps the honest ingestion block.
     data = deepcopy(bundle)
-    player = data["players"][0]
-    player["games_played"] = 1
-    player["stats"]["score"] = 20.0
-    player["stats"]["assistances"] = 5.0
-    for idea_id in (16, 35):
+    data.pop("player_game_logs", None)
+    for idea_id in (15, 16, 35, 51, 52, 55, 56):
         evidence = m4_ideas.build_evidence(idea_id, data)
-        assert evidence["status"] == "blocked_missing_ingestion"
+        assert evidence["status"] == "blocked_missing_ingestion", idea_id
         assert evidence["available"] is False
+        assert "sync_game_logs" in evidence["unavailable_message"]
         assert not evidence["body_data"]["chart_data"]
-        assert "exact" in evidence["unavailable_message"].lower()
-        assert "derived games played" in evidence["unavailable_message"].lower()
-        assert "not used" in evidence["unavailable_message"].lower()
+
+    # Synthetic edge without active analytics falls back to completed-season
+    # assist-rate data and labels the fallback as partial; no zero is invented.
+    no_active = deepcopy(bundle)
+    for player in no_active["players"]:
+        player["stats"].pop("active_analytics_id", None)
+        player["stats"]["ast_pct"] = 0
+    fallback = m4_ideas.build_evidence(32, no_active)
+    assert fallback["status"] == "partial"
+    assert fallback["available"] is True
+    assert "latest completed season" in " ".join(fallback.get("warnings") or []).lower()
+
+    # Synthetic edge without history blocks #57/#78 honestly.
+    no_history = deepcopy(bundle)
+    no_history["history"] = {"seasons": [], "team_seasons": [], "player_seasons": []}
+    for idea_id in (57, 78):
+        evidence = m4_ideas.build_evidence(idea_id, no_history)
+        assert evidence["status"] in ("blocked_missing_ingestion", "blocked_missing_data"), idea_id
+        assert evidence["available"] is False
 
 
-def test_chart_family_audit_distinguishes_alternates_and_unavailable_histogram(bundle):
+def test_exact_participation_share_ignores_derived_games_played(bundle):
+    """Shares use exact player-game participation, never derived games played."""
+    data = deepcopy(bundle)
+    for player in data["players"]:
+        player["games_played"] = 1
+        player["stats"]["score"] = 99.0
+        player["stats"]["assistances"] = 99.0
+    for idea_id, key in ((16, "team_points"), (35, "team_assists")):
+        evidence = m4_ideas.build_evidence(idea_id, data)
+        assert evidence["status"] == "available"
+        chart = evidence["body_data"]["chart_data"]
+        assert chart["rows"]
+        top_label = chart["rows"][0]["label"]
+        # Recompute the top row from exact game logs, independent of derived GP.
+        player = next(p for p in bundle["players"] if p["last"] == top_label)
+        logs = bundle["player_game_logs"][str(player["id"])]
+        stat_key = "score" if idea_id == 16 else "assists"
+        expected = sum(log[stat_key] for log in logs) / sum(log[key] for log in logs) * 100
+        assert chart["rows"][0]["value"] == pytest.approx(expected)
+
+
+def test_chart_family_audit_has_all_20_families_accessible(bundle):
     assert len(m4_charts.RENDERER_MAP) == 20
     assert set(m4_charts.RENDERER_MAP) == set(m4_catalog.CHART_TYPES)
     assert len(m4_charts.UNIQUE_RENDERERS) == 19
@@ -159,13 +189,15 @@ def test_chart_family_audit_distinguishes_alternates_and_unavailable_histogram(b
         for item in m4_catalog.load_registry()
         if item["data_status"] in ("available", "partial")
     }
-    assert len(rendered_families) == 19
-    assert set(m4_catalog.CHART_TYPES) - rendered_families == {"histogram"}
+    assert len(rendered_families) == 20
+    assert set(m4_catalog.CHART_TYPES) - rendered_families == set()
 
-    # The audit is based on real calculations, not just declared renderers.
+    # The histogram family now has a real game-log calculation (#55).
     histogram = m4_ideas.build_evidence(55, bundle)
-    assert histogram["status"] == "blocked_missing_ingestion"
-    assert histogram["available"] is False
+    assert histogram["status"] == "available"
+    assert histogram["available"] is True
+    bins = histogram["body_data"]["chart_data"]["bins"]
+    assert len(bins) == 8 and sum(item["count"] for item in bins) > 50
 
 
 def test_all_90_evaluate_all_computable_render_and_public_copy_is_clean(bundle):
@@ -185,13 +217,8 @@ def test_all_90_evaluate_all_computable_render_and_public_copy_is_clean(bundle):
         text = visible_text(html)
         found = [term for term in PUBLIC_BANNED if term in text]
         assert not found, (item["id"], found)
-    assert statuses == Counter({
-        "available": 80,
-        "partial": 2,
-        "blocked_missing_ingestion": 7,
-        "blocked_missing_source": 1,
-    })
-    assert rendered == 82
+    assert statuses == Counter({"available": 90})
+    assert rendered == 90
 
 
 def test_sunday_uses_confirmed_fixtures_and_never_ortg_vs_drtg(bundle):
@@ -253,9 +280,11 @@ def test_history_is_completed_seasons_only_and_dynamic_labels(bundle):
         first["season_label"], second["season_label"],
     ]
     slope = m4_ideas.build_evidence(57, bundle)
-    assert slope["status"] == "partial"
+    assert slope["status"] == "available"
     assert slope["body_data"]["chart_data"]["before_label"] == first["season_label"]
     assert slope["body_data"]["chart_data"]["after_label"] == second["season_label"]
+    assert slope["body_data"]["chart_data"]["rows"]
+    assert "2026" not in json.dumps(slope["body_data"]["chart_data"])
     table = m4_ideas.build_evidence(71, bundle)
     assert table["body_data"]["chart_data"]["columns"][1:3] == [first["season_label"], second["season_label"]]
     positional = m4_ideas.build_evidence(79, bundle)
@@ -295,12 +324,53 @@ def test_player_history_calculations_and_assist_rate_fallback(bundle):
     assert all(row["value"] <= 1 for row in shooting["body_data"]["chart_data"]["rows"])
 
     usage = m4_ideas.build_evidence(32, bundle)
-    assert usage["status"] == "partial"
-    assert "2025" in usage["headline"]
+    assert usage["status"] == "available"
+    assert "2026" in usage["headline"]
     points = usage["body_data"]["chart_data"]["points"]
     assert points
     assert any(point["x"] > 0 for point in points)
     assert any(point["y"] > 0 for point in points)
+    # Assist-rate values are a real 0–100 scale; any zero is kept, not dropped.
+    assert all(point["x"] >= 0 for point in points)
+    assert any((player.get("stats") or {}).get("ast_pct") == 0 for player in bundle["players"])
+
+
+def test_m8_new_player_game_log_and_history_calculations(bundle):
+    # #78 Modern Center from completed historical player seasons.
+    centers = m4_ideas.build_evidence(78, bundle)
+    assert centers["status"] == "available"
+    chart = centers["body_data"]["chart_data"]
+    assert len(chart["x_labels"]) == 10
+    assert len(chart["series"]) == 2
+    assert all(len(series["points"]) == 10 for series in chart["series"])
+    assert all(value is not None for series in chart["series"] for value in series["points"])
+
+    # #57 player-level improvers across the two latest completed seasons.
+    improvers = m4_ideas.build_evidence(57, bundle)
+    assert improvers["status"] == "available"
+    rows = improvers["body_data"]["chart_data"]["rows"]
+    assert rows and all(row["after"] >= row["before"] for row in rows[:3])
+
+    # #51/#52 window configurable and #56 focus player configurable.
+    last5 = m4_ideas.build_evidence(51, bundle, {"window": 3, "qualified_only": True, "min_minutes": 12, "highlight_player_ids": []})
+    assert last5["status"] == "available"
+    assert len(last5["body_data"]["chart_data"]["series"][0]["points"]) == 2
+    assert "last 3" in last5["subtitle"].lower()
+    ts = m4_ideas.build_evidence(52, bundle, {"window": 4, "qualified_only": True, "min_minutes": 12, "highlight_player_ids": []})
+    assert ts["status"] == "available"
+    assert "last 4" in ts["subtitle"].lower()
+    focus_player = bundle["players"][0]
+    logs = bundle["player_game_logs"].get(str(focus_player["id"]))
+    assert logs
+    roller = m4_ideas.build_evidence(56, bundle, {"window": 5, "qualified_only": False, "min_minutes": 0, "highlight_player_ids": [focus_player["id"]]})
+    assert roller["status"] == "available"
+    assert roller["headline"].startswith(focus_player["last"])
+    assert len(roller["body_data"]["chart_data"]["x_labels"]) == min(5, len(logs))
+
+    # Exact minutes filter narrows the pool for #15/#16/#35.
+    strict = m4_ideas.build_evidence(16, bundle, {"qualified_only": True, "min_minutes": 20, "highlight_player_ids": []})
+    assert strict["status"] == "available"
+    assert len(strict["body_data"]["chart_data"]["rows"]) <= 10
 
 
 def test_mobile_pair_layout_has_marks_fixture_date_and_shared_scale(bundle):
@@ -378,7 +448,7 @@ def test_discovery_weights_are_exact_and_scores_recompute(bundle):
         "visual_clarity": 0.15,
     }
     assert result["counts"]["registered"] == 90
-    assert result["counts"]["active"] == 82
+    assert result["counts"]["active"] == 90
     assert len(result["candidates"]) == 20
     for candidate in result["candidates"]:
         expected = round(sum(candidate["scores"][key] * result["weights"][key] for key in result["weights"]), 1)
@@ -441,20 +511,20 @@ def test_m4_api_library_detail_preview_favorite_duplicate_create_and_m3_integrat
     assert library.status_code == 200, library.content
     payload = library.json()
     assert payload["counts"]["registered"] == 90
-    assert payload["counts"]["available"] == 80
-    assert payload["counts"]["partial"] == 2
-    assert payload["counts"]["blocked"] == 8
-    assert payload["counts"]["missing_source"] == 1
-    assert payload["counts"]["missing_ingestion"] == 7
+    assert payload["counts"]["available"] == 90
+    assert payload["counts"]["partial"] == 0
+    assert payload["counts"]["blocked"] == 0
+    assert payload["counts"]["missing_source"] == 0
+    assert payload["counts"]["missing_ingestion"] == 0
     assert payload["counts"]["implementation_gaps"] == 0
     assert len(payload["results"]) == 90
     assert len(payload["chart_types"]) == 20
 
     assert client.get("/studio-api/v1/m4/ideas/?q=faster").json()["count"] == 1
     assert client.get("/studio-api/v1/m4/ideas/?series=sunday").json()["count"] == 30
-    assert client.get("/studio-api/v1/m4/ideas/?status=blocked").json()["count"] == 8
-    assert client.get("/studio-api/v1/m4/ideas/?status=missing_source").json()["count"] == 1
-    assert client.get("/studio-api/v1/m4/ideas/?status=missing_ingestion").json()["count"] == 7
+    assert client.get("/studio-api/v1/m4/ideas/?status=blocked").json()["count"] == 0
+    assert client.get("/studio-api/v1/m4/ideas/?status=missing_source").json()["count"] == 0
+    assert client.get("/studio-api/v1/m4/ideas/?status=missing_ingestion").json()["count"] == 0
     assert client.get("/studio-api/v1/m4/ideas/?favorite=1").json()["count"] == 0
 
     detail = client.get("/studio-api/v1/m4/ideas/1/")
@@ -466,10 +536,10 @@ def test_m4_api_library_detail_preview_favorite_duplicate_create_and_m3_integrat
     assert detail_payload["evidence"]["available"] is True
     assert detail_payload["config"]["game_id"]
 
-    blocked_detail = client.get("/studio-api/v1/m4/ideas/15/").json()
-    assert blocked_detail["can_preview"] is False
-    assert blocked_detail["evidence"]["status"] == "blocked_missing_ingestion"
-    assert "undocumented" in blocked_detail["evidence"]["unavailable_message"].lower()
+    game_log_detail = client.get("/studio-api/v1/m4/ideas/15/").json()
+    assert game_log_detail["can_preview"] is True
+    assert game_log_detail["evidence"]["status"] == "available"
+    assert game_log_detail["evidence"]["available"] is True
 
     preview = client.post(
         "/studio-api/v1/m4/ideas/1/preview/",
@@ -480,12 +550,25 @@ def test_m4_api_library_detail_preview_favorite_duplicate_create_and_m3_integrat
     assert preview_payload["available"] is True
     assert 'class="m4-chart"' in preview_payload["html"]
 
-    blocked_preview = client.post(
+    game_log_preview = client.post(
         "/studio-api/v1/m4/ideas/15/preview/",
         data=json.dumps({}), content_type="application/json",
     )
-    assert blocked_preview.status_code == 200
-    assert blocked_preview.json()["available"] is False
+    assert game_log_preview.status_code == 200
+    assert game_log_preview.json()["available"] is True
+    assert 'class="m4-chart"' in game_log_preview.json()["html"]
+
+    # Synthetic edge without cached game logs is rejected by create with 422.
+    no_logs = deepcopy(bundle)
+    no_logs.pop("player_game_logs", None)
+    monkeypatch.setattr("analytics.m4_api.m3.get_current_bundle", lambda: no_logs)
+    blocked_create = client.post(
+        "/studio-api/v1/m4/ideas/15/create/",
+        data="{}", content_type="application/json",
+    )
+    assert blocked_create.status_code == 422
+    assert "sync_game_logs" in blocked_create.json()["error"]
+    monkeypatch.setattr("analytics.m4_api.m3.get_current_bundle", lambda: bundle)
 
     favorited = client.post("/studio-api/v1/m4/ideas/5/favorite/", data="{}", content_type="application/json")
     assert favorited.status_code == 200 and favorited.json()["favorite"] is True
@@ -543,23 +626,15 @@ def test_m4_api_library_detail_preview_favorite_duplicate_create_and_m3_integrat
     assert render.status_code == 200
     assert b"m4-chart" in render.content
 
-    blocked_create = client.post(
-        "/studio-api/v1/m4/ideas/15/create/",
-        data="{}", content_type="application/json",
-    )
-    assert blocked_create.status_code == 422
-    assert "undocumented" in blocked_create.json()["error"].lower()
-
     matrix = client.get("/studio-api/v1/m4/matrix/")
     assert matrix.status_code == 200
     assert matrix.json()["counts"]["registered"] == 91
     assert matrix.json()["counts"]["custom"] == 1
-    assert matrix.json()["counts"]["available"] == 81
-    assert matrix.json()["counts"]["partial"] == 2
-    assert matrix.json()["counts"]["blocked"] == 8
-    assert matrix.json()["counts"]["missing_source"] == 1
-    assert matrix.json()["counts"]["missing_ingestion"] == 7
-    assert matrix.json()["counts"]["rendered_ok"] == 82
+    assert matrix.json()["counts"]["available"] == 91
+    assert matrix.json()["counts"]["partial"] == 0
+    assert matrix.json()["counts"]["blocked"] == 0
+    assert matrix.json()["counts"]["missing_source"] == 0
+    assert matrix.json()["counts"]["missing_ingestion"] == 0
     assert matrix.json()["counts"]["render_failures"] == 0
 
 

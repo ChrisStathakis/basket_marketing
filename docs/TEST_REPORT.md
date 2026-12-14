@@ -1,143 +1,109 @@
+# Test Report - M1 through M8
 
-# Test Report - M1 / M2.2 / M3 / M4 / M4.1 / M5
+## M8 final checks (latest)
 
-## M5 final checks (latest)
-
-Date: 2026-12-14 (Europe/Athens). Snapshot #3. M5 phases 7?9.
-
-| Command | Result |
-|---|---|
-| `.\.venv\Scripts\python.exe -m pytest -q` | **63 passed** |
-| `.\.venv\Scripts\python.exe -m pytest studio/tests/test_m5.py -q` | **5 passed** |
-| `.\.venv\Scripts\python.exe studio\manage.py check` | **0 issues** |
-| `.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run` | **No changes detected** |
-| `npm.cmd --prefix studio\frontend run typecheck` | **Pass** |
-| `npm.cmd --prefix studio\frontend run build` | **Pass** |
-| `.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery` | **4 projects / 18 slides / gallery + manifest** |
-
-M5 browser validation: dashboard status/discoveries/fixtures/recent projects; 18-week Matchup Center including empty weeks; opponent analysis; two-game Sunday carousel; Wednesday full-sequence preview; quiz question/reveal no leakage; single-image gallery; M3 project 2 open/save; partial idea 32 open/save; M4 90-idea library and 20 discovery candidates; 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery with no horizontal overflow or console errors.
-
-M5 gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`, `gallery.png`, `manifest.json`. Four isolated projects: 23 Wednesday (5 slides), 24 Sunday (6), 25 quiz/reveal (6), 26 single (1). 18 native PNGs at 1080?1350, 18 phone PNGs at 390?488, 18 HTML files. Export sequences never overwrite prior files.
-
-M5 limitations: tip times are Time TBC; no explicit postponement flag; verified rivalry/history only when a current-season H2H exists; chart axis labels stay evidence-bound; single-image quiz is question-only; M6 export center/ZIP/calendar/publishing not started.
-
-## M4.1 final checks
-
-
-Date: 2026-12-14
-Environment: Windows, Python 3.12.10, Django 5.2.18, Node 24, Playwright Chromium.
-Snapshot: #3, 13 Dec 2026, 2026-2027. Historical: 10 completed seasons, 2016-17 through 2025-26.
-
-## Final M4.1 checks
+Date: 2026-12-15 (Europe/Athens). Snapshot #3 (13 Dec 2026, 2026-2027). M8 Phases 14-15.
 
 | Command | Result |
 |---|---|
-| `.\.venv\Scripts\python.exe -m pytest -q` | **58 passed** |
-| `.\.venv\Scripts\python.exe -m pytest studio/tests/test_m4.py -q` | **20 passed** |
-| `.\.venv\Scripts\python.exe studio\manage.py check` | **0 issues** |
-| `.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run` | **No changes detected** |
-| `.\.venv\Scripts\python.exe studio\manage.py verify_workspace` | **Pass**; only pre-existing R14 gaps |
-| `.\.venv\Scripts\python.exe studio\manage.py build_m3_gallery` | **6/6 M3 exports** |
-| `.\.venv\Scripts\python.exe studio\manage.py export_m4_matrix` | **90 - 80 available - 2 partial - 8 blocked - 0 absent calculators - 82/82 rendered - 0 failures** |
-| `npm.cmd --prefix studio\frontend run typecheck` | **Pass** |
-| `npm.cmd --prefix studio\frontend run build` | **Pass** |
+| `.\.venv\Scripts\python.exe -m pytest -q` | **102 passed** |
+| `.\.venv\Scripts\python.exe -m pytest studio/tests/test_m8.py -q` | **10 passed** |
+| `studio/manage.py check` | **0 issues** |
+| `studio/manage.py makemigrations --check --dry-run` | **No changes detected** |
+| `studio/manage.py verify_workspace` | **Pass**; only pre-existing R14 legacy gaps |
+| `npm.cmd run typecheck` (in `studio/frontend`) | **Pass** |
+| `npm.cmd run build` (in `studio/frontend`) | **Pass** |
+| `studio/manage.py export_m8_audit` | **90/90 available + rendered, 0 failures, 20/20 families** |
+| `studio/manage.py export_m7_gallery --reuse-exports` (prior validation intact) | **6 packages / 30 slides** present and re-audited |
+| `studio/manage.py sync_game_logs` (first full bounded run) | **160/160 completed games; 3,829 rows; 0 quality issues; 161 bounded requests; cached rerun 0 requests** |
 
-## Final matrix
+Test counts by file (102 total): `test_archive.py` 1, `test_legacy.py` 7, `test_m21_logic.py` 5, `test_m3.py` 16, `test_m4.py` 21, `test_m5.py` 5, `test_m51.py` 5, `test_m6.py` 9, `test_m7.py` 14, `test_m8.py` 10, `test_metrics.py` 4, `test_quality.py` 4, `test_sync_fallback.py` 1.
 
-- `data/exports/m4/M4_2026-12-14_v12/matrix.json`
-- `data/exports/m4/M4_2026-12-14_v12/matrix.csv`
-- `data/exports/m4/M4_2026-12-14_v12/summary.json`
-- `data/exports/m4/M4_2026-12-14_v12/renders/` — 82 PNGs, 82 phone PNGs, 82 HTML files
-- `data/exports/m4/M4_2026-12-14_v12/M4_gallery_2026-12-14.png`
-- `data/exports/m4/M4_2026-12-14_v12/gallery.html`
+## M8 Phase 14 - independent audit and fixes
 
-Counts: registered 90; available 80; partial 2; blocked 8 (1 missing source + 7 missing ingestion); absent calculators 0; rendered 82; overflow failures 0; 20 families implemented; 19/20 families accessible; 17 base primitives; 3 alternate treatments.
+### Metrics, units, filters and denominators
 
-## M4.1 automated coverage
+- **PPP/positional:** across all 20 teams, source PPP equals aggregate points / possessions within 1e-3; `ppp_diff = ppp - allowed_ppp`; scorer positional PPP sums to team PPP/allowed PPP within 1e-3; positional shares use the three-position sum denominator (sums to 1.0) and are explicitly team-possession based, never individual defensive efficiency.
+- **Shooting:** team eFG, TS%, TOV%, three-point rate reproduced exactly from completed team-game totals; player eFG reconciled for >250 players (max diff ~0.0001); player TS within source rounded tolerance (~0.0033 using derived games).
+- **Quarter/overtime:** 320 team-game rows audited; 18 rows = 9 overtime games where source `extra_periods` is 0; each OT row's final points = regulation quarter sum + inferred overtime points; regulation sums tied in every OT game; final margin equals OT margin. Quarter/half ideas #61-#65 disclose regulation-only periods and exclusion of overtime.
+- **Rolling form:** 220 upcoming fixtures never appear in team-game logs/form; #60 uses last five completed games and matches independent mean PPP-diff recomputation; form max 12 rows sorted.
+- **Player transfers:** 32 multi-team player-season groups found; line-series history emits one weighted point per season; #57 matches by source player id across teams and weights multiple team rows by games; independent weighted recomputation matches top-10 rows; transfer player across the two latest seasons verified.
+- **History:** 10 completed seasons only; active 2026-27 absent; #78 modern center first/last season values independently recomputed from source Center rows; #57/#50/#71/#79 use latest two completed seasons labels.
+- **Fixtures/dedup/Athens/double rounds:** 220 upcoming fixtures unique by date/round/teams; 160 completed logs disjoint; 16 calendar weeks Monday-Sunday; 18 selectable weeks incl. double/empty; synthetic duplicate/played/ambiguous fixtures excluded with reasons; Athens date boundary (UTC 22:30 -> next day Athens) checked; publication Sunday mapping 13 Dec -> 14-20 Dec and 20 Dec -> 21-27 Dec; invalid Monday rejected.
+- **Filters:** all new player game-log ideas expose Min 5 GP qualification, Min minutes per game and units/sample/qualifications; window 3-20 configurable for #51/#52/#56, focus player override works, filtering changes pools; #15 y-axis verified from game-log population SD rather than source cv*score; #16/#35 verified from exact logs/team totals.
 
-`studio/tests/test_m4.py` adds 20 tests:
+### 90-idea audit result
 
-- exact 90-row canonical registry and 60/30 split;
-- 80/2/1/7/0 status taxonomy and configurable filters;
-- source `cv` is not scoring variation, no `scoring_sd`, no missing-to-zero claim;
-- #16/#35 share-in-games-played blocked, plus a missed-game fixture regression;
-- ten completed historical seasons, dynamic labels, 176 team-seasons and 3,195 player-seasons;
-- real #10/#30/#40/#58/#73/#75/#76/#77/#80 data shapes;
-- #72 two peak profiles and #58 two series;
-- #48/#49 large paired layout with marks, date, opponent and shared scale;
-- #84/#85 hidden-by-default and explicitly revealed answers;
-- 20-family audit (19 renderer functions, 17 primitives, 3 alternates, histogram blocked);
-- all 90 evidence evaluations and 82 clean renders with public-copy scan;
-- discovery weights/repeat suppression on the 82-idea active pool;
-- library/detail/preview/favorite/duplicate/create APIs;
-- M3 project editor compatibility, save, preview and render for an idea project;
-- blocked create 422, CSRF and Windows-safe export filenames;
-- latest v12 matrix and every native/phone file.
+Machine-readable: `data/exports/m8/M8_2026-12-15_audit/matrix.json`, `matrix.csv`, `summary.json`, `renders/` (90 native 1080x1350 PNG + 90 phone 390x488 PNG + 90 HTML), `gallery.html`, `M8_audit_gallery_2026-12-15.png` (1860x12168).
 
-The all-90 tests use `studio/tests/fixtures/m4_bundle.json.gz`, a gzipped copy of the real frozen snapshot plus completed-season history.
+| Metric | Result |
+|---|---:|
+| Registered canonical ideas | **90** (60 Wed / 30 Sun) |
+| Available (full coverage) | **90** |
+| Partial / missing-source / missing-ingestion / implementation gaps | **0 / 0 / 0 / 0** |
+| Rendered OK | **90 / 90** |
+| Overflow / clipped SVG text / banned public-copy / render failures | **0 / 0 / 0 / 0** |
+| Chart families accessible | **20 / 20** (19 renderers / 17 primitives / 3 alternates) |
+| ORTG vs DRTG scatter violations | **0** |
 
-## M4.1 browser validation
+Rechecked M4.1 IDs resolved: #15, #16, #32, #35, #51, #52, #55, #56, #57, #78. Synthetic missing-cache edges keep honest `blocked_missing_ingestion` blocks (or #32 labeled partial fallback) and are tested in `test_m8.py` without mutating public validation projects. M7 generation tests updated to new 60/60 Wednesday availability and synthetic blocked-row handling.
 
-Chromium, local Studio:
+### Visual review and M8 defects fixed
 
-| Area | Flow exercised | Result |
-|---|---|---|
-| Library | 90 cards; 90/80/2/8/0 counts; blocked card 1 source + 7 ingestion; missing-source 1; missing-ingestion 7; favorite on/off | passed |
-| Historical preview | #10 Decade of Pace iframe and headline | passed |
-| Blocked integrity | #16 no iframe; exact participation reason | passed |
-| Career | #40 preview, controls and history | passed |
-| Peak pair | #72 two profile cards in iframe | passed |
-| Mobile pair | #48 Phone 390; large cards, fixture date, marks, shared scale; no overflow | passed |
-| Quiz reveal | #84 hidden summary; answer hidden; reveal expands; reveal control removes summary and shows answer | passed |
-| Discovery | 20 candidates; five weights; five explanation rows | passed |
-| M3 regression | Project 2 preview and save | passed |
-| Mobile | `/ideas`, `/ideas/48`, `/ideas/72`, `/discover` at 390px; no horizontal overflow; console clean | passed |
+- Ranked-bar fills invisible due inline span -> added `display:block` (fixes #16/#35 and all ranked-bar ideas).
+- Line-series edge labels clipped (#51) and adjacent final labels overlapped (#78) -> first/last anchored start/end and adjacent final regular label replaced.
+- Slope left labels clipped (#57) -> widened left/right margins to 230/170px.
+- #78 headline said "Threes" for attempts -> corrected to "Three-Point Attempts".
+- Duplicate surnames on line legends (#51/#52) -> team short added when surname duplicated (e.g., Wright (Olimpia Milano)).
+- Quiz alt prefix used "Clue slide" for blind player quiz -> "Quiz slide" for `quiz_reveal`, "Clue slide" for `clue_reveal`; reveal alt double period removed.
+- Quarter/half splits overtime disclosure notes added; #57 multi-team season aggregation by games fixed; source `extra_periods` missing flag handled via reconciliation; M8 local-vs-live sync UI distinction and Data Manager link added; `/studio-exports/m8/` route added.
 
-No browser console errors and no unexpected API 4xx in the final pass.
+## Browser QA (Phase 14)
 
-## Defects found and fixed in M4.1
+Artifacts: `data/exports/m8/M8_2026-12-14_qa/browser_validation.json`, `screens/` (28 PNG screenshots).
 
-- #16/#35 estimated share formulas removed and blocked.
-- #15/#55 source CV no longer presented as scoring SD/CV.
-- Historical 3PA series was missing from #75; added from ten seasons of team-game totals.
-- #80 ranked bar overflow reduced to 12 rows; labels widened; detail only for top three.
-- #75 endpoint labels collided; replaced with a legend.
-- #50 stacked shares and #71 record tables enlarged for sparse rows.
-- #48/#49 tiny paired chart replaced with large team cards, fixture band, marks/date and shared scale.
-- #72 single profile card replaced with two peak-season cards matching the canonical metric.
-- #58 added the scoring series and legend to match "Minutes and scoring over time".
-- #84/#85 answers hidden by default with a reveal control; single-slide limitation documented.
-- Public notes simplified; internal field names removed from public copy.
-- Historical labels are dynamic; no hardcoded 2025-26/2026-27 in the calculators.
+- **Fresh desktop Wednesday session:** dashboard -> Generate Wednesday Content -> local data status/sync distinction/Data Manager link -> actual local refresh (`refreshed_local`, snapshot #3, external calls 0, 5 candidates retained) -> synthetic failed refresh (503 error shown, candidates retained) -> synthetic offline fallback + fresh warning UI checks -> candidate list 5 distinct subjects -> alternate candidate selected (Tj Shorts / Who Runs the Offense?) -> progress/Cancel observed -> Draft completed (job #27, validation passed) -> editor Draft status, no planned date -> slide 2 locked, regeneration retained locked slide with message -> Copy 3 alternatives, distinct IG/FB, 4 alt texts, validation ok -> hand edit saved/reloaded with Hand-edited badge -> Revisions ledger 3 saves -> calendar planned 2026-12-16 and visible in calendar -> native (with evidence.csv), square, story ZIP exports (4 slides each; 13/12/12 files; 1080x1350/1080x1080/1080x1920; CRC/order/dimensions/captions/alt/public validation/no local paths/no bundle passed) -> Export Center re-download all 3 SHA-matched.
+- **Fresh desktop Sunday session:** dashboard -> Generate Sunday Preview -> local sync distinction/Data Manager link -> default publication Sunday dynamically 2026-12-20 (next Athens week) -> empty week 2027-02-14 honest state/no confirm -> selected double-round publication Sunday 2026-12-13 -> Mon 2026-12-14..Sun 2026-12-20, rounds 17+18, double round pill, 20 verified, Time TBC -> 3 fixtures selected/reordered/restored -> confirmed [Paris vs Olympiacos, Olympiacos vs Partizan, ASVEL vs Dubai] -> 3 x 30 evaluated/30 supported/0 unavailable -> alternate primary angle changed (41 -> 60) with previews -> Draft completed (job #28, 9 slides incl. quiz+reveal for ASVEL vs Dubai complementary, because non-quiz player concepts used earlier; validation passed) -> order/dates/rounds/Time TBC/cover question/closing question verified -> copy 3 alternatives, distinct IG/FB, 9 alts, validation ok; edit saved/reloaded; calendar 2026-12-20; native/square/story exports (9 slides each; 18/17/17 files) verified; Export Center re-download SHA-matched; revisions 4 -> restore restored revision #258 and created revision 5, status remained Draft.
+- **Quiz leak checks:** idea #84 preview answer hidden before `Reveal answer` click and visible after; project 96 pre-reveal alt/captions/alternatives contain no LDLC/ASVEL/Villeurbanne, reveal alt names the answer (`copy` validation ok); Sunday temp Draft #162 quiz #84 pre-reveal slides/captions clean, reveal alt names answer, job validation `quiz_hidden: true`. (A browser heuristic initially included reveal alt in pre-reveal set and was corrected; `test_m6`/`test_m7`/`test_m8` assertions cover this.)
+- **10 QA scenarios:** pace/differential (#4), usage/TS (#11), 3PT (#21), history (#78), interactive quiz (#84), three-game preview (Sunday), positions (#48), key players (#34), home/away (#66), double round (2026-12-13 week) all verified.
+- **Edge cases:** empty week; simulated 503 local refresh; offline fallback UI; fresh-snapshot UI; real failure/retry flow (blocking project suppressed selected idea -> job failed -> blocker archived -> same job #29 retry succeeded creating project #164); duplicate idempotency key API created false/same job; queued cancel returned cancelled with no project; no unrelated filler/banned internal copy; missing images 0; frozen projects 94-98,149,150 unchanged before/after.
+- **Mobile 390px:** 12/12 routes (`/`, `/create`, `/ideas`, `/discover`, `/generate/wednesday`, `/generate/sunday`, `/data`, `/projects`, `/calendar`, `/exports`, `/projects/149`, `/projects/150`) scrollWidth 390/bodyScrollWidth 390, no horizontal overflow, 0 broken images, 0 console errors; screenshots inspected for readability/themes.
+- **Legacy routes:** `/legacy/` 200 with original Greek legacy UI; `/ideas/archive` 200; `/publish/` redirects to `/legacy/publish/` 200.
+- **Console errors:** 0 normal desktop/mobile; 1 expected console 503 from synthetic failed-refresh route recorded separately in `synthetic_console_errors`.
+- Temp browser projects 161-164 and their jobs/exports were cleaned afterward; validation projects 94-98,149-150 remain (DB 18 export versions, jobs 18/19).
 
-## M3 regression status
+## M6/M7 validation package audit
 
-- 58 tests pass, including the six M3 workflow evidence tests.
-- Projects 2-7 remain saved and editable.
-- Project 2 opened, previewed and saved in Chromium.
-- M3 gallery: 6/6 latest exports.
-- M2.2 v7 archive and prior M3/M4 exports remain in place.
+Independent `zip_audit.json` checked all **18** completed validation ZIPs (projects 94,95,96,97,149,150 x native/square/story): **18/18 passed, 75 slides total**. Each ZIP verified CRC, required files, contiguous ordered `slides/NN.png`, exact PNG dimensions per format, non-blank pixels, metadata format/dimensions/slide count/snapshot #3/public copy validation, distinct captions (longer Facebook), alt line count == slide count, hashtags/engagement question/attribution, optional evidence.csv on native packages, no local paths and no frozen bundle. Project 96 quiz pre-reveal clean and reveal alt names answer.
 
-## Limitations of this run
+## Windows launcher verification (Phase 15)
 
-- Seven ingestion blockers remain; player game logs and exact participation are not ingested.
-- One source blocker remains (#78 historical center three-point/assist splits).
-- #32 is a latest-completed-season fallback; #57 is team-level.
-- Histogram family is implemented but no idea is computable after the CV correction; 19/20 accessible.
-- Three alternate chart treatments are not independent primitives.
-- Single-slide quizzes cannot show question and answer together; two-slide reveal is M5.
-- Historical raw cache is local and ignored; run `sync_history` on a fresh workspace.
-- Export requires local Playwright/Chromium.
+Evidence: `data/exports/m8/M8_2026-12-14_qa/launcher_verification.json`.
 
-## Documentation
+- Isolated clean workspace with spaces and no `.venv`/`node_modules`/`data`/DB/built frontend: `C:\Users\lirag\AppData\Local\Temp\opencode\M8 Install Test\Catch Stats Studio`.
+- Actual `install_studio.bat` exit 0 from another cwd: Python 3.12.10 `.venv`, pinned pip install + pip check, npm ci (82 packages) + typecheck + build, frontend assets ready, Playwright Chromium verified, migrations applied, Django check ok, no pending migrations.
+- Second install created safe SQLite backup and preserved probe project; latest backup `data\backups\studio_db_20261215_002127.sqlite3` contained the probe row.
+- `start_studio.bat 8012 --no-browser` from another cwd exit 0; health `ok:true`, `service:catch-stats-studio`, `ready:true`, db ok, pending migrations 0; runtime JSON `server_pid` matched listener; relaunch detected already-running and reused same PID; stop/restart preserved probe project.
+- Error tests: port conflict (dummy loopback listener on 8124) exit 1 actionable; missing `.venv` exit 1 actionable; missing `db.sqlite3` exit 1 actionable. Real workspace already-running Studio at 8000 detected with exit 0 no duplicate.
+- Loopback only `127.0.0.1`; browser open uses `webbrowser.open(correct URL)`; automated runs used `--no-browser` to avoid desktop side effects (noted limitation).
 
-- `docs/M4.1_REVIEW.md`
-- `docs/M4.1_CHART_AUDIT.md`
-- `docs/IMPLEMENTATION_PROGRESS.md`
-- `docs/M4_REVIEW.md`
-- `docs/M3_REVIEW.md`
-- `docs/M2_VISUAL_REVIEW.md`
-- `docs/API_REFERENCE.md`
-- `docs/ARCHITECTURE.md`
-- `docs/METRIC_DICTIONARY.md`
-- `docs/KNOWN_LIMITATIONS.md`
+## Defects fixed during M8
+
+1. Ranked-bar fills CSS; line-series edge/final label anchoring; slope margins; #78 wording.
+2. Duplicate surname legend disambiguation; quiz/clue alt prefix and reveal alt punctuation.
+3. #57 multi-team season aggregation and player-id transfer matching; line history aggregation.
+4. Overtime inference/disclosure; half/quarter regulation notes.
+5. Local snapshot revalidation vs live sync UI distinction + Data Manager link; Data Manager description.
+6. Health endpoint service/readiness/pending-migration fields; `STUDIO_PORT` CSRF trusted origin for alternate local port.
+7. Launcher fixes: batch delayed expansion for `BOOT_PY`; waitress unsupported kwarg removed; actual `server_pid` recorded; bounded health timeout kills process tree; missing DB check before creating empty SQLite; ASCII console messages.
+8. Test robustness: date-dependent M5/M7 expectations made deterministic/current-date aware; M4/M7 tests updated to 90/90 availability with synthetic blocked-cache tests preserved.
+9. `/studio-exports/m8/` static route added.
+
+## Historical milestone checks (preserved)
+
+- M7: 91 passed at M7 commit `e6f9c95`; M7 validation projects 149/150 and 6 ZIPs/30 slides; gallery 1860x4957.
+- M6: 77 passed; 12 ZIPs/45 slides; projects 94-98; gallery 1860x8374.
+- M5.1: 68 passed; 6 projects/25 slides; 25 native + 25 phone inspected.
+- M5: 63 passed; 4 projects/18 slides; 8/8 mobile routes.
+- M4.1: 58 passed; 90 registry 80/2/8 initially; 82/82 renders; 19/20 families (M8 resolves remaining 10 IDs and histogram).
+- M3/M2.2/M1 regression: 6 M3 workflows, projects 2-7, archive, legacy routes and assets preserved; `verify_workspace` only pre-existing R14 gaps.

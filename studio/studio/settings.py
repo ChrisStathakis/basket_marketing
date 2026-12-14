@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 VIDEOS_ROOT = BASE_DIR.parent
@@ -76,6 +77,12 @@ CSRF_TRUSTED_ORIGINS = [
     "http://127.0.0.1:8000",
     "http://localhost:8000",
 ]
+_studio_port = os.environ.get("STUDIO_PORT", "").strip()
+if _studio_port.isdigit() and _studio_port != "8000":
+    CSRF_TRUSTED_ORIGINS.extend([
+        f"http://127.0.0.1:{_studio_port}",
+        f"http://localhost:{_studio_port}",
+    ])
 CSRF_COOKIE_HTTPONLY = False
 SESSION_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"

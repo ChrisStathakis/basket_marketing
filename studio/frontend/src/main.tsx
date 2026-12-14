@@ -653,7 +653,8 @@ function DataManagerPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Data Manager" title="Every number has a source." description="Read-only Catch & Stats synchronization, snapshot status and the checks that protect the editorial output." action={<button className="button primary" disabled={syncing} onClick={sync}>{syncing ? 'Synchronizing…' : 'Sync data'}</button>} />
+      <PageHeader eyebrow="Data Manager" title="Every number has a source." description="Explicit read-only Catch & Stats live synchronization, snapshot status and the checks that protect the editorial output. Refresh validated data in the M7 wizards only re-validates the frozen local snapshot; Sync data here is the explicit live fetch and only affects new projects after validation." action={<button className="button primary" disabled={syncing} onClick={sync}>{syncing ? 'Synchronizing…' : 'Sync data'}</button>} />
+      <div className="m7-sync-distinction"><b>Current action:</b> “Sync data” performs an explicit live read-only fetch from Catch &amp; Stats and writes a new validated snapshot; previous snapshots and all frozen project bundles remain unchanged. The M7 “Refresh validated data (local)” control makes zero external calls.</div>
       {(syncMessage || syncError) && <div className={syncError ? 'warning error' : 'warning'}>{syncError || syncMessage}</div>}
       <div className="metrics-grid">
         <Card label="API" value={<span className={data.api.connected ? 'status ok' : 'status bad'}>{data.api.connected ? 'Connected' : 'Unreachable'}</span>} detail={data.api.base} />

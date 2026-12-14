@@ -1,204 +1,145 @@
-# Catch & Stats API Reference — Studio Use
+# Catch & Stats API Reference - Local Studio and Public Source
 
-The Studio reads the public Catch & Stats API read-only. No production backend or database was modified.
+The Studio reads the public Catch & Stats API read-only. No production backend or database was modified. All Studio mutations are local SQLite only, CSRF-protected where they are POST/PATCH requests.
 
-External base: `https://www.catchandstats.com/api`
-User agent: `CatchStatsStudio/0.1 (local editorial tool)`
-Timeout: 45s, 3 bounded retries, pagination max 30 pages.
+External base: `https://www.catchandstats.com/api`; User-Agent `CatchStatsStudio/0.1 (local editorial tool)`; timeout 45s, 3 retries, pagination cap 30 pages.
 
-## External endpoints used by M1/M2/M3/M4
+## 1. External public endpoints used
 
 | Endpoint | Filters / notes | Use |
 |---|---|---|
-| `GET /teams/seasons/list/` | Returns 11 seasons; `active` and `default_season` flags | Resolve active season dynamically |
-| `GET /teams/team/list/` | `page_size=1000` | Canonical team identity, code and tv_code |
-| `GET /teams/team-season/list/` | `season=<numeric id>` required for historical; current season defaults if omitted | Team pace, PPP, allowed PPP, positional PPP |
-| `GET /players/player-team-season/` | `season=<numeric>`, `min_games`, `min_minutes`, `min_usage`, `page_size=1000` | Player usage/TS and three-point screens |
-| `GET /games/game-list/` | `season=<numeric>`, `is_played=true/false`, `page_size=500` | Authoritative completion flag and fixtures |
-| `GET /games/game-team-list/` | `season=<numeric>`, `page_size=1000` | Scores, quarters, team-game stats, records, form |
-| `GET /players/player-game-stats/` | Supports `player`, `team`, `game`, `game_team`; **not** `season` on production; max page_size 1000 | Not used by M2/M3/M4; future game logs |
+| `GET /teams/seasons/list/` | Returns 11 seasons; active/default flags | Resolve active season dynamically |
+| `GET /teams/team/list/` | `page_size=1000` | Canonical team identities |
+| `GET /teams/team-season/list/` | `season=<id>`, `page_size=1000` | Current/historical team pace, PPP, allowed PPP, positional PPP |
+| `GET /players/player-team-season/` | `season=<id>`, `min_games`, `min_minutes`, `min_usage`, `page_size=1000` | Player season stats and qualification |
+| `GET /games/game-list/` | `season=<id>`, `is_played`, `page_size=500` | Authoritative completion flag and fixtures |
+| `GET /games/game-team-list/` | `season=<id>`, `page_size=1000` | Scores, quarters, team-game stats, OT partials |
+| `GET /analytics/player-team-season-analytics/` | `player_team_season__season=<id>`, `page_size=1000` | Historical analytics (M4.1 `sync_history`) and active-season real `ast_pct`/`usage_pct` (M8 `sync_game_logs`) |
+| `GET /players/player-game-stats/` | Supports `player`, `team`, `game`, `game_team`; **no working `season` filter**; `page_size=1000` | M8 bounded per-game ingestion by `game=<api_id>` only (one request per completed game; cached) |
 
-## Current snapshot (2026-12-13)
+Critical rules: active season resolved dynamically; `is_played` is authoritative; upcoming games never enter performance calculations; percentages have mixed source scales (fractions `ts_pct`, `efg_pct`, `tov_pct`, `orb_pct`, `ft_rate`; 0-100 scale `usage_pct`, `ast_pct`, `oreb_pct`, `drb_pct`, `trb_pct`, shooting percentages); positional PPP values share a team-possession denominator; player min-games flag is source-qualified min-5-GP.
 
-| Object | Count |
-|---|---:|
-| Seasons | 11 |
-| Teams (historical list) | 32 |
-| Current team-season rows | 20 |
-| Current player-season rows | 361 |
-| Current player-season rows with min 5 GP | 277 |
-| Fixtures | 380 |
-| Completed games | 160 |
-| Upcoming games | 220 |
-| Team-game rows | 760 |
+### Current validated snapshot (snapshot #3, 13 Dec 2026, season 2026-2027)
 
-Active season: id 6, `E2026`, `2026-2027`.
-Current validated snapshot: id 3.
+- Seasons 11, teams 32, current team-seasons 20, current player-seasons 361 (277 min-5-GP qualified), games 380 (160 completed / 220 upcoming), team-game rows 760.
+- M8 caches: active analytics 361 rows (361 matched; 295 nonzero `ast_pct`, zero values preserved as real zeros); completed-game player logs 160/160 games, 3,829 raw rows, 3,599 participating rows (230 zero-minute DNP excluded), 311 players with logs; 0 quality issues (points/assists sums equal matching TeamGame rows across all games). Bounded requests: first full `sync_game_logs` run 161 requests total incl. analytics, hard cap 220; cached reruns 0.
+- History: 10 completed seasons 2016-17 through 2025-26; 176 team-seasons; 3,195 player-seasons; active partial season excluded.
 
-## Critical rules
+### Proposed (not deployed) external change
 
-- Resolve the active season dynamically from `active`/`default_season`; never hardcode id 6.
-- `is_played` is the authoritative completion flag. Do not infer completion from `win_status` or zero scores alone.
-- Upcoming games are excluded from every performance calculation.
-- Join `game-team-list` to `game-list` by game id; `game-team-list` includes upcoming zero rows.
-- Team-game rows use the base `Team` id; team-season rows use a separate `TeamSeason` id. Do not mix namespaces.
-- `player-game-stats.team` is a **PlayerTeamSeason** FK, not a base Team FK.
-- Percentages are mixed scale in the API. `ts_pct`, `efg_pct`, `tov_pct`, `orb_pct`, `ft_rate` are fractions; `usage_pct`, `ast_pct`, `oreb_pct`, `drb_pct`, `trb_pct`, and shooting percentages are on a 0–100 scale.
-- Positional PPP values sum to team PPP in most rows; use total PPP for efficiency and the three-position sum for positional shares. The sync quality gate flags differences.
-- Player min-games is exposed as the source's `qualified_min_games` flag (min 5 GP), not as an arbitrary games count.
+The public `player-game-stats` endpoint lacks a season query filter; M8 does not require an external backend change and uses bounded per-game cached reads. A future additive backend filter proposal remains documentation only; no external backend was modified.
 
-## Proposed season filter for `player-game-stats` (not deployed)
-
-The local backend view (`players/api/views.py`) currently has:
-
-```python
-filterset_fields = ['player', 'team', 'game', 'game_team']
-```
-
-A proposed additive filter set (no schema migration) would add:
-
-```python
-class PlayerGameStatsFilter(d_filters.FilterSet):
-    season = d_filters.NumberFilter(field_name='game__season')
-    season_id = d_filters.CharFilter(field_name='game__season__season_id')
-    is_played = d_filters.BooleanFilter(field_name='game__is_played')
-    min_minutes = d_filters.NumberFilter(field_name='time_played', lookup_expr='gte')
-    date_from = d_filters.DateFilter(field_name='game__date_played', lookup_expr='gte')
-    date_to = d_filters.DateFilter(field_name='game__date_played', lookup_expr='lte')
-    player__in = d_filters.BaseInFilter(field_name='player')
-    team__in = d_filters.BaseInFilter(field_name='team')
-
-    class Meta:
-        model = PlayerGameStats
-        fields = ['player', 'team', 'game', 'game_team']
-```
-
-Add `OrderingFilter` with a deterministic `id` tie-breaker, `select_related('player__position', ...)`, serializer audit fields (`season_id`, `game_date`) and tests. Roll out to staging first, gate the Studio behind a config flag and retain the per-game-team fallback. **No external backend change was made in M1, M2, M3 or M4.**
-
-## Local Studio API — M3 project workflows
-
-Base: `http://127.0.0.1:8000`
-All mutations require the Django CSRF cookie/header (`X-CSRFToken`). Projects and exports are local.
+## 2. Health and readiness
 
 | Method / path | Purpose |
 |---|---|
-| `GET /studio-api/v1/m3/templates/` | Six template definitions and control schemas |
-| `GET /studio-api/v1/m3/options/` | Current validated options: teams, players, weeks/confirmed fixtures, metrics, data status and API connectivity |
-| `GET /studio-api/v1/m3/projects/` | List saved projects |
-| `POST /studio-api/v1/m3/projects/` | Create a project from `{template_key}`; freezes the current bundle |
-| `GET /studio-api/v1/m3/projects/<id>/` | Full project: saved config/copy/captions, evidence summary, exports, options, stale state |
-| `POST /studio-api/v1/m3/projects/<id>/save/` | Persist `{name, config, headline, subtitle, captions, auto_captions}`; recomputes evidence |
-| `POST /studio-api/v1/m3/projects/<id>/preview/` | Render a draft without saving; returns HTML, compact evidence, suggestions, captions and custom flags |
-| `POST /studio-api/v1/m3/projects/<id>/export/` | Save the draft, render the same HTML, screenshot 1080×1350, write a unique PNG + 390×488 preview + HTML, record a `ProjectExport` |
-| `GET /studio-api/v1/m3/exports/` | All M3 project exports with PNG/phone URLs and project/snapshot metadata |
-| `GET /studio/render/<id>/` | Full-size server-rendered preview of the saved project |
-| `GET /studio-exports/m3/<path>` | Serve M3 PNGs, phone previews and saved HTML |
+| `GET /health/` or `GET /studio-api/v1/health/` | `{"ok": db_ok, "service": "catch-stats-studio", "ready": db_ok && !error && pending_migrations==0, "database": {"ok", "error", "pending_migrations"}, "snapshot": {...} or null, "season", "timezone": "Europe/Athens"}`. Used by the Windows launcher to detect already-running Studio and database readiness. |
 
-## Local historical cache - M4.1
-
-Historical calculations use a bounded local import, not page-time scraping:
-
-```powershell
-.\.venv\Scripts\python.exe studio\manage.py sync_history
-.\.venv\Scripts\python.exe studio\manage.py sync_history --seasons 4,5
-```
-
-- Completed seasons: 2016-17 through 2025-26 (10 seasons).
-- Four source datasets per season: team-season list, team-game list, player-team-season list and player-team-season analytics.
-- First run: 40 bounded requests, page size 1000, 3 retries, 0.2s spacing and a page cap.
-- Raw JSON cache: `data/history/raw/` (gitignored); repeated runs reuse it unless `--refresh`.
-- Normalized rows: 176 historical team-seasons and 3,195 historical player-seasons in the existing tables.
-- The active 2026-27 season is excluded from historical aggregates.
-- No player game logs are mass-requested. The 7 ingestion blockers remain visible until a bounded game-log ingestion path is added.
-
-## Local Studio API - M4 ideas and discovery
-
-Base: `http://127.0.0.1:8000`
-All POST mutations are CSRF-protected. Reads use the frozen local bundle; no external retrieval is triggered by these endpoints.
+## 3. M1-M2/M3 API
 
 | Method / path | Purpose |
 |---|---|
-| `GET /studio-api/v1/m4/ideas/` | Library with exact counts, chart taxonomy, render-matrix path and filtered results. Query: `q`, `series`, `chart_type`, `entity`, `status` (`available`, `partial`, `blocked`, `missing_source`, `missing_ingestion`, `implementation_gap`), `favorite=1`, `custom=1`, `offset`, `limit` |
-| `GET /studio-api/v1/m4/ideas/<id>/` | Idea detail with fresh evidence, default config, history, favorite state and create/preview availability |
-| `POST /studio-api/v1/m4/ideas/<id>/preview/` | Render a draft from `{config}` with the shared renderer; returns HTML, public evidence, captions, status, reason and normalized config |
-| `POST /studio-api/v1/m4/ideas/<id>/favorite/` | Toggle favorite; returns `{favorite}` |
-| `POST /studio-api/v1/m4/ideas/<id>/duplicate/` | Create a custom idea from `{title, description?}`; inherits the base calculation, chart and data status; custom IDs start at 1001 |
-| `POST /studio-api/v1/m4/ideas/<id>/create/` | Create a snapshot-bound project from `{name?, config?}`; returns project editor/preview URLs. Blocked evidence returns 422 |
-| `POST /studio-api/v1/m4/ideas/<id>/open/` | Record an open activity (30-minute dedupe) |
-| `GET /studio-api/v1/m4/discovery/` | Weighted candidate ranking. Query: `series`, `limit`, `include_saved=1` |
-| `POST /studio-api/v1/m4/discovery/<id>/save/` | Save candidate as favorite and record `saved_candidate` |
-| `POST /studio-api/v1/m4/discovery/<id>/dismiss/` | Record a dismissal (14-day suppression) |
-| `GET /studio-api/v1/m4/matrix/` | 90-row status matrix plus attached render-matrix counts when an export exists |
+| `GET /studio-api/v1/dashboard/` | Snapshot/API status, counts, next week fixtures, warnings, prototypes |
+| `POST /studio-api/v1/sync/` | Explicit Data Manager live sync (read-only external fetch + new validated snapshot; CSRF-protected) |
+| `GET /studio-api/v1/sync/status/` | Last sync run and snapshot |
+| `GET /studio-api/v1/seasons/`, `/teams/`, `/players/`, `/games/` | Read local normalized data |
+| `GET /studio-api/v1/assets/`, `/settings/`, `/prototypes/`, `/matchups/selection/` | Legacy/asset/status helpers |
+| `GET /studio-api/v1/m3/templates/`, `/options/` | Six templates and active options |
+| `GET/POST /studio-api/v1/m3/projects/`; `GET /m3/projects/<id>/`; `POST .../save/`, `/preview/`, `/export/` | M3 project workflow; `GET /m3/exports/`; `GET /studio/render/<id>/` |
+| `GET /studio-exports/m3/<path>` | Serve M3 exported PNG/phone/HTML |
 
-### M4 ranking and status rules
+## 4. M4/M4.1/M8 ideas and discovery API
 
-- Weights are exactly distinctiveness 0.30, reliability 0.20, novelty 0.20, timeliness 0.15, visual clarity 0.15.
-- Dismissal suppresses for 14 days; creation for 7 days; previews/views reduce novelty for 3 days; saved items are hidden unless `include_saved=1`.
-- Candidate responses include `scores`, `weights`, `total`, per-component `explanations`, `summary`, `saved`, `suppressed` and `open_url`.
-- Availability values are `available`, `partial`, `blocked_missing_source`, `blocked_missing_ingestion` or `blocked_implementation_gap`.
-- Current M4.1 build: **80 available, 2 partial, 1 missing source, 7 missing ingestion, 0 absent calculators**.
-- `blocked_missing_source` means the requested source field/split does not exist. `blocked_missing_ingestion` means upstream data exists but is not safely ingested/cached. These are reported separately.
-- Custom ideas are duplicates of canonical calculations with their own title/lineage; they never invent a new metric.
-- Idea projects use `template_key="idea:<id>"` and the normal M3 project APIs for save, preview, export and render.
-- Export filename segments are sanitized for Windows (`idea:1` → `idea_1`).
-- #84/#85 accept `reveal_answer` boolean config. Default hides the answer behind a `<details>` reveal; `true` renders the answer directly. A single PNG cannot contain both question and answer.
-- Historical ideas use imported completed seasons and completed-season labels; the active partial season is excluded.
-- Historical ingestion is a separate bounded command, not a synchronous API read: `manage.py sync_history`. It uses the public team-season, team-game, player-season and player-season analytics lists, caches raw JSON under `data/history/raw/`, and writes normalized historical rows. The API itself reads only the local frozen bundle.
+| Method / path | Purpose |
+|---|---|
+| `GET /studio-api/v1/m4/ideas/` | 90-idea library with counts, chart types, filtered results. Query `q`, `series`, `chart_type`, `entity`, `status` (`available`, `partial`, `blocked`, `missing_source`, `missing_ingestion`, `implementation_gap`), `favorite`, `custom`, `offset`, `limit` |
+| `GET /studio-api/v1/m4/ideas/<id>/` | Idea detail with current evidence/config/status/history/favorite |
+| `POST /studio-api/v1/m4/ideas/<id>/preview/` | Preview `{config}`; blocked/unavailable evidence returns available=false |
+| `POST /studio-api/v1/m4/ideas/<id>/favorite/` | Toggle favorite |
+| `POST /studio-api/v1/m4/ideas/<id>/duplicate/` | Duplicate as custom idea inheriting calculation/chart (IDs 1001+) |
+| `POST /studio-api/v1/m4/ideas/<id>/create/` | Create snapshot-bound idea project; returns 422 with reason if evidence unavailable (e.g., synthetic bundle missing game logs) |
+| `POST /studio-api/v1/m4/ideas/<id>/open/` | Record open activity |
+| `GET /studio-api/v1/m4/discovery/` | Weighted evidence ranking (30/20/20/15/15) with suppression |
+| `POST /studio-api/v1/m4/discovery/<id>/save/`, `/dismiss/` | Favorite/save candidate or 14-day dismiss |
+| `GET /studio-api/v1/m4/matrix/` | Matrix rows/counts; attaches latest render matrix counts from newest M8 audit or M4 matrix |
+| `GET /studio-exports/m8/<path>` | Serve M8 audit/gallery/QA artifacts |
 
-### Response policy
+M8 status: **90 available, 0 partial, 0 missing source, 0 missing ingestion, 0 implementation gaps**. Cache-dependent ideas return honest `blocked_missing_ingestion` if caches are absent; #32 falls back with `partial` status only when active analytics cache is absent.
 
-- A project stores a frozen `data_bundle` and a `config`; previews and exports read that bundle, not the current global snapshot.
-- A new global snapshot does not rewrite saved projects. `GET /projects/<id>/` reports `stale.snapshot_changed` and the current/project snapshot ids.
-- `claims_stale` is set when custom copy is saved after the evidence signature changed. The UI shows a warning and offers evidence-copy reset and caption regeneration.
-- Export blocked states return HTTP 422 with the evidence warning or layout error; no fake `ProjectExport` row is created.
-- Export files always receive a new timestamped filename. Previous exports are retained.
-- Public graphics intentionally omit snapshot ids and internal validation terminology; those details live in project/export metadata.
-- M4 blocked ideas return their missing-data reason. They never fall back to a generic chart or another metric.
-- M4 preview/create use the frozen bundle and the shared M3 renderer. Discovery and matrix responses are cached for 300 seconds and invalidated by snapshot/custom-idea changes.
-- Canonical registry rows live in `studio/content/idea_registry.json`; `manage.py sync_idea_registry` refreshes them from `data/social-series.html` without deleting custom ideas.
+## 5. M5 API - dashboard, matchups, projects, carousels
 
-## Local Studio API - M5 dashboard, matchups, posts and carousels
-
-All M5 reads use the frozen local bundle. Mutations are local SQLite only.
+All reads use the frozen local bundle; mutations are local SQLite only.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /studio-api/v1/m5/dashboard/` | Real API/snapshot status, next Athens week, discoveries, favorites, recent projects and actions. |
-| `GET /studio-api/v1/m5/matchups/?week_start=YYYY-MM-DD` | Selectable weeks, deduplicated confirmed fixtures, suggestions, component scores, effective weights, unplaced games. |
-| `GET /studio-api/v1/m5/matchups/<game_id>/analysis/` | Records, pace, efficiency, shooting, rebounding, ball control, positions, key players, form, splits, quarters and verified H2H. |
-| `POST /studio-api/v1/m5/matchups/<game_id>/open/` | Create a Sunday single project for the selected game. Body: `{"template_key": "team_matchup"}` (or `positional_matchup`, `recent_form`). |
-| `POST /studio-api/v1/m5/carousels/` | Create a Wednesday or Sunday carousel, or a single image. Body: `series`, optional `idea_id`, `game_ids`, `single`, `design`, `name`. |
-| `GET /studio-api/v1/m5/projects/<id>/` | Unified single/carousel project, ordered slides, evidence, previews, revisions, exports and options. |
-| `POST /studio-api/v1/m5/projects/<id>/save/` | Save a single or carousel. `autosave: true` records an autosave revision and skips preview payloads. |
-| `POST /studio-api/v1/m5/projects/<id>/preview/` | Single-post live preview with config, design, headline and subtitle. |
-| `POST /studio-api/v1/m5/projects/<id>/preview-slide/` | One unsaved carousel slide preview. Body includes `slide`, `index`, `total`, `design`. |
-| `POST /studio-api/v1/m5/projects/<id>/preview-sequence/` | Ordered sequence preview for all or draft slides. |
-| `POST /studio-api/v1/m5/projects/<id>/duplicate/` | Duplicate the frozen project and slide evidence. |
-| `POST /studio-api/v1/m5/projects/<id>/rename/` | Rename and create a revision. |
-| `GET /studio-api/v1/m5/projects/<id>/revisions/` | Revision ledger. |
-| `POST /studio-api/v1/m5/projects/<id>/revisions/<revision_id>/restore/` | Explicit restore; creates a restore revision. |
-| `GET /studio-api/v1/m5/projects/<id>/update-data/diff/` | Snapshot and per-slide before/after diff. Does not mutate. |
-| `POST /studio-api/v1/m5/projects/<id>/update-data/apply/` | Confirm update with `expected_snapshot_id`; preserves manual copy and locked slides, warns on unsupported evidence. |
-| `POST /studio-api/v1/m5/projects/<id>/regenerate/` | Regenerate selected or all unlocked chart slides; locked slides retained. |
-| `POST /studio-api/v1/m5/projects/<id>/slides/new/` | Add text/chart/quiz slide. A quiz idea creates a question + separate reveal pair. |
-| `POST /studio-api/v1/m5/projects/<id>/slides/<slide_id>/template/` | Change a slide template or text-slide kind. |
-| `POST /studio-api/v1/m5/projects/<id>/export/` | Save the draft and render ordered 1080?1350 PNG, 390?488 phone PNG and HTML files. |
-| `GET /studio-api/v1/m5/projects/<id>/render/?slide_id=...` | Full-size HTML for one saved slide/single. |
+| `GET /studio-api/v1/m5/dashboard/` | API/snapshot status, next Athens week, discoveries, favorites, recent projects/actions |
+| `GET /studio-api/v1/m5/matchups/?week_start=YYYY-MM-DD` | Selectable weeks, deduped fixtures, suggestions, weighted ranking, unplaced games |
+| `GET /studio-api/v1/m5/matchups/<game_id>/analysis/` | Records, pace, efficiency, shooting, rebounding, ball control, positions, key players, form, home/road splits, quarters (regulation) and verified H2H |
+| `POST /studio-api/v1/m5/matchups/<game_id>/open/` | Create Sunday single project (`team_matchup`, `positional_matchup`, `recent_form`) |
+| `POST /studio-api/v1/m5/carousels/` | Create Wednesday/Sunday carousel or single image (`series`, `idea_id`, `game_ids`, `single`, `design`, `name`, `config`) |
+| `GET /studio-api/v1/m5/projects/<id>/` | Unified single/carousel project with slides, previews, revisions, exports, options, stale state |
+| `POST .../save/`, `/preview/`, `/preview-slide/`, `/preview-sequence/` | Save/autosave, single preview, slide preview, sequence preview |
+| `POST .../duplicate/`, `/rename/`, `/regenerate/`, `/slides/new/`, `/slides/<slide_id>/template/` | Project/slide editing actions; regeneration retains locked slides |
+| `GET .../revisions/`; `POST .../revisions/<revision_id>/restore/` | Revision ledger and explicit restore |
+| `GET .../update-data/diff/`; `POST .../update-data/apply/` | Explicit snapshot/evidence diff and confirm update |
+| `POST .../export/`; `GET .../render/` | Legacy M5 ordered PNG/phone/HTML export and full-size HTML |
 
-### M5 semantic guarantees
+## 6. M6 API - copy, exports, calendar
 
-- `#84`/`#85` question slides contain no answer in JSON, HTML or captions; the separate reveal slide is the only answer location.
-- Matchup ranking nominal weights are 30/25/20/15/10. Missing components are removed and effective weights renormalized. Verified history requires a current-season H2H row.
-- Tip time is not normalized; `time_label` is `Time TBC`. Undated or incomplete games are returned as `unplaced`, never inserted into a week.
-- Data updates preserve frozen bundles until explicit Confirm. A pre-update revision stores the old bundle for exact restore.
-- Export sequences use a new sequence id/filename; previous exports are never overwritten.
-- Dashboard, matchup and preview reads do not modify the external Catch & Stats backend.
+| Method / path | Purpose |
+|---|---|
+| `GET /studio-api/v1/m6/projects/` | Project search/filter/list with status/planned/history metadata |
+| `POST .../projects/<id>/status/` | Manual status change (Draft/In Review/Ready/Exported/Published/Archived) |
+| `POST .../projects/<id>/schedule/` | Manual planned date assignment/removal in Europe/Athens; returns conflict warnings |
+| `POST .../projects/<id>/archive/`, `/restore/`, `/duplicate/` | Reversible archive, restore, duplicate |
+| `GET .../projects/<id>/history/` | Project + export + revision history |
+| `GET/POST .../projects/<id>/copy/`, `POST .../copy/generate/`, `POST .../copy/save/` | Read copy/validation/suggestions/stale review; deterministic generation; save manual copy fields |
+| `POST .../projects/<id>/preview/` | Preview format (`native`/`square`/`story`) with optional draft config/design/copy |
+| `POST .../projects/<id>/export/` | Export package `{format, include_evidence_csv, save_payload?}`; validates copy/claims/layout and writes unique version/ZIP |
+| `GET .../m6/exports/` | Export history filters (`project_id`, `series`, `format`, `status`) |
+| `GET .../m6/exports/<version_id>/` | Version detail |
+| `POST .../m6/exports/<version_id>/retry/` | Safe retry creating a new version linked to failed version |
+| `GET .../m6/exports/<version_id>/download/` | Download completed ZIP |
+| `GET .../m6/calendar/` | Athens week/month calendar (`view=week|month`, `date`, `series`), upcoming slots, unscheduled projects, conflicts |
+| `POST .../m6/conflicts/dismiss/` | Persist dismissal of a calendar conflict key |
+| `GET /studio-exports/m6/<path>` | Serve M6 export files/ZIPs/galleries |
 
-### M5 test/gallery commands
+## 7. M7 API - on-demand generation
+
+| Method / path | Purpose |
+|---|---|
+| `GET /studio-api/v1/m7/data-status/?refresh=0|1` | Local validated snapshot status. `refresh=1` re-validates local bundle only (0 external calls; fallback `offline_fallback` on failure). Includes `live_sync: {path: "/data", action: "Sync data", label, description}` distinguishing local revalidation from Data Manager live sync |
+| `GET /studio-api/v1/m7/wednesday/candidates/?refresh=0|1&target_date=YYYY-MM-DD` | Evaluate all 60 Wednesday ideas, exclude blocked, label partial, suppress repeats, rank up to 5 distinct candidates with preview HTML/key figures/sample/filters/source/reason |
+| `POST /studio-api/v1/m7/preview/` | Preview concept `{idea_id, config}`; quiz answers stripped/hidden until reveal |
+| `GET /studio-api/v1/m7/sunday/workbench/?publication_sunday=YYYY-MM-DD&refresh=0|1` | Publication Sunday -> following Athens Monday-Sunday window; 18 selectable weeks incl. double rounds/empty; verified fixtures/exclusions; M5-ranked suggestions up to 3 |
+| `POST /studio-api/v1/m7/sunday/angles/` | Evaluate all 30 concepts per selected confirmed fixture `{publication_sunday, game_ids[], refresh?}`; returns per-fixture concepts, primary/complementary recommendations and counts |
+| `POST /studio-api/v1/m7/jobs/` | Create generation job `{series, idempotency_key, request}`. Same key + same request returns existing job (`created:false`); same key + different request 409; duplicate-safe |
+| `GET /studio-api/v1/m7/jobs/<id>/` | Job status/stage/progress/result/project/error |
+| `POST /studio-api/v1/m7/jobs/<id>/run/` | Execute queued/failed job synchronously; creates editable Draft only on validation pass; cancellation cleans partial draft |
+| `POST /studio-api/v1/m7/jobs/<id>/cancel/` | Cancel queued job or request cancellation at checkpoints |
+| `POST /studio-api/v1/m7/jobs/<id>/retry/` | Reset failed/cancelled job for same idempotency key; completed job returns existing project |
+
+## 8. Local CLI commands (M4.1/M8)
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest studio/tests/test_m5.py -q
-.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery
+.\.venv\Scripts\python.exe studio\manage.py sync_data --json     # explicit live snapshot sync (same as Data Manager)
+.\.venv\Scripts\python.exe studio\manage.py sync_history         # bounded cached completed-season history
+.\.venv\Scripts\python.exe studio\manage.py sync_game_logs       # bounded cached active analytics + completed-game player logs (default max 220 requests)
+.\.venv\Scripts\python.exe studio\manage.py sync_game_logs --limit 5 --delay 0.1
+.\.venv\Scripts\python.exe studio\manage.py sync_idea_registry   # regenerate canonical registry JSON + ContentIdea rows
+.\.venv\Scripts\python.exe studio\manage.py export_m8_audit      # M8 90-ID audit matrix + 90 renders + gallery + summary
+.\.venv\Scripts\python.exe studio\manage.py export_m7_gallery --reuse-exports
+.\.venv\Scripts\python.exe studio\manage.py export_m6_gallery    # preserved M6 gallery command
+.\.venv\Scripts\python.exe studio\manage.py verify_workspace
 ```
 
-Gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`, `gallery.png`, `manifest.json`.
+`sync_game_logs` options: `--season <api_id>`, `--refresh`, `--delay`, `--max-requests` (hard bound), `--limit`, `--no-db`. Raw cache under gitignored `data/history/game_logs/`; report includes `requests_made`, `truncated`, `quality_issues`, `analytics` match counts, `db_rows`. `export_m8_audit` options: `--out-dir`, `--no-render`; writes `matrix.json`, `matrix.csv`, `summary.json`, `renders/`, `gallery.html`, `M8_audit_gallery_<date>.png`.
+
+## 9. Response and safety policy
+
+- A project stores frozen `data_bundle`; previews/exports read that bundle, never current global data.
+- New global snapshots/syncs do not rewrite saved projects; project detail reports stale snapshot/signature state.
+- Public copy validation blocks M6 export on unsupported contract/claims; quiz answers stay hidden pre-reveal; retry/export errors record failed versions with no fake ZIP/PNG.
+- Export filenames are unique and Windows-safe; previous exports are retained.
+- M7 data refresh never makes external calls; explicit live sync remains Data Manager `POST /studio-api/v1/sync/`.
+- No publishing, deployment, external scheduling, credentials exposure or external backend changes.

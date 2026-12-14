@@ -78,6 +78,8 @@ def test_dashboard_api_is_real_and_connects_discovery_projects_and_fixtures(bund
     idea = ContentIdea.objects.get(permanent_id=3)
     IdeaFavorite.objects.create(idea=idea)
 
+    from datetime import date
+    monkeypatch.setattr(m5_api, "next_week_range", lambda: (date(2026, 12, 14), date(2026, 12, 20)))
     response = Client().get("/studio-api/v1/m5/dashboard/")
     assert response.status_code == 200, response.content
     payload = response.json()
@@ -92,7 +94,7 @@ def test_dashboard_api_is_real_and_connects_discovery_projects_and_fixtures(bund
     assert any(row["id"] == project.id for row in payload["recent_projects"])
     assert payload["actions"]["sunday_matchups"] == "/matchups"
 
-    matchups = Client().get("/studio-api/v1/m5/matchups/")
+    matchups = Client().get("/studio-api/v1/m5/matchups/?week_start=2026-12-14")
     assert matchups.status_code == 200, matchups.content
     match_payload = matchups.json()
     assert match_payload["week"]["start"] == "2026-12-14"

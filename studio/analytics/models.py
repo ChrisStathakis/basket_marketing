@@ -151,6 +151,36 @@ class TeamGame(models.Model):
         return f"{self.team} @ {self.game_id}"
 
 
+class PlayerGameLog(models.Model):
+    """One exact player-game box score row from the public read-only API.
+
+    Only completed current-season games are ingested by the bounded cached
+    ``sync_game_logs`` command. Frozen project bundles never change when this
+    layer refreshes.
+    """
+
+    api_id = models.IntegerField(unique=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="player_game_logs")
+    game_team = models.ForeignKey(TeamGame, null=True, blank=True, on_delete=models.SET_NULL, related_name="player_game_logs")
+    player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="game_logs")
+    player_season = models.ForeignKey(PlayerTeamSeason, on_delete=models.CASCADE, related_name="game_logs")
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="player_game_logs")
+    season = models.ForeignKey(Season, on_delete=models.CASCADE, related_name="player_game_logs")
+    date_played = models.DateField(null=True, blank=True)
+    stats = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["game__date_played", "game_id", "api_id"]
+        indexes = [
+            models.Index(fields=["season", "date_played"]),
+            models.Index(fields=["player_season", "game"]),
+        ]
+
+    def __str__(self):
+        return f"{self.player} · {self.game}"
+
+
 class SyncRun(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)

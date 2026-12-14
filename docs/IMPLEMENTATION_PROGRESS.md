@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
-Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M7 - On-Demand Wednesday & Sunday Generation (Phase 13) - complete, awaiting review**
-Current phase: **Generate Wednesday Content / Generate Sunday Preview workflows, 60/30 concept evaluation, repeat suppression, fixture verification and angle selection, editable Drafts with validation, progress/retry/cancellation and M6 ZIP integration**
-Next action: **User review of M7. M8 has not started; do not begin M8 or later scope until review.**
+Last updated: 2026-12-15 (Europe/Athens)
+Current milestone: **M8 - Final QA, 90-Idea Audit and Windows Packaging (Phases 14-15) - complete, awaiting final review**
+Current phase: **Independent metric/90-ID availability-rendering audit, full browser/export/launcher QA, Windows install/start launchers, documentation refresh and final M1-M8 acceptance review**
+Next action: **Final user review of M8 and the M1-M8 acceptance verdict in `docs/M8_REVIEW.md`. No new milestone or external action was started; M8 is a hard stop.**
 
 ## Completion summary
 
@@ -13,20 +13,48 @@ Next action: **User review of M7. M8 has not started; do not begin M8 or later s
 | M2.2 — final visual polish | Approved by user | 12 / 12 |
 | M3 — Phase 4A functional MVP | Complete and approved | 6 / 6 workflows + cross-cutting checks |
 | M4 — Phases 4B–6 | Reviewed; gaps addressed in M4.1 | 90-row registry, chart engine, discovery, project integration |
-| M4.1 - data integrity/mobile | Reviewed; M5 preserves its states | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
+| M4.1 - data integrity/mobile | Historical; gaps closed in M8 | M4.1 baseline 80 available, 2 partial, 8 blocked; M8 resolves all 10 rechecked IDs to 90/90 available with supported cached data |
 | M5 - Phases 7-9 | Frozen at `8cee874`; M5.1 fixes applied on top | Dashboard, Matchup Center, Full Post Creator, Carousel Builder, ordered exports |
-| M5.1 - Editorial quality/storytelling | Complete, awaiting review | Generator-driven stories, clean copy, quiz hiding/explained reveal, Sunday order/angles, 6 isolated projects, 25 slides |
-| M6 - Phases 10-12 | Complete, awaiting review | Copy studio/validation, Export Center with native/square/story ZIP packages, local workflow/Athens calendar, 5 validation projects, 12 packages / 45 slides |
-| M7 - Phase 13 | Complete, awaiting review | On-demand Wednesday/Sunday generation, 60/30 concept evaluation, repeat suppression, fixture/angle workflows, 2 validation drafts, 6 packages / 30 slides |
-| Full roadmap M1-M8 | 7 / 8 milestones | M7 complete awaiting review; M8 not started |
+| M5.1 - Editorial quality/storytelling | Complete | Generator-driven stories, clean copy, quiz hiding/explained reveal, Sunday order/angles, 6 isolated projects, 25 slides |
+| M6 - Phases 10-12 | Complete | Copy studio/validation, Export Center with native/square/story ZIP packages, local workflow/Athens calendar, 5 validation projects, 12 packages / 45 slides |
+| M7 - Phase 13 | Complete at `e6f9c95` | On-demand Wednesday/Sunday generation, 60/30 concept evaluation, repeat suppression, fixture/angle workflows, 2 validation drafts, 6 packages / 30 slides |
+| M8 - Phases 14-15 | Complete, awaiting final review | 90/90 ideas available/rendered, independent metric audit, browser/ZIP/launcher QA, Windows install/start launchers, documentation refresh |
+| Full roadmap M1-M8 | 8 / 8 milestones | M7 baseline `e6f9c95`; M8 local commit on top; awaiting final user review; nothing pushed |
 
+## M8 exact state
+
+| Check | Count / result |
+|---|---:|
+| Canonical ideas registered | **90** (60 Wednesday / 30 Sunday) |
+| Availability | **90 available full** / **0 partial** / **0 blocked** / **0 implementation gaps** |
+| M4.1 blocked/partial IDs rechecked and resolved | **10** (#15, #16, #32, #35, #51, #52, #55, #56, #57, #78) |
+| M8 audit renders | **90 / 90** at 1080x1350 + 90 phone-width 390x488 previews + 90 HTML; 0 overflow, 0 clipped SVG text, 0 banned public-copy, 0 render failures |
+| Chart families accessible | **20 / 20** (19 renderer functions, 17 base primitives, 3 alternates); ORTG-vs-DRTG scatter violations 0 |
+| Backend tests | **102 passed** (M8 adds 10 in `test_m8.py`; test_m4 21; test_m5 5; test_m6 9; test_m7 14) |
+| Django checks / pending migrations | 0 issues / none (new migration `analytics.0002_playergamelog`) |
+| Frontend typecheck / build | pass / pass |
+| Browser QA | full fresh Wednesday/Sunday flows; 10 QA scenarios; 0 normal console errors (1 expected synthetic 503); 0 broken images; 12/12 mobile routes 390px no overflow; 28 screenshots |
+| Validation ZIP audit | **18 / 18** ZIPs / **75 slides** (projects 94-97, 149-150 x native/square/story; project 98 preserved with 0 exports) passed CRC/order/dimensions/captions/alt/public validation/quiz pre-reveal |
+| Player log ingestion | 160/160 completed games; 3,829 raw rows; 3,599 participating rows (230 zero-minute DNP excluded); 311 players; 0 quality issues; 161 bounded first-run requests; cached rerun 0 requests |
+| Active analytics ingestion | 361 rows; 361 matched; 295 nonzero ast_pct; zeros preserved as real zeros |
+| Windows launcher verification | isolated clean workspace with spaces: install exit 0; relaunch/reuse same PID; stop/restart persistence; safe DB backup; port-conflict/missing-venv/missing-DB errors exit 1 actionable |
+| Temp browser projects cleaned | 161-164 removed; validation projects 94-98, 149-150 preserved untouched |
+
+### M8 changes
+
+- **Phase 14 data/audit:** added `PlayerGameLog` model + `sync_game_logs` bounded cached ingestion (active-season analytics + one request per completed game with quality reconciliation); bundle now carries exact `player_game_logs` and center three-attempt rate history; resolved #15/#16/#32/#35/#51/#52/#55/#56/#57/#78 with real supported data; kept honest missing-cache blocks (tested synthetically); added `export_m8_audit` producing machine-readable matrix JSON/CSV + 90 renders + gallery + summary; independent metric verification tests in `test_m8.py` (PPP/positional denominators, shooting totals, quarter/OT reconciliation, rolling form, transfers, history, fixtures/dedup/Athens dates/double rounds, filters, ORTG/DRTG guard).
+- **Phase 14 UI/QA:** clearly separated local snapshot revalidation (0 external calls) from explicit live sync in M7 wizards and Data Manager with direct `Data Manager - Live sync ->` path; fixed ranked-bar fills, line-series edge/final label clipping, slope label margins, duplicate surname line labels, #78 wording, quiz/clue alt prefix; verified full fresh Wednesday/Sunday flows, editing/copy/locks/regeneration/revisions/save/reopen/calendar/export/ZIP re-download, 10 QA scenarios, quiz leak safety, empty week, failure/retry/cancellation/duplicate prevention, mobile 390px and legacy routes.
+- **Phase 15 Windows packaging:** root `install_studio.bat` and `start_studio.bat`; helpers `tools/install_studio.py`, `tools/start_studio.py`, `tools/serve_studio.py`; pinned pip/npm deps, isolated `.venv`, npm ci/typecheck/build, Playwright Chromium verification, SQLite online backup before migrations, Django checks/migrate --check; loopback-only waitress start, prerequisite/database readiness, bounded health check, already-running reuse, actionable port-conflict/missing-dependency errors, default-browser open, runtime PID/log metadata; health endpoint adds `service`, `ready`, `database.pending_migrations`; alternate local port CSRF trust via `STUDIO_PORT`.
+- **Docs:** rewrote README, added INSTALLATION, USER_GUIDE, CONTENT_LIBRARY, TEMPLATE_GUIDE, BACKUP_RESTORE, refreshed DESIGN_SYSTEM, ARCHITECTURE, API_REFERENCE, METRIC_DICTIONARY, KNOWN_LIMITATIONS, TEST_REPORT and this progress file; added final `docs/M8_REVIEW.md` with M1-M8 acceptance matrix and readiness verdict.
 
 ## M5 exact state
+
+> Historical M5 baseline table (superseded for current counts by M6/M7/M8 sections above).
 
 | Check | Count / result |
 |---|---:|
 | Registered canonical ideas preserved | **90** |
-| Availability preserved | **80 available ? 2 partial ? 8 blocked ? 0 absent calculators** |
+| Availability preserved | **80 available / 2 partial / 8 blocked / 0 absent calculators** (M5 baseline; M8 current: 90/0/0/0) |
 | Matchup weeks selectable | **18** Monday?Sunday windows, including empty weeks |
 | Wednesday default carousel | **5 slides** (flexible; quiz pair adds a reveal) |
 | Sunday default carousel | **cover + 2 slides per game + closing** |
@@ -320,61 +348,67 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 - M5 baseline gallery projects 23-26 and M5.1 isolated projects 72-77 remain for review; M5.1 temp browser/validation projects and their exports were cleaned.
 - M6 isolated validation projects 94-98 and their 12 export versions remain for review; temporary browser projects/copies and their exports were cleaned afterward (test export artifacts are cleanup-isolated).
 - M7 isolated validation projects 149-150 and their 6 export versions remain for review; temporary browser projects 155-156 and their jobs/exports were cleaned; synthetic edge fixtures live only inside `test_m7.py`.
-- `data/history/raw/` is local, gitignored cache.
+- M8 temporary browser/retry projects 161-164 and their jobs/exports were cleaned after QA; validation projects 94-98, 149-150 and 18 export versions / 75 slides remain unchanged and were independently re-audited. M8 browser evidence: `data/exports/m8/M8_2026-12-14_qa/` (`browser_validation.json`, `zip_audit.json`, `launcher_verification.json`, 28 screenshots).
+- M8 audit machine-readable matrix/gallery: `data/exports/m8/M8_2026-12-15_audit/` (`matrix.json`, `matrix.csv`, `summary.json`, 90 renders + 90 phone previews + 90 HTML, `gallery.html`, `M8_audit_gallery_2026-12-15.png`).
+- `data/history/raw/` and `data/history/game_logs/` are local, gitignored caches; `data/backups/` and `data/runtime/` are local/gitignored launcher artifacts.
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **91 passed** |
-| `test_m4.py` | **20 passed** |
+| `pytest -q` | **102 passed** |
+| `test_m4.py` | **21 passed** |
 | `test_m5.py` | **5 passed** |
 | `test_m51.py` | **5 passed** |
 | `test_m6.py` | **9 passed** |
 | `test_m7.py` | **14 passed** |
-| `manage.py export_m7_gallery` | 2 validation projects / 6 export versions / 30 slides / gallery + manifest |
-| `manage.py export_m6_gallery` | 5 validation projects / 12 export versions / 45 slides / gallery + manifest |
-| `manage.py export_m51_gallery` | 6 projects / 25 ordered slides / before-after gallery + manifest |
-| `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest (baseline preserved) |
+| `test_m8.py` | **10 passed** |
+| `manage.py sync_game_logs` | 160/160 completed games, 3,829 rows, 0 quality issues, bounded cached requests |
+| `manage.py export_m8_audit` | 90/90 available + rendered, 0 failures, 20/20 families, 0 ORTG/DRTG scatter violations |
+| `manage.py export_m7_gallery` | 2 validation projects / 6 export versions / 30 slides / gallery + manifest (preserved) |
+| `manage.py export_m6_gallery` | 5 validation projects / 12 export versions / 45 slides / gallery + manifest (preserved) |
+| `manage.py export_m51_gallery` | 6 projects / 25 ordered slides / before-after gallery + manifest (preserved) |
+| `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest (preserved) |
 | `manage.py check` | 0 issues |
-| `manage.py makemigrations --check --dry-run` | No changes detected |
+| `manage.py makemigrations --check --dry-run` | No changes detected (new `analytics.0002_playergamelog` applied) |
 | `manage.py verify_workspace` | Pass; only pre-existing R14 gaps |
-| `manage.py build_m3_gallery` | 6/6 M3 exports |
+| `manage.py build_m3_gallery` | 6/6 M3 exports (historical) |
 | `npm.cmd run typecheck` | Pass |
 | `npm.cmd run build` | Pass |
-| `manage.py export_m4_matrix` | 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
+| `manage.py export_m4_matrix` | historical v12 preserved: 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
+| M8 ZIP audit (validation projects) | 18/18 ZIPs, 75 slides passed |
+| M8 isolated Windows install/start | passed (see `docs/TEST_REPORT.md` and `launcher_verification.json`) |
 
 Browser validation: M5 baseline dashboard/Matchup Center/editor flows; M5.1 dashboard (4 status cards, 2 action cards, 4 discoveries, 6 recent rows), Matchup Center (20 fixtures, 3 suggestions, Time TBC), duplicated Wednesday editor lock/edit/reorder/save/revisions/snapshot/preview/export workflow, quiz preview 3 dots with clean cover/question and explained reveal, single editor preview, 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery routes all scrollWidth 390 with zero horizontal overflow and no console errors. M6 browser validation: dashboard M6 panel; `/projects` search/filter/history/duplicate/archive/restore; project 94 plan bar/copy studio/manual caption/5 alt fields/3 export versions/preview 5; temp copy hand edit persistence + manual badge + unsupported `99.9` warning; temp square UI export 13 files verified + ZIP HTTP 200; project 97 single status/alt; project 96 quiz pre-reveal clean + reveal alt answer; `/exports` filters/re-download; calendar week 7 days / month 35 cells December 2026 / UI assign A+B 2027-02-10 / duplicate warning present + dismissed / unschedule; M3 project 2 and M5.1 project 72 smoke; all six M6 390px routes scrollWidth 390; 0 console errors. All 45 M6 validation slides/ZIPs checked, 15 phone previews and selected native/square/story PNGs plus gallery inspected; all 25 M5.1 native/phone PNGs and earlier gallery inspected previously. M7 browser validation (fresh desktop session per workflow): dashboard/create/Matchup Center visible Generate actions; Wednesday 5 distinct candidates with previews/key figures/sample/filters/source/reasons, stats 60 evaluated / 8 blocked / 2 partial / repeat suppression list, Refresh validated data mode `refreshed_local` snapshot #3 external calls 0, alternate candidate selected, progress observed -> Draft job #21 (5 slides, validation passed), caption edit save/reload persisted + manual badge, M6 native export UI ZIP 486532 bytes/13 files verified; Sunday default publication Sunday 2026-12-13 -> Mon 14–Sun 20 Dec, double round rounds 17+18, 20 verified/0 excluded, 18 weeks including empty, empty week 2027-02-14 state, remove/reorder/restore selection, 30 evaluated/30 supported per fixture, alternate angle 48->41 + preview refresh, job #22 Draft 6 slides preserving fixture order/date/round/Time TBC, copy 3 alternatives + distinct IG/FB + 6 alts + clean validation, M6 native export UI ZIP 613286 bytes/14 files verified; regression Matchup Center + M6 project 94; all six 390px routes (dashboard, create, both generate pages, projects 149/150) scrollWidth 390; 0 console errors. All 6 M7 ZIPs/30 slides verified; 10 M7 phone previews and selected native/square/story PNGs plus gallery (1860x4957) and screenshots inspected. Temp browser projects 155/156 cleaned.
 
 ## Known limitations
 
-1. **Seven ingestion blockers**: #15, #16, #35, #51, #52, #55, #56. The upstream game-log data exists, but safe M4.1 ingestion is not enabled; no estimates are ranked as exact.
-2. **One source blocker**: #78 historical center three-point/assist splits do not exist in the normalized source.
-3. **Two partials**: #32 uses the latest completed season because current `ast_pct` is zero; #57 is team-level.
-4. **Histogram family has no computable idea** after the CV correction; 19/20 families are accessible. The renderer is not missing.
-5. **Three alternate chart treatments** are not independent primitives; if the original list required 20 independent primitives, that remains unmet and is reported.
-6. **Quiz single-image limitation**: a single-image quiz is question-only; the answer is stripped. The carousel builder provides the required separate reveal slide.
-7. **Chart axis/series labels remain evidence-bound.** Kicker/issue labels, headline, subtitle, annotations, footer, colors, typography and layout are editable; arbitrary axis relabeling is intentionally not exposed to protect units and scales.
-8. **Tip times are absent** from the normalized source and shown as Time TBC. **No explicit postponement flag exists**; undated/incomplete games are listed as Unplaced rather than guessed.
-9. **Verified rivalry/history is conditional.** It is available only for a verified current-season head-to-head; otherwise the 10% weight is redistributed and no rivalry is invented.
-10. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
-11. **No M8 scope**: M7 generation is local on-demand Draft creation only; no auto-publishing, external scheduling, deployment, background queue, outbound publishing or real AI provider. M6 statuses and calendar stay local manual workflow.
-12. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
-13. **M5.1 phone PNGs are 390x488 downscales of the fixed 1080x1350 slide.** Primary text and team names are readable; dense chart micro-labels and footnotes remain smallest, so no separate responsive slide renderer is claimed. M6 adds genuine square/story CSS reflow and review-only native 390 px previews, not phone renders inside publishing ZIPs; M7 phone previews are review artifacts outside ZIPs. See `docs/M7_REVIEW.md` and `docs/M6_REVIEW.md` for full limitations lists.
-14. **M7 validation data refresh is local re-validation.** `Refresh validated data` re-validates/reuses the local frozen snapshot with visible stale/offline warnings and `external_calls: 0`; it does not fetch an external API or mutate snapshots. Live public-data sync remains the explicit Data Manager action.
-15. **M7 repeat suppression and angle recommendations are heuristic/evidence-bound.** Recent repeats use discovery activity plus planned/recent projects within the documented windows; Sunday defaults prefer non-quiz primary/complementary concepts, while blind quiz #84 remains selectable and leak-safe. Sunday player concepts #20/#31 are scoped to the two fixture teams (smaller sample, honest reliability scores).
-16. **M7 generation jobs are synchronous behind the progress UI.** Cancellation is checked before project creation/completion and cleans partial drafts; retries reuse the same idempotency key. Synthetic edge cases (fewer than 5 candidates, played/ambiguous fixtures, one-game/empty weeks, rescheduling, offline/stale fallback, failure/retry/cancel) are isolated in `test_m7.py`, not mixed into public validation projects 149-150.
+Full current list with per-ID residual limitations is maintained in `docs/KNOWN_LIMITATIONS.md` and summarized in `docs/M8_REVIEW.md`. Current headline limitations:
+
+1. **Cache dependency for formerly blocked ideas:** #15/#16/#35/#51/#52/#55/#56 need bounded cached game logs (`manage.py sync_game_logs`); #57/#78 and other historical ideas need completed-season history (`manage.py sync_history`). Without caches they return honest missing-ingestion blocks (tested synthetically) instead of estimates.
+2. **M8 workspace has 0 blocked/partial canonical ideas:** all 10 M4.1 blocked/partial IDs are resolved using supported data; residual constraints are definitions/sampling caveats, not missing calculators.
+3. **Overtime source flag:** `extra_periods` is 0 on 9 overtime games in snapshot #3; Studio detects OT from final points minus regulation quarter sum, records regulation/OT points and excludes OT from quarter/half split ideas with disclosure; no extra-period scores are invented.
+4. **#57 definition:** player-level season-over-season points-per-game change across latest two completed seasons; players matched by source player id across teams; multi-team seasons combined weighted by games played.
+5. **#78 definition:** center 3PA and assists per team game by season from source Center rows; completed seasons only.
+6. **Source CV is never scoring variation; derived games played is never an exact share denominator; zero-minute DNP rows excluded from game-log participation.**
+7. **Three alternate chart treatments** (rolling lines -> line series, quadrant -> scatter, timeline -> line series) are not independent primitives; 20 families, 19 renderers, 17 primitives.
+8. **Local-only Studio:** single-user loopback; no publishing, external scheduling, cloud packaging, deployment, credentials exposure, paid services, real AI calls or external backend changes.
+9. **Data Manager live sync vs local revalidation:** M7 wizard refresh is local-only (0 external calls); explicit live sync is Data Manager -> Sync data (new projects only; frozen projects keep bundles).
+10. **Deterministic copy only; phone previews are review artifacts outside ZIPs; tip times Time TBC; verified history conditional; pre-existing R14 legacy assets/docs missing.**
+11. **Launcher browser-open test note:** default-browser opening uses standard-library `webbrowser.open` with verified loopback URL; automated launcher checks used `--no-browser` to avoid desktop windows.
+12. **Fresh clean workspace:** installer/start create schema and launchers; Data Manager Sync data + `sync_history` + `sync_game_logs` are required to populate basketball data.
 
 ## Resume protocol
 
-Read `docs/M7_REVIEW.md`, `docs/M6_REVIEW.md`, `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
+Read `docs/M8_REVIEW.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/M7_REVIEW.md`, `docs/M6_REVIEW.md`, `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py check
+.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py export_m7_gallery --reuse-exports
+.\.venv\Scripts\python.exe studio\manage.py export_m8_audit
 npm.cmd --prefix studio\frontend run typecheck
 npm.cmd --prefix studio\frontend run build
 ```
 
-Inspect `data/exports/m7/M7_2026-12-14_gallery/gallery.html`, `manifest.json`, `screens/browser_validation.json` and `screens/`, then open the local Studio `/generate/wednesday`, `/generate/sunday`, `/create`, `/projects/149`, `/projects/150` and `/studio-exports/m7/M7_2026-12-14_gallery/gallery.html`. M3/M4/M5/M5.1/M6 examples remain projects 2-7, 9, 23-26, 72-77 and 94-98. If historical data is missing, run `manage.py sync_history` (bounded, cached). Stop for M7 review; do not start M8 until reviewed.
+Inspect `data/exports/m8/M8_2026-12-15_audit/gallery.html`, `matrix.json`, `summary.json`, `data/exports/m8/M8_2026-12-14_qa/browser_validation.json`, `zip_audit.json`, `launcher_verification.json` and `screens/`, then open the local Studio `/generate/wednesday`, `/generate/sunday`, `/create`, `/projects/149`, `/projects/150`, `/data`, `/exports`, `/calendar` and `/studio-exports/m8/M8_2026-12-15_audit/gallery.html`. M3/M4/M5/M5.1/M6/M7 examples remain projects 2-7, 9, 23-26, 72-77, 94-98 and 149-150. If data caches are missing, run `manage.py sync_history` and `manage.py sync_game_logs` (bounded, cached), and use Data Manager/CLL `sync_data` for a fresh snapshot. M8 is the final milestone and a hard stop; do not start new scope or external actions without a new explicit instruction.

@@ -1,33 +1,46 @@
-# Known Limitations
+# Known Limitations (M8 Final)
 
-1. **Pre-existing R14 gap.** 42 legacy asset rows and 3 document rows point to missing `data/R14/...` files that were already absent before M1; no recoverable copies were found. All non-R14 legacy paths resolve.
-2. **No authentic team logos/photos/team colors.** The current Catch & Stats code/public API exposes no such fields. The Studio uses reserved abbreviation marks, recognizable short/full names and the approved series palettes. Licensed upload paths remain reserved.
-3. **Player min-games is source-qualified.** The player-season layer exposes the min-5-GP `qualified_min_games` flag, not an arbitrary player games count. M4 derives games played from season total attempts divided by per-game attempts and labels that derivation; the min-5 flag is never used as a game count. The derived value is not used as an exact in-games share.
-4. **Seven M4.1 ideas are blocked by missing ingestion, not absent calculators:** #15, #16, #35, #51, #52, #55, #56. The public player game-log endpoint exists, but a bounded season-level or per-player ingestion path is not enabled in M4.1. The Studio does not estimate scoring SD, scoring CV, shares in games played, last-five form or game-by-game series from season aggregates.
-5. **One M4.1 idea is blocked by a missing source field:** #78 The Modern Center. Historical team-season data contains center scoring points per possession but not center three-point or assist splits. No substitute metric is shown.
-6. **Two M4.1 ideas are partial.** #32 Creators or Scorers? uses the latest completed season (2025-26) because the active season's `ast_pct` is zero in the source. #57 Biggest Improvers remains a team-level implementation, not a player-level table.
-7. **The distribution histogram family has no computable idea.** The renderer exists, but #55 Night After Night is blocked because the source `cv` is not verified scoring variation. The audit reports 19/20 accessible families and does not relabel the source CV.
-8. **Three of the 20 families are alternate treatments, not independent primitives.** Rolling form lines use line series, quadrant uses scatter and historical timeline uses line series. If the original list required 20 independent primitives, that requirement remains unmet and is reported.
-9. **Quiz reveal is now a separate slide.** M5 carousel question slides store/render no answer; the following reveal slide is the only place it appears. A single-image quiz is question-only because one PNG cannot contain both.
-10. **Historical ingestion is local and bounded.** Ten completed seasons are imported through `manage.py sync_history` (four requests per season, raw cache under `data/history/raw/`). A fresh clone must run the command; without it, historical ideas block honestly. The evidence path itself makes no external requests.
-11. **The active 2026-27 partial season is excluded from historical aggregates.** This avoids look-ahead/partial bias. Historical comparisons use 2024-25 vs 2025-26, not the live partial season.
-12. **Recent Form live-data insufficiency is not reachable.** All 20 current teams have 16 completed games; the insufficient-window state is covered by an automated synthetic M3 test.
-13. **Local export dependency.** PNG export requires local Playwright/Chromium. Missing browser, filename conflicts or layout overflow produce an explicit error; no fake export is recorded. Idea export filenames are sanitized for Windows.
-14. **Local single-user Studio.** No authentication, collaboration, remote deployment or background job queue is added in M3/M4.
-15. **Pinned snapshot lineage.** M2.2 deliberately uses snapshot #1 and its fixtures. M3 and M4 projects freeze snapshot #3 (13 Dec 2026). The current global refresh only affects new projects.
-16. **No season filter on deployed `player-game-stats`.** M3/M4 do not depend on it; the additive proposal is documentation only, with no backend change.
-17. **Discovery is a transparent weighted heuristic.** It ranks real evidence by distinctiveness 30, reliability 20, novelty 20, timeliness 15 and visual clarity 15. It is not a trained recommender and its explanations are component scores, not causal claims.
-18. **Custom M4 ideas inherit a canonical calculation.** Duplication changes the title/lineage and workspace history; it does not invent a new metric or create new data.
-19. **M5 carousel is local.** No full export center, ZIP packaging, content calendar automation, automatic publishing, AI caption service or external scheduling. Those remain M6+ work.
-20. **No publishing, push, deployment, credential access, paid services or external backend changes.**
-21. Public graphics omit internal snapshot/validation terminology by design; project and export metadata retain source, filters, sample, units and evidence signatures.
+This file records honest constraints across M1-M8. M8 resolved the M4.1 blocked/partial idea gaps where supported data could be ingested safely; remaining items are data definitions, source quirks, local-only design choices or pre-existing legacy gaps.
 
-## M5 limitations (added 2026-12-14)
+## Residual limitations by canonical ID / group
 
-22. **Tip times are absent.** The normalized source has no tip time; Matchup Center and slides show `Time TBC` rather than guessing.
-23. **No explicit postponement flag.** Undated/incomplete games appear in the Matchup Center Unplaced panel and are never inserted into a week or ranked.
-24. **Verified rivalry/history is conditional.** The 10% ranking component applies only when a verified current-season head-to-head row exists. Without it, the weight is redistributed and no rivalry label is created. In the default Round 17?18 window no such meeting exists; later weeks do.
-25. **Chart axis labels are evidence-bound.** Editorial kicker/issue labels, headline, subtitle, annotations, footer, colors, typography and layout are editable; arbitrary axis relabelling is not exposed because it could change units or scale meaning.
-26. **Carousel detail payloads are large locally.** Preview HTML for every slide is returned for real thumbnails; a large local carousel can be several MB of JSON. This is not optimized for remote delivery in M5.
-27. **Gallery projects are local validation projects.** Projects 23?26 are isolated review projects; they can be removed without affecting the exported gallery.
-28. **No publishing/deployment/credentials.** M5 remains a local single-user Studio.
+No canonical idea is blocked or partial in the validated M8 workspace. Residual caveats:
+
+| ID(s) | Status | Residual limitation / honest disclosure |
+|---:|---|---|
+| #15 | Available | Scoring SD is population standard deviation of completed game-by-game points; requires >=2 games and player filters; zero-minute DNP rows excluded. Source `cv` is never used as scoring variation. |
+| #55 | Available | Scoring CV histogram uses population SD / mean scoring across filtered players with >=5 completed game logs; source `cv` is never used. |
+| #16, #35 | Available | Share of team points/assists uses exact participation (minutes > 0) and matching TeamGame totals; zero-minute DNP rows excluded; derived games played is never a denominator. Team totals reconciled to log sums for all 160 completed games. |
+| #32 | Available | Uses real current-season `ast_pct`/`usage_pct` from active analytics; zero values preserved as real zeros. If active analytics cache is absent, falls back to latest completed season, clearly labeled partial. |
+| #51, #52 | Available | Recent window configurable 3-20 (default 5); #51 compares last-window scoring to season average; #52 compares last-window totals-derived TS% to earlier games. Small windows can produce real extreme TS% swings; no smoothing is applied. |
+| #56 | Available | Game-by-game scoring line for selected/default focus player; default is highest scoring range among filtered players with >=5 games; displays recent N games (default 10). |
+| #57 | Available | Defined as player-level points-per-game change between the two latest completed seasons (2024-25 -> 2025-26), matched by source player id across teams; multiple team rows in one season are combined weighted by games played. This is a transparent scoring-change view, not a proprietary Most Improved vote. |
+| #78 | Available | Defined as center three-point attempts and assists per team game by season: source Center rows summed by team per-game averages then averaged across teams; completed seasons only. Source `position_title` determines Center. |
+| All historical ideas | Available when history cache present | Only 10 completed seasons 2016-17 through 2025-26 are imported; active 2026-27 excluded. A fresh workspace must run `manage.py sync_history`; without cache, historical ideas block honestly. |
+| All game-log ideas (#15, #16, #35, #51, #52, #55, #56) | Available when game-log cache present | Require `manage.py sync_game_logs`; without cache/rows, ideas return `blocked_missing_ingestion` with exact instructions. First full run 161 bounded requests; cached reruns 0. |
+
+## Pre-existing legacy and data limits
+
+1. **Pre-existing R14 gap.** 42 legacy asset rows and 3 document rows point to missing `data/R14/...` files already absent before M1; no recoverable copies exist. All non-R14 legacy paths resolve (`manage.py verify_workspace` confirms only pre-existing R14 gaps).
+2. **No authentic team logos/photos/team colors.** The public source exposes no such fields. Studio uses reserved abbreviation marks, recognizable short/full names and approved series palettes. Licensed upload paths remain reserved.
+3. **Source CV is unverified.** Source `cv`/`std` are an undocumented consistency coefficient, never used as scoring SD/CV.
+4. **Player min-games is source-qualified.** The player-season source exposes a min-5-GP flag, not an arbitrary games count. Derived games played from season totals/per-game averages is labeled derived and never used as an exact share denominator.
+5. **Overtime source flag incompleteness.** In snapshot #3, the source `extra_periods` field is 0 on 18 team-game rows (9 overtime games) whose final points exceed the sum of four quarter partials. Studio detects overtime from score/quarter reconciliation, records `regulation_points`/`overtime_points`/`overtime_detected`, and never invents extra-period scores. Quarter and half split ideas (#61-#65) use regulation Q1-Q4 only and disclose exclusion of overtime; final win/loss/margin uses final points.
+6. **Historical source multi-team player-season rows.** Some players have two source team-season rows in one season (mid-season transfer/return). M8 combines those rows weighted by games played for player history line series and #57 instead of choosing an arbitrary team row or duplicating seasons.
+7. **Tip times are absent.** The normalized source has no tip time; Matchup Center, Sunday workbench and slides show `Time TBC`.
+8. **No explicit postponement flag.** Undated/incomplete games appear as Unplaced and never enter a week/ranking.
+9. **Verified rivalry/history is conditional.** The 10% M5 ranking component applies only when a verified current-season H2H row exists; otherwise it is removed and weights renormalized, with no invented rivalry.
+10. **Three alternate chart treatments, not independent primitives.** rolling form lines -> line series, quadrant -> scatter, historical timeline -> line series. Engine has 20 families, 19 distinct renderer functions, 17 base primitives, 3 alternates. Literal heatmap/shot chart/waterfall/bump chart are not claimed or assigned.
+
+## M8 data/QA limitations
+
+11. **Local-only workflow.** No authentication/collaboration, remote deployment, background job queue, publishing, external scheduling or cloud packaging. Studio is single-user loopback only.
+12. **Frozen snapshot policy.** Projects freeze their snapshot bundle; Data Manager live sync affects new projects only. `Refresh validated data (local)` in M7 wizards re-validates local snapshot with 0 external calls; it is not live sync. Explicit live sync remains Data Manager -> `Sync data` or `manage.py sync_data`.
+13. **Deterministic copy only.** Captions/headlines/hashtags are deterministic offline templates, not a language model. Public copy should be reviewed before manual publication. Optional provider boundary is mock/offline only; no real AI calls.
+14. **M7 repeat suppression/angle recommendations are heuristic.** Recent repeats from discovery activity plus projects/calendar windows; default Sunday recommendations prefer non-quiz primary/complementary when available. If non-quiz player concepts are already used by earlier fixtures, a quiz/reveal pair may be chosen as complementary (e.g., third fixture in M8 QA); answers remain hidden until reveal and validation passes. No unrelated filler.
+15. **M7 generation jobs are synchronous behind progress UI.** Cancellation is checkpoint-based and cleans partial drafts; idempotency keys prevent duplicate Drafts. Synthetic edge cases are isolated in tests/browser route simulations, not mixed into public validation projects.
+16. **Phone previews are review artifacts.** M5.1 390x488 phone PNGs are downscales of native fixed slides; dense chart micro-labels remain smallest. M6 native phones/square/story reflow; M6/M7/M8 390px previews are outside publishing ZIPs.
+17. **M8 browser QA coverage boundaries.** Normal desktop/mobile flows had 0 console errors; the intentional simulated failed-refresh test produced one expected browser console 503 message recorded separately. The launcher default-browser open path uses standard-library `webbrowser.open`; automated launcher tests used `--no-browser`/`STUDIO_NO_BROWSER=1` to avoid opening desktop windows, so actual OS browser window launch was not visually automated. Sunday warning text can appear in both status panel and week panel (cosmetic duplication). Some long project titles visually truncate inside editor title inputs/sidebar at 390px, but no page horizontal overflow occurs (all 12 mobile routes 390 scrollWidth 390).
+18. **Data bootstrap in a fresh workspace.** Clean installs start with an empty validated database until Data Manager Sync data (and `sync_history`/`sync_game_logs` for historical/game-log ideas) is run. No data is downloaded automatically by the installer or startup.
+19. **Archive/legacy assets are local/gitignored.** Do not delete `data/`, `archive/`, licensed media, DB or exports during cleanup. R14 missing legacy assets remain unrecoverable pre-existing gaps.
+20. **No external publishing/deployment/push.** M8 performs no external publishing, cloud packaging, deployment, credential access, paid services, real AI calls or external backend edits. `studio/studio/local_settings.py` and `.env` stay local and are never printed/copied by launchers.
