@@ -113,20 +113,32 @@ def _chart_slide(
     pair_id: str | None = None,
     issue: str | None = None,
     kicker: str | None = None,
+    explanation: str | None = None,
 ) -> dict:
     config = _normalize_template_config(template_key, bundle, config) if config is not None else _default_template_config(template_key, bundle)
     evidence = _evidence_for(template_key, bundle, config)
+    if template_key == "positional_matchup" and evidence.get("available"):
+        from analytics.services import m5_editorial
+        positional_takeaway = m5_editorial.positional_takeaway_for_evidence(evidence)
+        if positional_takeaway:
+            evidence.setdefault("body_data", {})["takeaway"] = positional_takeaway
     answer = m5_render.answer_from_evidence(evidence) if _is_quiz_template(template_key) else ""
     if kind == "quiz" or (_is_quiz_template(template_key) and kind in ("main", "supporting")):
         kind = "quiz"
         question, answer = m5_render.strip_quiz_answer(evidence)
         evidence = question
+        if (evidence.get("body_data") or {}).get("chart_type") == "clue_reveal":
+            from analytics.services import m5_editorial
+            m5_editorial.polish_clue_evidence(evidence)
         headline_value = headline if headline_custom and headline else evidence.get("headline")
         subtitle_value = subtitle if subtitle_custom and subtitle else evidence.get("subtitle")
     elif kind == "reveal":
         evidence = copy.deepcopy(evidence)
         chart = (evidence.setdefault("body_data", {})).setdefault("chart_data", {})
         chart["reveal"] = True
+        if (evidence.get("body_data") or {}).get("chart_type") == "clue_reveal":
+            from analytics.services import m5_editorial
+            m5_editorial.polish_clue_evidence(evidence)
         headline_value = headline if headline_custom and headline else (headline or "The Reveal")
         subtitle_value = subtitle if subtitle_custom and subtitle else "The identities behind the comparison."
     else:
@@ -141,6 +153,7 @@ def _chart_slide(
         "subtitle": _text(subtitle_value, 420),
         "issue": _text(issue, 60),
         "kicker": _text(kicker, 60),
+        "explanation": _text(explanation, 700),
         "headline_custom": bool(headline_custom),
         "subtitle_custom": bool(subtitle_custom),
         "design": m5_render.normalize_design_override(design, evidence.get("series") or "wednesday"),
@@ -247,6 +260,7 @@ def prepare_slide(raw: dict, bundle: dict, series: str) -> dict:
             pair_id=raw.get("pair_id"),
             issue=raw.get("issue"),
             kicker=raw.get("kicker"),
+            explanation=raw.get("explanation"),
         )
     if kind == "reveal":
         if not template_key:
@@ -281,6 +295,7 @@ def prepare_slide(raw: dict, bundle: dict, series: str) -> dict:
             pair_id=raw.get("pair_id"),
             issue=raw.get("issue"),
             kicker=raw.get("kicker"),
+            explanation=raw.get("explanation"),
         )
     slide = text_slide(
         kind,
@@ -456,7 +471,9 @@ def serialize_project(project: Project, *, include_options: bool = True, include
         if evidence:
             effective_headline = (project.headline or "").strip() or evidence["headline"]
             effective_subtitle = (project.subtitle or "").strip() or evidence["subtitle"]
-            current_captions = m3.generate_captions(evidence, effective_headline, effective_subtitle)
+            current_captions = m3.generate_captions(
+                evidence, effective_headline, effective_subtitle, include_filters=False
+            )
             captions = dict(project.captions or {})
             for key in ("instagram", "facebook"):
                 if not (captions.get(key) or "").strip():
@@ -468,7 +485,7 @@ def serialize_project(project: Project, *, include_options: bool = True, include
             suggestions = {
                 "headline": evidence["headline"],
                 "subtitle": evidence["subtitle"],
-                "captions": evidence["captions"],
+                "captions": current_captions,
             }
             evidence_payload = _public(evidence)
             warnings = list(evidence.get("warnings") or [])
@@ -553,7 +570,7 @@ def _apply_single_payload(project: Project, payload: dict) -> dict:
         subtitle = evidence["subtitle"]
     headline = headline.strip()[:220]
     subtitle = subtitle.strip()[:420]
-    current_captions = m3.generate_captions(evidence, headline, subtitle)
+    current_captions = m3.generate_captions(evidence, headline, subtitle, include_filters=False)
     captions = dict(project.captions or {})
     if payload.get("regenerate_captions") or payload.get("auto_captions"):
         captions = dict(current_captions)
@@ -621,7 +638,12 @@ def _apply_carousel_payload(project: Project, payload: dict) -> list[dict]:
     project.evidence = _public(first_chart["evidence"]) if first_chart else {}
     evidence_for_captions = first_chart["evidence"] if first_chart else None
     if evidence_for_captions:
-        current_captions = m3.generate_captions(evidence_for_captions, project.headline or evidence_for_captions["headline"], project.subtitle or evidence_for_captions["subtitle"])
+        current_captions = m3.generate_captions(
+            evidence_for_captions,
+            project.headline or evidence_for_captions["headline"],
+            project.subtitle or evidence_for_captions["subtitle"],
+            include_filters=False,
+        )
     else:
         current_captions = {"instagram": "", "facebook": ""}
     captions = dict(project.captions or {})
@@ -880,7 +902,9 @@ def apply_data_update(project: Project, bundle: dict, current_snapshot: DataSnap
         project.headline = project.headline.strip() if custom_headline else (evidence.get("headline") or "")
         project.subtitle = project.subtitle.strip() if custom_subtitle else (evidence.get("subtitle") or "")
         if not custom_captions:
-            project.captions = m3.generate_captions(evidence, project.headline, project.subtitle)
+            project.captions = m3.generate_captions(
+                evidence, project.headline, project.subtitle, include_filters=False
+            )
         elif evidence.get("warnings"):
             warnings.extend(evidence.get("warnings") or [])
     project.save()
@@ -956,6 +980,7 @@ def _refresh_project_meta(project: Project) -> None:
                 first_chart["evidence"],
                 project.headline or first_chart["evidence"].get("headline") or "",
                 project.subtitle or first_chart["evidence"].get("subtitle") or "",
+                include_filters=False,
             )
 
 
@@ -1159,109 +1184,19 @@ def _game_config(template_key: str, bundle: dict, fixture: dict) -> dict:
 
 
 def _sunday_slides(bundle: dict, game_ids: list[int], design: dict | None = None) -> tuple[list[dict], list[dict]]:
-    fixtures = []
-    seen = set()
-    for game_id in game_ids:
-        fixture = _find_fixture(bundle, int(game_id))
-        if fixture["id"] in seen:
-            continue
-        seen.add(fixture["id"])
-        fixtures.append(fixture)
-    if not fixtures:
-        raise M5Error("Select at least one confirmed upcoming fixture for a Sunday carousel.")
-    cover_items = [
-        {
-            "mark": f"{fixture.get('home_mark')}/{fixture.get('away_mark')}",
-            "title": f"{fixture.get('home_short')} vs {fixture.get('away_short')}",
-            "detail": f"{fixture.get('date')} · Round {fixture.get('round')}",
-        }
-        for fixture in fixtures
-    ]
-    cover = _cover_for_series(
-        "sunday",
-        bundle,
-        headline="Sunday Matchup Watch",
-        subtitle="Two matchup slides for each selected game, built from completed-game evidence.",
-        items=cover_items,
-        issue="MATCHUP WATCH",
-    )
-    slides = [cover]
-    for fixture in fixtures:
-        for template_key, kind in (("team_matchup", "matchup"), ("positional_matchup", "comparison")):
-            config = _game_config(template_key, bundle, fixture)
-            slide = _chart_slide(template_key, bundle, kind=kind, config=config, design=design)
-            slides.append(slide)
-    closing = _closing_for_series(
-        "sunday",
-        bundle,
-        headline="Which matchup decides the week?",
-        subtitle="Pick the game that matters most, then tell us why.",
-        items=[
-            {
-                "mark": f"{fixture.get('home_mark')}/{fixture.get('away_mark')}",
-                "title": f"{fixture.get('home_short')} vs {fixture.get('away_short')}",
-                "detail": f"Round {fixture.get('round')} · {fixture.get('date')}",
-            }
-            for fixture in fixtures
-        ],
-    )
-    slides.append(closing)
-    return slides, fixtures
+    from analytics.services import m5_editorial
+    return m5_editorial.sunday_slides(bundle, game_ids, design=design)
 
 
-def _wednesday_slides(bundle: dict, main_spec: dict, design: dict | None = None) -> list[dict]:
-    main_slides = _idea_slide(main_spec, bundle, "main", design=design)
-    main_evidence = (main_slides[-1].get("evidence") if main_slides else {}) or {}
-    headline = main_slides[0].get("headline") or main_spec.get("title") or "The Wednesday Stat Drop"
-    findings = list(main_evidence.get("findings") or [])[:3]
-    cover_items = [
-        {"mark": f"{index:02d}", "title": finding, "detail": "Evidence from the main chart"}
-        for index, finding in enumerate(findings, start=1)
-    ]
-    cover = _cover_for_series(
-        "wednesday",
-        bundle,
-        headline=headline,
-        subtitle="A multi-slide Stat Drop story built from the frozen snapshot. Every chart is editable.",
-        items=cover_items,
-        issue="STAT DROP",
-    )
-    slides = [cover] + main_slides
-    related = _related_ideas(main_spec, bundle, limit=2)
-    if related:
-        try:
-            supporting = _idea_slide(related[0], bundle, "supporting", design=design)[0]
-            slides.append(supporting)
-        except Exception:  # noqa: BLE001
-            pass
-    if not findings:
-        findings = [main_evidence.get("subtitle") or "The evidence is in the chart."]
-    slides.append(
-        text_slide(
-            "highlight",
-            headline="The numbers that matter",
-            subtitle="Three evidence facts from the main chart.",
-            kicker="STAT HIGHLIGHTS",
-            issue="HIGHLIGHT",
-            bullets=findings,
-            locked=False,
-        )
-    )
-    slides.append(
-        text_slide(
-            "takeaway",
-            headline="The takeaway",
-            subtitle=headline,
-            kicker="TAKEAWAY",
-            issue="TAKEAWAY",
-            bullets=findings[:2] or [main_evidence.get("subtitle") or "Review the evidence before export."],
-            locked=False,
-        )
-    )
-    # Keep a flexible five-slide default while allowing a quiz pair to make six.
-    if len(slides) > 6:
-        slides = slides[:6]
-    return slides
+def _wednesday_slides(
+    bundle: dict,
+    main_spec: dict,
+    design: dict | None = None,
+    *,
+    config: dict | None = None,
+) -> list[dict]:
+    from analytics.services import m5_editorial
+    return m5_editorial.wednesday_slides(bundle, main_spec, design=design, config=config)
 
 
 def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
@@ -1295,7 +1230,7 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
             template_key_used = template_key
         else:
             spec = main_spec or _pick_default_idea("wednesday")
-            config = m4_ideas.default_config(spec["id"], bundle)
+            config = m4_ideas.normalize_config(spec["id"], bundle, payload.get("config"))
             evidence = _evidence_for(f"idea:{spec['id']}", bundle, config)
             if _is_quiz_template(f"idea:{spec['id']}"):
                 # A single image is question-only: remove the answer from the
@@ -1303,6 +1238,11 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
                 evidence, _ = m5_render.strip_quiz_answer(evidence)
             template_key_used = f"idea:{spec['id']}"
         headline = evidence.get("headline") or "Catch & Stats"
+        if not design.get("issue"):
+            design = {
+                **design,
+                "issue": "STAT DROP" if series == "wednesday" else "MATCHUP WATCH",
+            }
         project = Project.objects.create(
             name=_text(payload.get("name") or f"{headline} · single", 240),
             template_key=template_key_used,
@@ -1316,27 +1256,41 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
             evidence=_public(evidence),
             headline=headline,
             subtitle=evidence.get("subtitle") or "",
-            captions=evidence.get("captions") or {},
+            captions=m3.generate_captions(
+                evidence,
+                headline,
+                evidence.get("subtitle") or "",
+                include_filters=False,
+            ),
         )
         create_revision(project, "save", note="Created single image")
         return project
     if series == "wednesday":
         spec = main_spec or _pick_default_idea("wednesday")
-        slides = _wednesday_slides(bundle, spec, design=design)
-        name = payload.get("name") or f"{spec.get('title') or 'Wednesday Stat Drop'} · carousel"
+        idea_config = payload.get("config") if isinstance(payload.get("config"), dict) else None
+        slides = _wednesday_slides(bundle, spec, design=design, config=idea_config)
+        name = payload.get("name") or f"{spec.get('title') or 'Wednesday Stat Drop'} \u00b7 carousel"
     else:
         game_ids = payload.get("game_ids") or []
         slides, fixtures = _sunday_slides(bundle, game_ids, design=design)
         if main_spec is not None:
             extra = _idea_slide(main_spec, bundle, "main", design=design)
             slides = [slides[0]] + extra + slides[1:]
-        name = payload.get("name") or f"Sunday Matchup Watch · {len(fixtures)} game{'s' if len(fixtures) != 1 else ''}"
+        name = payload.get("name") or f"Sunday Matchup Watch \u00b7 {len(fixtures)} game{'s' if len(fixtures) != 1 else ''}"
     first_chart = next((slide for slide in slides if slide.get("evidence")), None)
     cover = next((slide for slide in slides if slide.get("kind") == "cover"), None)
     evidence = first_chart.get("evidence") if first_chart else {}
     headline = (cover or {}).get("headline") or (evidence or {}).get("headline") or "Carousel"
     subtitle = (cover or {}).get("subtitle") or ""
-    captions = m3.generate_captions(evidence, headline, subtitle) if evidence else {"instagram": "", "facebook": ""}
+    if series == "sunday" and fixtures:
+        from analytics.services import m5_editorial
+        captions = m5_editorial.sunday_captions(bundle, fixtures, headline, subtitle)
+    else:
+        captions = (
+            m3.generate_captions(evidence, headline, subtitle, include_filters=False)
+            if evidence
+            else {"instagram": "", "facebook": ""}
+        )
     project = Project.objects.create(
         name=_text(payload.get("name") or name, 240),
         template_key="carousel",

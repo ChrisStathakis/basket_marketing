@@ -171,38 +171,60 @@ def design_css(design: dict, series: str) -> str:
 
 
 M5_CSS = """
-.m5-cover{display:flex;flex-direction:column;gap:18px;justify-content:center;min-height:300px}
-.m5-cover-series{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:25px;letter-spacing:.18em;color:var(--primary);font-weight:800}
-.m5-cover-rule{height:2px;background:linear-gradient(90deg,var(--primary),transparent);margin:2px 0 8px}
-.m5-cover-deck{font-size:31px;line-height:1.28;color:var(--muted);max-width:940px}
-.m5-cover-items{display:flex;flex-direction:column;gap:10px;margin-top:10px}
-.m5-cover-item{display:grid;grid-template-columns:88px 1fr;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--grid);border-radius:13px;padding:13px 16px}
-.m5-cover-item .mark{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:25px;font-weight:800;color:var(--primary)}
-.m5-cover-item b{font-size:23px;font-family:Bahnschrift,'Arial Narrow',sans-serif;line-height:1.1}
-.m5-cover-item small{display:block;color:var(--muted);font-size:15px;margin-top:4px}
-.m5-cover-meta{color:var(--muted);font-size:17px;letter-spacing:.04em}
-.m5-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-.m5-stat-card{background:var(--surface);border:1px solid var(--grid);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:7px}
-.m5-stat-card b{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:46px;line-height:1;color:var(--highlight)}
-.m5-stat-card span{color:var(--muted);font-size:16px;line-height:1.2}
-.m5-bullets{display:flex;flex-direction:column;gap:12px}
-.m5-bullet{display:grid;grid-template-columns:22px 1fr;gap:12px;font-size:27px;line-height:1.35;color:var(--text)}
-.m5-bullet:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--primary);margin-top:15px}
+.m5-cover{display:flex;flex-direction:column;gap:20px;justify-content:center}
+.m5-cover-series{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:27px;letter-spacing:.18em;color:var(--primary);font-weight:800}
+.m5-cover-rule{height:2px;background:linear-gradient(90deg,var(--primary),transparent);margin:2px 0 6px}
+.m5-cover-deck{font-size:36px;line-height:1.28;color:var(--muted);max-width:940px}
+.m5-cover-items{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.m5-cover-item{display:grid;grid-template-columns:118px 1fr;gap:20px;align-items:center;background:var(--surface);border:1px solid var(--grid);border-radius:15px;padding:20px 24px;min-height:132px}
+.m5-cover-item .mark{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:29px;font-weight:800;color:var(--primary)}
+.m5-cover-item b{font-size:30px;font-family:Bahnschrift,'Arial Narrow',sans-serif;line-height:1.12}
+.m5-cover-item small{display:block;color:var(--muted);font-size:19px;margin-top:5px}
+.m5-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.m5-stat-card{background:var(--surface);border:1px solid var(--grid);border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:12px}
+.m5-stat-card b{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:72px;line-height:1;color:var(--highlight)}
+.m5-stat-card span{color:var(--muted);font-size:22px;line-height:1.25}
+.m5-bullets{display:flex;flex-direction:column;gap:18px}
+.m5-bullet{display:grid;grid-template-columns:24px 1fr;gap:14px;font-size:32px;line-height:1.35;color:var(--text)}
+.m5-bullet:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--primary);margin-top:16px}
 .m5-paragraphs{display:flex;flex-direction:column;gap:14px;font-size:28px;line-height:1.38;color:var(--text);max-width:920px}
-.m5-question{font-size:42px;line-height:1.24;color:var(--text);border-left:6px solid var(--highlight);padding-left:20px;margin-top:8px}
+.m5-question{font-size:46px;line-height:1.24;color:var(--text);border-left:6px solid var(--highlight);padding-left:22px;margin-top:8px}
 .m5-question b{color:var(--highlight)}
-.m5-question-small{font-size:25px;color:var(--muted);line-height:1.35;margin-top:14px}
-.m5-reveal-panel{display:flex;flex-direction:column;gap:15px;justify-content:center;min-height:430px}
-.m5-reveal-label{font-size:18px;letter-spacing:.18em;text-transform:uppercase;color:var(--highlight);font-weight:800}
-.m5-reveal-answer{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:64px;line-height:1.07;color:var(--text);max-width:940px}
+.m5-reveal-panel{display:flex;flex-direction:column;gap:22px;justify-content:center}
+.m5-reveal-label{font-size:19px;letter-spacing:.18em;text-transform:uppercase;color:var(--highlight);font-weight:800}
+.m5-reveal-answer{font-family:Bahnschrift,'Arial Narrow',sans-serif;font-size:84px;line-height:1.06;color:var(--primary);max-width:940px}
 .m5-reveal-answer b{color:var(--primary)}
-.m5-reveal-note{font-size:24px;line-height:1.35;color:var(--muted);max-width:850px}
+.m5-reveal-note{font-size:30px;line-height:1.35;color:var(--muted);max-width:850px}
+.m5-reveal-explanation{font-size:33px;line-height:1.5;color:var(--text);max-width:940px;background:rgba(255,255,255,.035);border-left:5px solid var(--primary);padding:26px 28px;border-radius:0 12px 12px 0}
 .m5-reveal-findings{display:flex;flex-direction:column;gap:9px;margin-top:8px}
 .m5-reveal-finding{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:11px 14px;font-size:20px;line-height:1.3}
 .m5-annotation{border-left:4px solid var(--primary);background:rgba(255,255,255,.025);padding:11px 15px;margin-top:12px;color:var(--text);font-size:20px;line-height:1.3}
 .m5-footer-note{display:block;color:var(--muted);font-size:13px;margin-top:4px;line-height:1.25}
 .m5-slide-number{display:block;color:var(--muted);font-size:13px;letter-spacing:.18em;margin-top:7px}
 .m5-empty-note{font-size:22px;line-height:1.4;color:var(--muted);max-width:800px}
+.m5-text-body{justify-content:center;padding:12px 0 8px;gap:26px}
+.m5-body-cover .m5-cover{gap:22px}
+.m5-body-highlight{justify-content:space-evenly;gap:24px}
+.m5-body-takeaway{gap:20px}
+.m5-body-takeaway .m5-bullets{gap:20px}
+.m5-body-takeaway .m5-bullet{background:var(--surface);border:1px solid var(--grid);border-radius:16px;padding:24px 26px;font-size:34px;line-height:1.35;gap:18px}
+.m5-body-takeaway .m5-bullet:before{margin-top:18px;width:11px;height:11px}
+.m5-reveal-body{justify-content:center}
+.m5-evidence-type-clue-reveal .body{justify-content:center}
+.m5-evidence-type-clue-reveal .m4-chart{display:flex;flex-direction:column;justify-content:center;width:100%}
+.m5-evidence-type-clue-reveal .m4-clues{gap:18px;margin-bottom:26px}
+.m5-evidence-type-clue-reveal .m4-clue{min-height:300px;padding:28px 24px;display:flex;flex-direction:column;justify-content:flex-start}
+.m5-evidence-type-clue-reveal .m4-clue .n{font-size:46px;margin-bottom:16px}
+.m5-evidence-type-clue-reveal .m4-clue p{font-size:29px;line-height:1.34}
+.m5-evidence-type-clue-reveal .m4-note{font-size:22px;margin-top:12px}
+.m5-tpl-positional-matchup .body{gap:16px}
+.m5-tpl-positional-matchup .fixture-band{margin-top:0}
+.m5-tpl-positional-matchup .pos-head{font-size:17px}
+.m5-tpl-positional-matchup .duo-full{font-size:17px}
+.m5-tpl-positional-matchup .pos-row{padding:13px 0}
+.m5-tpl-positional-matchup .pos-name{font-size:25px}
+.m5-tpl-positional-matchup .pos-cell b{font-size:27px}
+.m5-tpl-positional-matchup .takeaway{font-size:24px}
 """
 
 
@@ -227,6 +249,7 @@ def _page_design(
     footer_note: str = "",
     annotation: str = "",
     extra_css: str = "",
+    body_class: str = "",
 ) -> str:
     design = normalize_design(design, series)
     theme = dict(THEMES.get(series, THEMES["wednesday"]))
@@ -257,7 +280,7 @@ def _page_design(
   <div class="kicker">{esc(kicker)}</div>
   <div class="{headline_class(headline_plain)}">{headline}</div>
   <div class="subhead">{subhead}</div>
-  <div class="body">{body}</div>
+  <div class="body {body_class}">{body}</div>
   {annotation_html}
   <div class="footer"><div>{footer_source}{footer_note_html}</div><div class="sample">{sample}</div></div>
 </div>
@@ -292,6 +315,13 @@ def render_evidence_slide(
     headline = (headline if headline is not None else evidence.get("headline") or "").strip() or "Catch & Stats"
     subtitle = (subtitle if subtitle is not None else evidence.get("subtitle") or "").strip()
     source = evidence.get("source") or {}
+    body_classes = ["m5-evidence-body"]
+    template_key = str(evidence.get("template_key") or "")
+    if template_key in ("team_matchup", "positional_matchup"):
+        body_classes.append(f"m5-tpl-{template_key.replace('_', '-')}")
+    chart_type = str((evidence.get("body_data") or {}).get("chart_type") or "")
+    if chart_type:
+        body_classes.append("m5-evidence-type-" + re.sub(r"[^a-z0-9-]+", "-", chart_type.lower()))
     return _page_design(
         series=evidence.get("series") or "wednesday",
         issue=issue or evidence.get("issue") or "STAT DROP",
@@ -307,6 +337,7 @@ def render_evidence_slide(
         slide_total=slide_total,
         footer_note=footer_note or design.get("footer_note") or "",
         annotation=annotation or design.get("annotation") or "",
+        body_class=" ".join(body_classes),
     )
 
 
@@ -356,23 +387,19 @@ def render_text_slide(
             body = (
                 '<div class="m5-cover">'
                 f'<div class="m5-cover-series">{esc(issue)}</div><div class="m5-cover-rule"></div>'
-                f'{deck}<div class="m5-cover-items">{_text_items(items)}</div>'
-                f'<div class="m5-cover-meta">{len(items)} featured {("story" if len(items) == 1 else "stories")} · '
-                f'{esc(source.get("season_label") or "")}</div></div>'
+                f'{deck}<div class="m5-cover-items m5-cover-items-{len(items)}">{_text_items(items)}</div></div>'
             )
         else:
             body = (
                 '<div class="m5-cover">'
                 f'<div class="m5-cover-series">{esc(issue)}</div><div class="m5-cover-rule"></div>'
-                f'{deck}<div class="m5-cover-meta">{esc(source.get("season_label") or "")} · '
-                f'{esc(source.get("data_date") or "")}</div></div>'
+                f'{deck}</div>'
             )
         subtitle_html = ""
     elif kind == "closing":
         body = (
             f'<div class="m5-question">{esc(_slide_text(slide, "question", subtitle))}</div>'
             f'<div class="m5-cover-items">{_text_items(items)}</div>'
-            '<div class="m5-question-small">A question for the audience, not a projected result.</div>'
         )
         subtitle_html = ""
     elif kind == "highlight":
@@ -392,7 +419,13 @@ def render_text_slide(
         paragraphs = slide.get("paragraphs") or ([subtitle] if subtitle else [])
         body = '<div class="m5-paragraphs">' + "".join(f"<p>{esc(item)}</p>" for item in paragraphs) + "</div>"
         subtitle_html = ""
-    sample = slide.get("sample") or f"{source.get('season_label') or ''} · snapshot #{source.get('snapshot_id') or '—'}"
+    body_classes = {
+        "cover": "m5-text-body m5-body-cover",
+        "highlight": "m5-text-body m5-body-highlight",
+        "takeaway": "m5-text-body m5-body-takeaway",
+        "closing": "m5-text-body m5-body-closing",
+    }
+    sample = slide.get("sample") or f"{source.get('season_label') or ''} · completed games only"
     return _page_design(
         series=project.series,
         issue=issue,
@@ -408,6 +441,7 @@ def render_text_slide(
         slide_total=slide_total,
         footer_note=design.get("footer_note") or "",
         annotation=design.get("annotation") or "",
+        body_class=body_classes.get(kind, "m5-text-body"),
     )
 
 
@@ -423,23 +457,26 @@ def render_reveal_slide(
     source = evidence.get("source") or _project_source(project)
     answer = safe_inline(slide.get("answer") or "")
     findings = evidence.get("findings") or []
-    findings_html = "".join(f'<div class="m5-reveal-finding">{esc(item)}</div>' for item in findings[:3])
-    note = slide.get("subtitle") or "The identities behind the comparison."
+    explanation = str(slide.get("explanation") or "").strip()
+    if explanation:
+        detail_html = f'<div class="m5-reveal-explanation">{esc(explanation)}</div>'
+    else:
+        detail_html = "".join(f'<div class="m5-reveal-finding">{esc(item)}</div>' for item in findings[:3])
+    note = slide.get("subtitle") or "The answer behind the clues."
     body = (
         '<div class="m5-reveal-panel">'
-        '<div class="m5-reveal-label">The reveal</div>'
         f'<div class="m5-reveal-answer">{answer}</div>'
         f'<div class="m5-reveal-note">{esc(note)}</div>'
-        f'<div class="m5-reveal-findings">{findings_html}</div>'
+        f'{detail_html}'
         "</div>"
     )
-    sample = evidence.get("sample") or f"{source.get('season_label') or ''} · snapshot #{source.get('snapshot_id') or '—'}"
+    sample = evidence.get("sample") or f"{source.get('season_label') or ''} · completed games only"
     return _page_design(
         series=project.series,
-        issue=slide.get("issue") or "THE REVEAL",
+        issue=slide.get("issue") or "THE ANSWER",
         date_label=source.get("data_date") or "Date TBC",
         kicker=slide.get("kicker") or "ANSWER",
-        headline=esc(_slide_text(slide, "headline", "The Reveal")),
+        headline=esc(_slide_text(slide, "headline", "The Answer")),
         subhead=esc(_slide_text(slide, "headline_note")),
         body=body,
         footer_source=_source_footer(source),
@@ -449,6 +486,7 @@ def render_reveal_slide(
         slide_total=slide_total,
         footer_note=design.get("footer_note") or "",
         annotation=design.get("annotation") or "",
+        body_class="m5-reveal-body",
     )
 
 
@@ -534,7 +572,7 @@ def strip_quiz_answer(evidence: dict) -> tuple[dict, str]:
     chart["answer"] = ""
     chart["reveal"] = False
     if chart.get("note"):
-        chart["note"] = "Answer hidden until the reveal slide."
+        chart["note"] = "Answer hidden until the reveal."
     body["chart_data"] = chart
     question["body_data"] = body
     question["captions"] = {}

@@ -2178,7 +2178,13 @@ def build_evidence(template_key: str, bundle: dict, config: dict | None = None) 
 # Captions
 # ---------------------------------------------------------------------------
 
-def generate_captions(evidence: dict, headline: str | None = None, subtitle: str | None = None) -> dict:
+def generate_captions(
+    evidence: dict,
+    headline: str | None = None,
+    subtitle: str | None = None,
+    *,
+    include_filters: bool = True,
+) -> dict:
     headline = (headline if headline is not None else evidence.get("headline") or "").strip()
     subtitle = (subtitle if subtitle is not None else evidence.get("subtitle") or "").strip()
     findings = [str(item).strip() for item in evidence.get("findings") or [] if str(item).strip()]
@@ -2196,7 +2202,7 @@ def generate_captions(evidence: dict, headline: str | None = None, subtitle: str
     if findings:
         instagram_parts.append("\n".join(f"• {item}" for item in findings[:3]))
     instagram_parts.append(f"{source_line}\n{sample_text}")
-    if filters_summary:
+    if filters_summary and include_filters:
         instagram_parts.append(f"Filters: {filters_summary}")
     instagram_parts.append(tags["instagram"])
     instagram = "\n\n".join(part for part in instagram_parts if part)
@@ -2207,7 +2213,10 @@ def generate_captions(evidence: dict, headline: str | None = None, subtitle: str
     facebook_parts = [headline, subtitle]
     if findings:
         facebook_parts.append(" ".join(findings[:3]))
-    facebook_parts.append(f"Data: {sample_text}. {source_line}. Filters: {filters_summary}.")
+    if include_filters:
+        facebook_parts.append(f"Data: {sample_text}. {source_line}. Filters: {filters_summary}.")
+    else:
+        facebook_parts.append(f"Data: {sample_text}. {source_line}.")
     facebook_parts.append(tags["facebook"])
     facebook = "\n\n".join(part for part in facebook_parts if part)
     return {"instagram": instagram, "facebook": facebook}

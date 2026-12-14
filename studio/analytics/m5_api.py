@@ -306,7 +306,7 @@ def project_preview(request, project_id: int):
         return _error(str(exc), 422)
     except Exception as exc:  # noqa: BLE001
         return _error(f"Preview failed: {exc}", 422)
-    current_captions = m3.generate_captions(evidence, headline, subtitle)
+    current_captions = m3.generate_captions(evidence, headline, subtitle, include_filters=False)
     stored = project.evidence if isinstance(project.evidence, dict) else {}
     return JsonResponse({
         "html": html_text,
@@ -316,7 +316,7 @@ def project_preview(request, project_id: int):
         "suggestions": {
             "headline": evidence["headline"],
             "subtitle": evidence["subtitle"],
-            "captions": evidence["captions"],
+            "captions": current_captions,
         },
         "captions_current": current_captions,
         "custom": {

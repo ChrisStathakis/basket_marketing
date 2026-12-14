@@ -2321,7 +2321,7 @@ function M4IdeaDetailPage({ id }: { id: number }) {
     setCreating(true)
     setActionError('')
     try {
-      const payload: Record<string, any> = { series: detail?.idea.series || 'wednesday', idea_id: id }
+      const payload: Record<string, any> = { series: detail?.idea.series || 'wednesday', idea_id: id, config }
       if (detail?.idea.series === 'sunday' && config.game_id) payload.game_ids = [config.game_id]
       const result = await sendJSON<{ editor_url: string }>('/studio-api/v1/m5/carousels/', 'POST', payload)
       navigate(result.editor_url)

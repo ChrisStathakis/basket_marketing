@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
 Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M5 - Phases 7-9: Dashboard, Matchup Center, Post Creator and Carousel Builder - complete, awaiting review**
-Current phase: **Real dashboard/matchup workflows, designed single posts, multi-slide carousel editing, revisions, explicit snapshot updates and ordered PNG exports**
-Next action: **User review of M5. Do not begin M6, the export center, ZIP packaging, calendar automation or publishing.**
+Current milestone: **M5.1 - Editorial Quality and Carousel Storytelling - complete, awaiting review**
+Current phase: **Generator-driven Wednesday/Sunday/Quiz storytelling, clean public copy, 1080/390 hierarchy, isolated before/after gallery and regression tests**
+Next action: **User review of M5.1. M6 has not started; do not begin the export center, ZIP packaging, calendar automation or publishing.**
 
 ## Completion summary
 
@@ -14,7 +14,8 @@ Next action: **User review of M5. Do not begin M6, the export center, ZIP packag
 | M3 — Phase 4A functional MVP | Complete and approved | 6 / 6 workflows + cross-cutting checks |
 | M4 — Phases 4B–6 | Reviewed; gaps addressed in M4.1 | 90-row registry, chart engine, discovery, project integration |
 | M4.1 - data integrity/mobile | Reviewed; M5 preserves its states | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
-| M5 - Phases 7-9 | Complete, awaiting review | Dashboard, Matchup Center, Full Post Creator, Carousel Builder, ordered exports |
+| M5 - Phases 7-9 | Frozen at `8cee874`; M5.1 fixes applied on top | Dashboard, Matchup Center, Full Post Creator, Carousel Builder, ordered exports |
+| M5.1 - Editorial quality/storytelling | Complete, awaiting review | Generator-driven stories, clean copy, quiz hiding/explained reveal, Sunday order/angles, 6 isolated projects, 25 slides |
 | Full roadmap M1-M8 | 5 / 8 milestones | M6 not started |
 
 
@@ -72,6 +73,39 @@ Next action: **User review of M5. Do not begin M6, the export center, ZIP packag
 - Per-slide template/copy/data/design edits, global theme/typography, automatic numbering, lock/approve and regeneration of selected slides while keeping locked slides.
 - Full sequence preview and ordered PNG export; every run writes a new native 1080?1350 PNG, phone 390?488 PNG and HTML.
 - #84/#85 question slides store and render no answer; the separate reveal slide is the only place the answer appears.
+
+## M5.1 exact state
+
+| Check | Count / result |
+|---|---:|
+| M5.1 isolated projects | **6** (IDs 72-77) |
+| M5.1 exported slides | **25** (25 native 1080x1350 + 25 phone 390x488) |
+| Automated tests | **68 passed** (63 prior + 5 M5.1) |
+| New M5.1 tests | `studio/tests/test_m51.py` - **5 passed** |
+| Banned internal public copy / quiz leak checks | 0 leaks |
+| Render / overlap failures | 0 |
+| Browser desktop workflows | pass, 0 console errors |
+| Browser 390px routes | 8/8 scrollWidth 390, 0 console errors |
+| Django checks / pending migrations | 0 issues / none |
+| Frontend typecheck / build | pass / pass |
+
+M5.1 changes are documented in `docs/M5.1_REVIEW.md`:
+
+- `analytics/services/m5_editorial.py` generates subject/filter/season-anchored Wednesday stories, shortened player/quiz stories, ordered Sunday fixture pairs with distinct supported positional angles and game-referencing closing questions.
+- Public copy, captions, renderer fallbacks and quiz reveal copy are clean; pre-reveal quiz content has no identity; reveal explains the clues; no post-reveal filler.
+- Selected idea filters now flow from the idea detail Build carousel action through the API config.
+- New hierarchy at 1080x1350 and 390x488: larger cover cards, stats, bullets, takeaway cards, clue cards, reveal answer/explanation and positional chart labels; Wednesday orange / Sunday blue-turquoise palette retained; no oversized blanks or overlaps.
+- Isolated shortcuts preserved: M5 baseline projects 23-26 and `M5_2026-12-14_gallery_v2` untouched; single-image regression project 75 passes.
+
+## M5.1 gallery and artifacts
+
+- Before/after gallery HTML: `data/exports/m5/M5.1_2026-12-14_gallery/gallery.html`
+- Before/after gallery PNG: `data/exports/m5/M5.1_2026-12-14_gallery/gallery.png`
+- Manifest with every native/phone path: `data/exports/m5/M5.1_2026-12-14_gallery/manifest.json`
+- Local gallery URL: `http://127.0.0.1:8000/studio-exports/m5/M5.1_2026-12-14_gallery/gallery.html`
+- Final isolated projects: 72 Wednesday Olympiacos (5), 73 Sunday Real Madrid/Bayern + Paris/Olympiacos (6), 74 ASVEL Quiz (3), 75 Single Regression (1), 76 Mike James Playmaking (4), 77 Sunday Alternate (6)
+- Sequence directory: `data/exports/m5/2026-12-14/` (`m5_072` ... `m5_077`)
+- Baseline M5 projects 23-26 and their `M5_2026-12-14_gallery_v2` exports remain untouched.
 
 ## M5 gallery and artifacts
 
@@ -208,16 +242,19 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 - Favorites and idea activities were cleared after browser testing so discovery starts unsuppressed.
 - M4 validation project 9 remains: `M4 validation · Does Faster Mean More Efficient?`, with its earlier PNG and phone export.
 - M3 projects 2-7 remain unchanged and editable.
+- M5 baseline gallery projects 23-26 and M5.1 isolated projects 72-77 remain for review; M5.1 temp browser/validation projects and their exports were cleaned.
 - `data/history/raw/` is local, gitignored cache.
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **63 passed** |
+| `pytest -q` | **68 passed** |
 | `test_m4.py` | **20 passed** |
 | `test_m5.py` | **5 passed** |
-| `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest |
+| `test_m51.py` | **5 passed** |
+| `manage.py export_m51_gallery` | 6 projects / 25 ordered slides / before-after gallery + manifest |
+| `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest (baseline preserved) |
 | `manage.py check` | 0 issues |
 | `manage.py makemigrations --check --dry-run` | No changes detected |
 | `manage.py verify_workspace` | Pass; only pre-existing R14 gaps |
@@ -226,7 +263,7 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 | `npm.cmd run build` | Pass |
 | `manage.py export_m4_matrix` | 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
 
-Browser validation: M5 dashboard; 18-week Matchup Center with empty-week state; opponent analysis; two-game Sunday build; Wednesday gallery full preview; quiz question/reveal no leakage; single gallery editor; M3 project 2 open/save; partial idea editor; M4 90-idea library and 20 discovery candidates; 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery with zero horizontal overflow and no console errors.
+Browser validation: M5 baseline dashboard/Matchup Center/editor flows; M5.1 dashboard (4 status cards, 2 action cards, 4 discoveries, 6 recent rows), Matchup Center (20 fixtures, 3 suggestions, Time TBC), duplicated Wednesday editor lock/edit/reorder/save/revisions/snapshot/preview/export workflow, quiz preview 3 dots with clean cover/question and explained reveal, single editor preview, 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery routes all scrollWidth 390 with zero horizontal overflow and no console errors. All 25 M5.1 native PNGs, 25 phone PNGs and before/after gallery PNG inspected.
 
 ## Known limitations
 
@@ -242,17 +279,18 @@ Browser validation: M5 dashboard; 18-week Matchup Center with empty-week state; 
 10. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
 11. **No M6+ scope**: no full export center, ZIP packaging, calendar automation, auto-publishing or AI caption service.
 12. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
+13. **M5.1 phone PNGs are 390x488 downscales of the fixed 1080x1350 slide.** Primary text and team names are readable; dense chart micro-labels and footnotes remain smallest, so no separate responsive slide renderer is claimed. Full details and per-carousel editorial review are in `docs/M5.1_REVIEW.md`.
 
 ## Resume protocol
 
-Read `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
+Read `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py check
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery
+.\.venv\Scripts\python.exe studio\manage.py export_m51_gallery
 npm.cmd --prefix studio\frontend run typecheck
 npm.cmd --prefix studio\frontend run build
 ```
 
-Inspect `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html` and `manifest.json`, then open projects 23-26. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M6 before user review.
+Inspect `data/exports/m5/M5.1_2026-12-14_gallery/gallery.html` and `manifest.json`, then open projects 72-77; baseline M5 examples remain projects 23-26. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M6 before user review.
