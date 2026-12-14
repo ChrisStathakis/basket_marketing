@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api
+from analytics import api, m3_api, m4_api, m5_api
 from studio import views
 
 urlpatterns = [
@@ -41,6 +41,27 @@ urlpatterns = [
     path("studio-api/v1/m4/discovery/<int:permanent_id>/save/", m4_api.discovery_save),
     path("studio-api/v1/m4/discovery/<int:permanent_id>/dismiss/", m4_api.discovery_dismiss),
     path("studio-api/v1/m4/matrix/", m4_api.matrix),
+    path("studio-api/v1/m5/dashboard/", m5_api.dashboard),
+    path("studio-api/v1/m5/matchups/", m5_api.matchups),
+    path("studio-api/v1/m5/matchups/<int:game_id>/analysis/", m5_api.matchup_analysis),
+    path("studio-api/v1/m5/matchups/<int:game_id>/open/", m5_api.matchup_open),
+    path("studio-api/v1/m5/carousels/", m5_api.carousel_create),
+    path("studio-api/v1/m5/projects/<int:project_id>/", m5_api.project_detail),
+    path("studio-api/v1/m5/projects/<int:project_id>/save/", m5_api.project_save),
+    path("studio-api/v1/m5/projects/<int:project_id>/preview/", m5_api.project_preview),
+    path("studio-api/v1/m5/projects/<int:project_id>/preview-slide/", m5_api.project_preview_slide),
+    path("studio-api/v1/m5/projects/<int:project_id>/preview-sequence/", m5_api.project_preview_sequence),
+    path("studio-api/v1/m5/projects/<int:project_id>/duplicate/", m5_api.project_duplicate),
+    path("studio-api/v1/m5/projects/<int:project_id>/rename/", m5_api.project_rename),
+    path("studio-api/v1/m5/projects/<int:project_id>/revisions/", m5_api.project_revisions),
+    path("studio-api/v1/m5/projects/<int:project_id>/revisions/<int:revision_id>/restore/", m5_api.project_restore_revision),
+    path("studio-api/v1/m5/projects/<int:project_id>/update-data/diff/", m5_api.project_update_diff),
+    path("studio-api/v1/m5/projects/<int:project_id>/update-data/apply/", m5_api.project_update_apply),
+    path("studio-api/v1/m5/projects/<int:project_id>/regenerate/", m5_api.project_regenerate),
+    path("studio-api/v1/m5/projects/<int:project_id>/slides/new/", m5_api.project_add_slide),
+    path("studio-api/v1/m5/projects/<int:project_id>/slides/<str:slide_id>/template/", m5_api.project_apply_template),
+    path("studio-api/v1/m5/projects/<int:project_id>/export/", m5_api.project_export),
+    path("studio-api/v1/m5/projects/<int:project_id>/render/", m5_api.render_page),
     path("studio-api/", include("rest_framework.urls")),
     path("studio/render/<int:project_id>/", m3_api.render_page),
 
@@ -58,6 +79,7 @@ urlpatterns = [
     path("assets/<path:path>", serve, {"document_root": settings.ASSETS_ROOT}),
     path("studio-assets/<path:path>", serve, {"document_root": settings.STUDIO_ASSETS_ROOT}),
     path("studio-exports/m3/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m3"}),
+    path("studio-exports/m5/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m5"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

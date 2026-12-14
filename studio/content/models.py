@@ -3,15 +3,19 @@ from django.utils import timezone
 
 
 class Project(models.Model):
-    """Snapshot-bound single-graphic project for the M3 template workflows."""
+    """Snapshot-bound single-graphic or carousel project."""
 
     SERIES = [("wednesday", "Wednesday"), ("sunday", "Sunday")]
+    KINDS = [("single", "Single image"), ("carousel", "Carousel")]
     name = models.CharField(max_length=240)
     template_key = models.CharField(max_length=60)
     series = models.CharField(max_length=20, choices=SERIES)
+    kind = models.CharField(max_length=20, choices=KINDS, default="single")
     snapshot = models.ForeignKey("analytics.DataSnapshot", null=True, blank=True, on_delete=models.SET_NULL)
     data_bundle = models.JSONField(default=dict, blank=True)
     config = models.JSONField(default=dict, blank=True)
+    design = models.JSONField(default=dict, blank=True)
+    slides = models.JSONField(default=list, blank=True)
     evidence = models.JSONField(default=dict, blank=True)
     headline = models.TextField(blank=True)
     subtitle = models.TextField(blank=True)
@@ -19,6 +23,10 @@ class Project(models.Model):
     claims_stale = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def is_carousel(self) -> bool:
+        return self.kind == "carousel"
 
     class Meta:
         ordering = ["-updated_at"]
@@ -99,3 +107,34 @@ class IdeaActivity(models.Model):
 
     def __str__(self):
         return f"{self.idea_id} {self.kind} {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class ProjectRevision(models.Model):
+    """Recoverable save/autosave/restore snapshot for a project.
+
+    The payload is the editable project state without rendered HTML. Revisions
+    created around Update Project Data may also carry the previous frozen data
+    bundle so a restore is exact.
+    """
+
+    KINDS = [
+        ("save", "Manual save"),
+        ("autosave", "Autosave"),
+        ("restore", "Restore"),
+        ("update-data", "Data update"),
+        ("pre-update", "Pre-update snapshot"),
+    ]
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="revisions")
+    kind = models.CharField(max_length=20, choices=KINDS, default="save")
+    payload = models.JSONField(default=dict, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["project", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"Project {self.project_id} {self.kind} {self.created_at:%Y-%m-%d %H:%M}"

@@ -1,4 +1,28 @@
-# Test Report — M1 / M2.2 / M3 / M4 / M4.1
+
+# Test Report - M1 / M2.2 / M3 / M4 / M4.1 / M5
+
+## M5 final checks (latest)
+
+Date: 2026-12-14 (Europe/Athens). Snapshot #3. M5 phases 7?9.
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest -q` | **63 passed** |
+| `.\.venv\Scripts\python.exe -m pytest studio/tests/test_m5.py -q` | **5 passed** |
+| `.\.venv\Scripts\python.exe studio\manage.py check` | **0 issues** |
+| `.\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run` | **No changes detected** |
+| `npm.cmd --prefix studio\frontend run typecheck` | **Pass** |
+| `npm.cmd --prefix studio\frontend run build` | **Pass** |
+| `.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery` | **4 projects / 18 slides / gallery + manifest** |
+
+M5 browser validation: dashboard status/discoveries/fixtures/recent projects; 18-week Matchup Center including empty weeks; opponent analysis; two-game Sunday carousel; Wednesday full-sequence preview; quiz question/reveal no leakage; single-image gallery; M3 project 2 open/save; partial idea 32 open/save; M4 90-idea library and 20 discovery candidates; 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery with no horizontal overflow or console errors.
+
+M5 gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`, `gallery.png`, `manifest.json`. Four isolated projects: 23 Wednesday (5 slides), 24 Sunday (6), 25 quiz/reveal (6), 26 single (1). 18 native PNGs at 1080?1350, 18 phone PNGs at 390?488, 18 HTML files. Export sequences never overwrite prior files.
+
+M5 limitations: tip times are Time TBC; no explicit postponement flag; verified rivalry/history only when a current-season H2H exists; chart axis labels stay evidence-bound; single-image quiz is question-only; M6 export center/ZIP/calendar/publishing not started.
+
+## M4.1 final checks
+
 
 Date: 2026-12-14
 Environment: Windows, Python 3.12.10, Django 5.2.18, Node 24, Playwright Chromium.

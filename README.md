@@ -24,6 +24,23 @@ Open:
 - Saved projects: `http://127.0.0.1:8000/projects`
 - Legacy Studio: `http://127.0.0.1:8000/legacy/`
 
+## M5 at a glance
+
+- Local dashboard: API status, active season, last successful sync, stale/offline notices, Wednesday/Sunday actions, discoveries, favorites, next-week fixtures and recent projects with resume editing.
+- Matchup Center: upcoming Athens Monday?Sunday default, 18 selectable weeks including honest empty weeks, deduplicated fixtures, double rounds, Time TBC, unplaced games, three suggested fixtures with the 30/25/20/15/10 ranking, manual selection/order and full opponent analysis.
+- Full Post Creator: M3 workflows plus M4 ready/partial ideas, live evidence controls, copy, design, autosave recovery, undo/redo, revisions, duplicate/rename and explicit Update Project Data diff/cancel/apply.
+- Carousel Builder: Wednesday five-slide story + single-image option, Sunday cover + two slides per selected game + closing question, cover/chart/comparison/highlight/matchup/takeaway/quiz/reveal/closing/custom slides, thumbnails, reorder, lock/regenerate, full preview and ordered native/phone PNG export.
+- #84/#85 question slides contain no answer in JSON, HTML or captions; the separate reveal slide is the only answer location.
+- Gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html` and `gallery.png`.
+
+## M5 gallery
+
+- Gallery PNG: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.png`
+- Gallery HTML: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
+- Manifest: `data/exports/m5/M5_2026-12-14_gallery_v2/manifest.json`
+- Local gallery URL: `http://127.0.0.1:8000/studio-exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
+- Gallery projects: `/projects/23` (Wednesday), `/projects/24` (Sunday), `/projects/25` (quiz/reveal), `/projects/26` (single)
+
 ## M4.1 at a glance
 
 - **90 registered** ideas: **80 available**, **2 partial**, **8 blocked** = **1 missing source** + **7 missing ingestion**, **0 absent calculators**.
@@ -41,6 +58,9 @@ The M4 validation project is `http://127.0.0.1:8000/projects/9`; M3 projects are
 
 ## M4.1 final artifacts
 
+- M5 review: `docs/M5_REVIEW.md`
+- M5 test command: `pytest studio/tests/test_m5.py -q`
+- M5 gallery command: `manage.py export_m5_gallery`
 - Matrix: `data/exports/m4/M4_2026-12-14_v12/matrix.json`
 - CSV: `data/exports/m4/M4_2026-12-14_v12/matrix.csv`
 - Renders: `data/exports/m4/M4_2026-12-14_v12/renders/`
@@ -116,6 +136,7 @@ npm.cmd run build
 
 ## Documentation
 
+- `docs/M5_REVIEW.md`
 - `docs/M4.1_REVIEW.md`
 - `docs/M4.1_CHART_AUDIT.md`
 - `docs/M4_REVIEW.md`

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -225,6 +226,8 @@ interface M3Project {
 interface M3ProjectSummary {
   id: number
   name: string
+  kind?: 'single' | 'carousel'
+  slide_count?: number
   template_key: string
   template_name: string
   series: 'wednesday' | 'sunday'
@@ -1286,6 +1289,7 @@ function CreatePage() {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [syncError, setSyncError] = useState('')
+  const [m5Creating, setM5Creating] = useState('')
 
   const load = () => {
     setState('loading')
@@ -1324,6 +1328,18 @@ function CreatePage() {
     }
   }
 
+  const createM5 = async (single: boolean) => {
+    setM5Creating(single ? 'single' : 'carousel')
+    setCreateError('')
+    try {
+      const result = await sendJSON<{ editor_url: string }>('/studio-api/v1/m5/carousels/', 'POST', { series: 'wednesday', single })
+      navigate(result.editor_url)
+    } catch (exc: any) {
+      setCreateError(exc.message || 'Could not create the M5 project.')
+      setM5Creating('')
+    }
+  }
+
   if (state === 'loading') return <Loading />
   if (state === 'error' || !options) return <ErrorState message={error} retry={load} />
   const templates = options.templates ?? []
@@ -1334,10 +1350,10 @@ function CreatePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Create Content · M3"
-        title="Six approved workflows. Real data. Editable projects."
-        description="Start from a data-driven template, change the inputs, edit the copy, save, reopen and export a 1080×1350 PNG. Every project freezes its own snapshot."
-        action={<div className="action-row"><Link href="/ideas" className="button">90-idea library</Link><Link href="/projects" className="button">My Projects</Link></div>}
+        eyebrow="Create Content · M5"
+        title="Stories, matchups and single images."
+        description="Build a multi-slide Wednesday story, a Sunday matchup carousel or a single designed post. Every project freezes its own snapshot and keeps the approved M2.2 visual language."
+        action={<div className="action-row"><Link href="/ideas" className="button">90-idea library</Link><Link href="/projects" className="button">My Projects</Link><Link href="/matchups" className="button">Matchup Center</Link></div>}
       />
       {(syncMessage || syncError) && <div className={syncError ? 'warning error' : 'warning'}>{syncError || syncMessage}</div>}
       {createError && <div className="warning error">{createError}</div>}
@@ -1346,6 +1362,29 @@ function CreatePage() {
         <Card label="Validated snapshot" value={`#${options.data.snapshot?.id ?? '—'}`} detail={options.data.source?.data_date || 'No data date'} />
         <Card label="API status" value={<span className={status?.api.connected ? 'status ok' : 'status bad'}>{status?.api.connected ? 'Connected' : 'Cached'}</span>} detail={status?.api?.message || 'Manual refresh available'} />
         <Card label="Upcoming weeks" value={options.weeks.length} detail={`${options.weeks.filter((week) => week.is_double_round).length} double-round weeks`} />
+      </div>
+      <div className="panel m5-create-panel">
+        <div className="panel-head"><h2>M5 · Carousel and designed post</h2><span>Real multi-slide projects</span></div>
+        <div className="m5-create-grid">
+          <article className="m5-create-card wednesday">
+            <span className="m5-chip wednesday">Wednesday</span>
+            <h3>Stat Drop story</h3>
+            <p>A cover, real idea charts, a statistical highlight and a takeaway. Fully editable, reorderable and exportable as ordered 1080×1350 PNGs.</p>
+            <div className="m5-action-row"><button className="button primary" onClick={() => createM5(false)} disabled={!!m5Creating}>{m5Creating === 'carousel' ? 'Building…' : 'Build 5-slide story'}</button><button className="button" onClick={() => createM5(true)} disabled={!!m5Creating}>{m5Creating === 'single' ? 'Building…' : 'Single image'}</button></div>
+          </article>
+          <article className="m5-create-card sunday">
+            <span className="m5-chip sunday">Sunday</span>
+            <h3>Matchup Watch carousel</h3>
+            <p>Select one to three upcoming games in the Matchup Center. The builder adds two complementary matchup slides per game plus a cover and closing question.</p>
+            <div className="m5-action-row"><Link href="/matchups" className="button primary">Choose fixtures</Link><Link href="/discover" className="text-link">Find an idea first →</Link></div>
+          </article>
+          <article className="m5-create-card">
+            <span className="m5-chip">Ideas</span>
+            <h3>Start from any ready idea</h3>
+            <p>Open the 90-idea library and use <b>Build carousel</b> on a ready or partial idea. Blocked ideas stay blocked; no unsafe share/CV estimate is revived.</p>
+            <div className="m5-action-row"><Link href="/ideas" className="button">Open Ideas Library</Link><Link href="/discover" className="text-link">Discovery console →</Link></div>
+          </article>
+        </div>
       </div>
       <div className="panel m3-data-panel">
         <div className="panel-head"><h2>Data status</h2><span>{status?.cached ? 'Validated cache' : 'Live'}</span></div>
@@ -1388,7 +1427,7 @@ function CreatePage() {
       </div>
       <div className="panel m3-policy-panel">
         <div className="panel-head"><h2>What is live now</h2><span>Scope guard</span></div>
-        <p className="muted">These six M3 workflows remain the fast path for recurring content. The M4 90-idea library and evidence-based discovery console are now live alongside them. Carousel automation, calendar scheduling and publishing remain later milestones.</p>
+        <p className="muted">These six M3 workflows remain the fast path for recurring single graphics. The M4 idea library, M4.1 historical evidence and the M5 carousel builder are live alongside them. Calendar scheduling, ZIP export-center workflows and publishing remain later milestones.</p>
         <div className="m3-action-row"><Link href="/ideas" className="text-link">Browse the 90-idea library →</Link><Link href="/discover" className="text-link">Open discovery →</Link></div>
       </div>
     </>
@@ -1426,7 +1465,7 @@ function ProjectsPage() {
         <div className="m3-project-grid">
           {projects.map((project) => (
             <Link href={`/projects/${project.id}`} className="m3-project-card" key={project.id}>
-              <div className="m3-project-top"><SeriesBadge series={project.series} />{project.stale.is_stale && <span className="m3-stale-pill">Stale claim warning</span>}</div>
+              <div className="m3-project-top"><SeriesBadge series={project.series} />{project.stale.is_stale && <span className="m3-stale-pill">Stale claim warning</span>}{project.kind === 'carousel' && <span className="m5-kind-pill">{project.slide_count ?? 0} slides</span>}</div>
               <h2>{project.name}</h2>
               <p className="m3-project-headline">{project.headline}</p>
               <div className="m3-project-meta">
@@ -2278,6 +2317,21 @@ function M4IdeaDetailPage({ id }: { id: number }) {
     }
   }
 
+  const createCarousel = async () => {
+    setCreating(true)
+    setActionError('')
+    try {
+      const payload: Record<string, any> = { series: detail?.idea.series || 'wednesday', idea_id: id }
+      if (detail?.idea.series === 'sunday' && config.game_id) payload.game_ids = [config.game_id]
+      const result = await sendJSON<{ editor_url: string }>('/studio-api/v1/m5/carousels/', 'POST', payload)
+      navigate(result.editor_url)
+    } catch (exc: any) {
+      setActionError(exc.message || 'Could not create the carousel.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
   const startDuplicate = () => {
     if (!detail) return
     setDuplicateTitle(`${detail.idea.title} (custom)`)
@@ -2332,6 +2386,7 @@ function M4IdeaDetailPage({ id }: { id: number }) {
         <div className="m4-detail-actions">
           <button className={`m4-star button ${detail.favorite ? 'active' : ''}`} onClick={toggleFavorite} disabled={favoriteBusy}>{favoriteBusy ? 'Updating…' : detail.favorite ? '★ Favorited' : '☆ Favorite'}</button>
           <button className="button" onClick={startDuplicate}>Duplicate as custom</button>
+          <button className="button" onClick={createCarousel} disabled={!canCreate || creating}>{creating ? 'Creating…' : 'Build carousel'}</button>
           <button className="button primary" onClick={createProject} disabled={!canCreate || creating}>{creating ? 'Creating…' : 'Create project'}</button>
         </div>
       </div>
@@ -2635,17 +2690,17 @@ function App() {
   }, [])
   const page = useMemo(() => {
     const projectMatch = path.match(/^\/projects\/(\d+)$/)
-    if (projectMatch) return <ProjectEditorPage id={Number(projectMatch[1])} key={projectMatch[1]} />
+    if (projectMatch) return <M5ProjectEditorPage id={Number(projectMatch[1])} key={projectMatch[1]} />
     const ideaMatch = path.match(/^\/ideas\/(\d+)$/)
     if (ideaMatch) return <M4IdeaDetailPage id={Number(ideaMatch[1])} key={ideaMatch[1]} />
     switch (path) {
-      case '/': return <DashboardPage />
+      case '/': return <M5DashboardPage />
       case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />
       case '/ideas': return <M4IdeasPage />
       case '/ideas/archive': return <ArchivePage />
-      case '/matchups': return <MatchupsPage />
+      case '/matchups': return <M5MatchupCenterPage />
       case '/projects': return <ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />

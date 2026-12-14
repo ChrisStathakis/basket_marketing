@@ -1,4 +1,4 @@
-# Architecture - M1 / M2.2 / M3 / M4 / M4.1
+# Architecture - M1 / M2.2 / M3 / M4 / M4.1 / M5
 
 ## Runtime
 
@@ -169,8 +169,39 @@ M3 reuses the M2.2 palette, masthead, typography, team panels, positional table 
 - Settings API returns no credentials.
 - Local secret in gitignored `studio/studio/local_settings.py`.
 - Archive ignored by Git and reversible via manifest/restore.
-- No publishing, push or deployment in M3 or M4.
+- No publishing, push or deployment in M3, M4 or M5.
 - M4 blocked ideas expose missing-data requirements only; no substitute metrics or fake renders.
 - M4.1 separates `blocked_missing_source` (field does not exist) from `blocked_missing_ingestion` (upstream data exists but is not cached).
 - Registry generation reads a local HTML file. Historical ingestion is a separate bounded command. Discovery and matrix generation make no external API calls.
 - Source `cv` is stored as an unverified consistency coefficient, never as scoring SD/CV; share-in-games-played rows are blocked until exact participation logs are ingested.
+
+## M5 architecture
+
+### Models
+
+- `Project.kind`: `single` or `carousel`.
+- `Project.design`: project-level colors, typography, layout, branding, numbering, footer and annotation.
+- `Project.slides`: ordered JSON slide payloads for carousels. Each slide stores kind, template/idea, config, evidence, copy, design override, lock/approve state, pair ids and (for a reveal) the answer.
+- `ProjectRevision`: manual save, autosave, restore, update-data and pre-update bundle snapshots. Pre-update revisions include the old frozen bundle for exact rollback.
+
+### Services
+
+- `m5_render.py`: M2.2-based page renderer for designed single slides, cover/text/closing/highlight/takeaway slides, evidence chart slides and separate reveal slides. It injects the existing M3/M4 CSS and keeps source/sample/scale metadata.
+- `m5_matchups.py`: Athens weeks, dedupe, unplaced games, ranking components/renormalization and opponent analysis.
+- `m5_projects.py`: carousel creation, quiz/reveal pairs, save/reopen, revisions, duplicate, restore, template changes, regeneration and explicit data updates.
+- `m5_api.py`: dashboard, matchup, editor, revision, update-data and ordered export endpoints.
+- `export_m5_gallery.py`: isolated review projects and gallery/manifest generation.
+
+### Routes
+
+- SPA: `/` (M5 dashboard), `/matchups`, `/projects/<id>` (unified single/carousel editor), `/create`.
+- JSON: all `/studio-api/v1/m5/...` routes listed in `docs/API_REFERENCE.md`.
+- Ordered exports: `/studio-exports/m5/<path>` (declared before the generic prototypes export route).
+
+### Data and export guarantees
+
+- All M5 calculations read the frozen project `data_bundle`; previews and saved slides never silently read a newer global snapshot.
+- The question side of #84/#85 is stored and rendered without the answer. The reveal slide is the only answer location.
+- Matchup ranking uses nominal weights 30/25/20/15/10 and renormalizes over available evidence. Verified history requires a real current-season H2H row.
+- Export renders each slide at 1080?1350, validates dimensions/blank/overflow, writes a phone 390?488 render and HTML, records a `ProjectExport` row per slide, and refuses to reuse an existing sequence filename.
+- M5 does not add publishing, ZIP packaging, the export center, calendar automation or external backend calls.

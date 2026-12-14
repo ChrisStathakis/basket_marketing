@@ -221,6 +221,8 @@ def _project_summary(project: Project) -> dict:
     return {
         "id": project.id,
         "name": project.name,
+        "kind": project.kind,
+        "slide_count": len(project.slides or []) if project.kind == "carousel" else 1,
         "template_key": project.template_key,
         "template_name": m3.template_def(project.template_key)["name"],
         "series": project.series,

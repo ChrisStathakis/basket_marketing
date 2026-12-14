@@ -156,3 +156,49 @@ All POST mutations are CSRF-protected. Reads use the frozen local bundle; no ext
 - M4 blocked ideas return their missing-data reason. They never fall back to a generic chart or another metric.
 - M4 preview/create use the frozen bundle and the shared M3 renderer. Discovery and matrix responses are cached for 300 seconds and invalidated by snapshot/custom-idea changes.
 - Canonical registry rows live in `studio/content/idea_registry.json`; `manage.py sync_idea_registry` refreshes them from `data/social-series.html` without deleting custom ideas.
+
+## Local Studio API - M5 dashboard, matchups, posts and carousels
+
+All M5 reads use the frozen local bundle. Mutations are local SQLite only.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /studio-api/v1/m5/dashboard/` | Real API/snapshot status, next Athens week, discoveries, favorites, recent projects and actions. |
+| `GET /studio-api/v1/m5/matchups/?week_start=YYYY-MM-DD` | Selectable weeks, deduplicated confirmed fixtures, suggestions, component scores, effective weights, unplaced games. |
+| `GET /studio-api/v1/m5/matchups/<game_id>/analysis/` | Records, pace, efficiency, shooting, rebounding, ball control, positions, key players, form, splits, quarters and verified H2H. |
+| `POST /studio-api/v1/m5/matchups/<game_id>/open/` | Create a Sunday single project for the selected game. Body: `{"template_key": "team_matchup"}` (or `positional_matchup`, `recent_form`). |
+| `POST /studio-api/v1/m5/carousels/` | Create a Wednesday or Sunday carousel, or a single image. Body: `series`, optional `idea_id`, `game_ids`, `single`, `design`, `name`. |
+| `GET /studio-api/v1/m5/projects/<id>/` | Unified single/carousel project, ordered slides, evidence, previews, revisions, exports and options. |
+| `POST /studio-api/v1/m5/projects/<id>/save/` | Save a single or carousel. `autosave: true` records an autosave revision and skips preview payloads. |
+| `POST /studio-api/v1/m5/projects/<id>/preview/` | Single-post live preview with config, design, headline and subtitle. |
+| `POST /studio-api/v1/m5/projects/<id>/preview-slide/` | One unsaved carousel slide preview. Body includes `slide`, `index`, `total`, `design`. |
+| `POST /studio-api/v1/m5/projects/<id>/preview-sequence/` | Ordered sequence preview for all or draft slides. |
+| `POST /studio-api/v1/m5/projects/<id>/duplicate/` | Duplicate the frozen project and slide evidence. |
+| `POST /studio-api/v1/m5/projects/<id>/rename/` | Rename and create a revision. |
+| `GET /studio-api/v1/m5/projects/<id>/revisions/` | Revision ledger. |
+| `POST /studio-api/v1/m5/projects/<id>/revisions/<revision_id>/restore/` | Explicit restore; creates a restore revision. |
+| `GET /studio-api/v1/m5/projects/<id>/update-data/diff/` | Snapshot and per-slide before/after diff. Does not mutate. |
+| `POST /studio-api/v1/m5/projects/<id>/update-data/apply/` | Confirm update with `expected_snapshot_id`; preserves manual copy and locked slides, warns on unsupported evidence. |
+| `POST /studio-api/v1/m5/projects/<id>/regenerate/` | Regenerate selected or all unlocked chart slides; locked slides retained. |
+| `POST /studio-api/v1/m5/projects/<id>/slides/new/` | Add text/chart/quiz slide. A quiz idea creates a question + separate reveal pair. |
+| `POST /studio-api/v1/m5/projects/<id>/slides/<slide_id>/template/` | Change a slide template or text-slide kind. |
+| `POST /studio-api/v1/m5/projects/<id>/export/` | Save the draft and render ordered 1080?1350 PNG, 390?488 phone PNG and HTML files. |
+| `GET /studio-api/v1/m5/projects/<id>/render/?slide_id=...` | Full-size HTML for one saved slide/single. |
+
+### M5 semantic guarantees
+
+- `#84`/`#85` question slides contain no answer in JSON, HTML or captions; the separate reveal slide is the only answer location.
+- Matchup ranking nominal weights are 30/25/20/15/10. Missing components are removed and effective weights renormalized. Verified history requires a current-season H2H row.
+- Tip time is not normalized; `time_label` is `Time TBC`. Undated or incomplete games are returned as `unplaced`, never inserted into a week.
+- Data updates preserve frozen bundles until explicit Confirm. A pre-update revision stores the old bundle for exact restore.
+- Export sequences use a new sequence id/filename; previous exports are never overwritten.
+- Dashboard, matchup and preview reads do not modify the external Catch & Stats backend.
+
+### M5 test/gallery commands
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest studio/tests/test_m5.py -q
+.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery
+```
+
+Gallery: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`, `gallery.png`, `manifest.json`.

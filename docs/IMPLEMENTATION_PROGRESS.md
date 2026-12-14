@@ -1,9 +1,9 @@
-# Catch & Stats Studio — Implementation Progress
+# Catch & Stats Studio - Implementation Progress
 
 Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M4.1 — M4 data-integrity and mobile review pass — complete, awaiting review**
-Current phase: **Exact share/CV integrity, bounded historical seasons, real historical calculations, mobile paired comparisons and reveal handling**
-Next action: **User review of M4.1. Do not begin M5, carousel automation, calendar automation or publishing.**
+Current milestone: **M5 - Phases 7-9: Dashboard, Matchup Center, Post Creator and Carousel Builder - complete, awaiting review**
+Current phase: **Real dashboard/matchup workflows, designed single posts, multi-slide carousel editing, revisions, explicit snapshot updates and ordered PNG exports**
+Next action: **User review of M5. Do not begin M6, the export center, ZIP packaging, calendar automation or publishing.**
 
 ## Completion summary
 
@@ -13,8 +13,77 @@ Next action: **User review of M4.1. Do not begin M5, carousel automation, calend
 | M2.2 — final visual polish | Approved by user | 12 / 12 |
 | M3 — Phase 4A functional MVP | Complete and approved | 6 / 6 workflows + cross-cutting checks |
 | M4 — Phases 4B–6 | Reviewed; gaps addressed in M4.1 | 90-row registry, chart engine, discovery, project integration |
-| M4.1 — data integrity/mobile | Complete, awaiting review | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
-| Full roadmap M1–M8 | 4 / 8 milestones | M5 not started |
+| M4.1 - data integrity/mobile | Reviewed; M5 preserves its states | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
+| M5 - Phases 7-9 | Complete, awaiting review | Dashboard, Matchup Center, Full Post Creator, Carousel Builder, ordered exports |
+| Full roadmap M1-M8 | 5 / 8 milestones | M6 not started |
+
+
+## M5 exact state
+
+| Check | Count / result |
+|---|---:|
+| Registered canonical ideas preserved | **90** |
+| Availability preserved | **80 available ? 2 partial ? 8 blocked ? 0 absent calculators** |
+| Matchup weeks selectable | **18** Monday?Sunday windows, including empty weeks |
+| Wednesday default carousel | **5 slides** (flexible; quiz pair adds a reveal) |
+| Sunday default carousel | **cover + 2 slides per game + closing** |
+| M5 gallery projects | **4** |
+| Gallery slides / native PNGs / phone PNGs | **18 / 18 / 18** |
+| Automated tests | **63 passed** (58 prior + 5 M5) |
+| Django checks | 0 issues |
+| Pending migrations | none |
+| Frontend typecheck/build | pass |
+| Browser routes at 390px | 8/8 with zero horizontal overflow |
+
+## M5 changes
+
+### Dashboard
+
+- Real API status, active season, last successful sync, snapshot age, stale/offline notices.
+- Next Monday?Sunday fixtures with date, round, records and honest Time TBC.
+- Wednesday story/single-image actions, Sunday Matchup Center action.
+- Four real discovery candidates with scores, favorites, recent projects and resume editing.
+
+### Matchup Center
+
+- Defaults to the upcoming Athens Monday?Sunday and offers 18 selectable weeks, including empty weeks.
+- Deduplicated confirmed fixtures, double rounds, multiple games per team, Time TBC and an Unplaced panel for undated/incomplete games.
+- Suggested three ranked with the exact agreed weights: standings strength 30%, style contrast 25%, form 20%, positional differences 15%, verified history 10%.
+- Missing components are removed and weights renormalized; no rivalry metadata is invented.
+- Manual selection/removal/up-down order; one or more games can become a Sunday carousel.
+- Opponent analysis includes records, pace, points per possession, shooting, rebounding, ball control, positions, key players, last-five form, home/road splits, quarters and verified head-to-head.
+- Open selected fixture as Team Matchup, Positional Matchup or Recent Form in the editor.
+
+### Full Post Creator
+
+- M5 editor now serves M3 workflows, M4 ready ideas and M4 partial ideas.
+- Data controls rebuild real evidence; M4.1 share/CV blockers remain untouched.
+- Headline, subtitle, captions, kicker/issue, annotation, footer, colors, typography, layout and branding controls.
+- Live feed/phone preview, save, autosave, local recovery, undo/redo, duplicate and revisions.
+- Explicit Update Project Data diff with Cancel and Confirm; manual copy is preserved and unsupported changes are warned.
+
+### Carousel Builder
+
+- Real multi-slide project creation from ideas and selected matchups.
+- Cover, main/supporting charts, comparison, highlight, matchup, takeaway, quiz, separate reveal, closing question and custom slides.
+- Wednesday default five-slide story plus single-image option.
+- Sunday cover + two complementary slides per selected game + closing question (1 game = 4 slides; 2 games = 6).
+- Thumbnails, add, duplicate, delete, drag reorder and accessible up/down reorder.
+- Per-slide template/copy/data/design edits, global theme/typography, automatic numbering, lock/approve and regeneration of selected slides while keeping locked slides.
+- Full sequence preview and ordered PNG export; every run writes a new native 1080?1350 PNG, phone 390?488 PNG and HTML.
+- #84/#85 question slides store and render no answer; the separate reveal slide is the only place the answer appears.
+
+## M5 gallery and artifacts
+
+- Gallery HTML: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
+- Gallery PNG: `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.png`
+- Manifest: `data/exports/m5/M5_2026-12-14_gallery_v2/manifest.json`
+- Local gallery URL: `http://127.0.0.1:8000/studio-exports/m5/M5_2026-12-14_gallery_v2/gallery.html`
+- Wednesday project: `http://127.0.0.1:8000/projects/23` (5 slides)
+- Sunday project: `http://127.0.0.1:8000/projects/24` (6 slides)
+- Quiz/reveal project: `http://127.0.0.1:8000/projects/25` (6 slides)
+- Single-image project: `http://127.0.0.1:8000/projects/26` (1 slide)
+- Sequence directory: `data/exports/m5/2026-12-14/`
 
 ## M4.1 exact state
 
@@ -145,8 +214,10 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **58 passed** |
+| `pytest -q` | **63 passed** |
 | `test_m4.py` | **20 passed** |
+| `test_m5.py` | **5 passed** |
+| `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest |
 | `manage.py check` | 0 issues |
 | `manage.py makemigrations --check --dry-run` | No changes detected |
 | `manage.py verify_workspace` | Pass; only pre-existing R14 gaps |
@@ -155,7 +226,7 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 | `npm.cmd run build` | Pass |
 | `manage.py export_m4_matrix` | 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
 
-Browser validation: library counts/filters/favorites, historical preview, blocked share detail, career detail, two-card peak profile, #48 phone layout, #84 hidden/revealed answer, discovery weights/explanations, M3 project 2 preview/save, and 390px library/detail/discovery pages. No console errors or unexpected API 4xx.
+Browser validation: M5 dashboard; 18-week Matchup Center with empty-week state; opponent analysis; two-game Sunday build; Wednesday gallery full preview; quiz question/reveal no leakage; single gallery editor; M3 project 2 open/save; partial idea editor; M4 90-idea library and 20 discovery candidates; 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery with zero horizontal overflow and no console errors.
 
 ## Known limitations
 
@@ -164,21 +235,24 @@ Browser validation: library counts/filters/favorites, historical preview, blocke
 3. **Two partials**: #32 uses the latest completed season because current `ast_pct` is zero; #57 is team-level.
 4. **Histogram family has no computable idea** after the CV correction; 19/20 families are accessible. The renderer is not missing.
 5. **Three alternate chart treatments** are not independent primitives; if the original list required 20 independent primitives, that remains unmet and is reported.
-6. **Single-slide quiz limitation**: #84/#85 can hide or reveal, but cannot show both question and answer in one PNG; two-slide reveal is M5.
-7. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
-8. **No M5+ scope**: no carousel builder, calendar automation, auto-publishing or AI caption service.
-9. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
+6. **Quiz single-image limitation**: a single-image quiz is question-only; the answer is stripped. The carousel builder provides the required separate reveal slide.
+7. **Chart axis/series labels remain evidence-bound.** Kicker/issue labels, headline, subtitle, annotations, footer, colors, typography and layout are editable; arbitrary axis relabeling is intentionally not exposed to protect units and scales.
+8. **Tip times are absent** from the normalized source and shown as Time TBC. **No explicit postponement flag exists**; undated/incomplete games are listed as Unplaced rather than guessed.
+9. **Verified rivalry/history is conditional.** It is available only for a verified current-season head-to-head; otherwise the 10% weight is redistributed and no rivalry is invented.
+10. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
+11. **No M6+ scope**: no full export center, ZIP packaging, calendar automation, auto-publishing or AI caption service.
+12. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
 
 ## Resume protocol
 
-Read `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file, `docs/M4_REVIEW.md` and `docs/M3_REVIEW.md`. Run:
+Read `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py check
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py export_m4_matrix
+.\.venv\Scripts\python.exe studio\manage.py export_m5_gallery
 npm.cmd --prefix studio\frontend run typecheck
 npm.cmd --prefix studio\frontend run build
 ```
 
-Inspect `data/exports/m4/M4_2026-12-14_v12/matrix.json` and `gallery.html`. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M5 before user review.
+Inspect `data/exports/m5/M5_2026-12-14_gallery_v2/gallery.html` and `manifest.json`, then open projects 23-26. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M6 before user review.
