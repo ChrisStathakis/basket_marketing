@@ -1,61 +1,84 @@
-# M2.1 Visual Review
+# M2.2 Visual Review
 
 Status: **complete; awaiting explicit user approval. Do not begin M3.**
 
-## Pin and data gate
+## Pinned data
 
-- Same v6 snapshot lineage: pinned snapshot id 1; current snapshot id 3 is byte-equivalent for team-season, player-season, game and team-game payloads.
-- Same v6 fixtures, resolved by date/home/away from v6 metadata:
-  - Team Matchup: Olympiacos Piraeus vs Partizan Mozzart Bet Belgrade — 18 Dec 2026, Round 18.
-  - Positional Matchup: Kosner Baskonia Vitoria-Gasteiz vs Paris Basketball — 18 Dec 2026, Round 18.
-  - Recent Form: LDLC ASVEL Villeurbanne vs Dubai Basketball — 17 Dec 2026, Round 18.
-- No hardcoded game IDs; no new game/date selection for M2.1.
+- Same M2.1/v6 snapshot lineage: pinned snapshot id 1; current snapshot id 3 byte-equivalent.
+- Same fixtures, resolved by date/teams:
+  - MATCHUP 01 — Olympiacos vs Partizan — 18 Dec 2026, R18.
+  - MATCHUP 02 — Baskonia vs Paris — 18 Dec 2026, R18.
+  - MATCHUP 03 — ASVEL vs Dubai — 17 Dec 2026, R18.
 
-## Design direction
+## Design review
 
-Phone-feed first: one verified finding per graphic, large condensed headline, one large chart/table, direct labels, minimal copy, concise footer, methods in metadata. No dashboard panels/chips, no generic slogans, no unsupported superlatives.
-
-## Per-design review
-
-| # | Design | Headline finding | Review |
+| # | Graphic | Headline | Review |
 |---|---|---|---|
-| 1 | Pace vs PPP Differential | Top three PPP differentials all play below the median pace | Large scatter; OLY/PAO/FBT directly labeled; median pace line at 76.9; footer sample 20 teams/16 GP |
-| 2 | Usage vs True Shooting | Nunn: 66.0% TS at 32.3% usage | Nunn and Hifi directly labeled; 30% usage and median-TS references; 190 qualified players |
-| 3 | Three-Point Snipers | Bonga 53.9% on 26 3PA; Grigonis 50.8% on 61 | Labels clear after removing floor-label collision; 25-attempt sample stated in subhead |
-| 4 | Team Matchup — MATCHUP 01 | OLY +11.4, PAR +3.9 | Large team marks/names/records; PPF diff, PPP, allowed PPP, eFG%; no redundant PPP-diff row |
-| 5 | Positional Matchup — MATCHUP 02 | KBA forwards 0.604 PPP; PBB allows 0.378 | Direct 3×4 table; same scale; team-possession denominator; no edge/predictive claim |
-| 6 | Recent Form — MATCHUP 03 | DUB +10.0, ASV −28.1 per 100 | Shared G1–G5 axis; separate date/opponent lines for both teams; 38.1 gap; no clipping |
+| 1 | Pace and Efficiency | The Best Differentials Come at a Slower Pace | Large scatter, top three directly labeled, median pace line; sample/units in footer |
+| 2 | High-Usage Scoring | Nunn Leads High-Usage Scorers in True Shooting | Nunn/Hifi directly labeled; 30% usage and median true-shooting references; group size in subhead |
+| 3 | Three-Point Shooting | Bonga Leads in Accuracy. Grigonis Brings the Volume. | Two featured players; 25-attempt sample and 50%+ volume scope explicit; no label collision |
+| 4 | Team Matchup | Olympiacos vs Partizan: The Efficiency Gap | Short names prominent, fixture date band, opponent cards, three meaningful comparisons |
+| 5 | Positional Matchup | Baskonia's Forwards Take Center Stage | Short names, date band, direct 3×4 positional table on one scale, no edge claim, meaningful observation |
+| 6 | Recent Form | Dubai and ASVEL: A 38.1-Point Gap per 100 | Actual G5 labels at endpoints; five-game averages in separate cards; independent schedules visible |
 
-## Corrections made in M2.1
+## Recent Form correction
 
-- Recent form no longer reuses one team’s dates/opponents for both lines. It uses a shared relative game order and keeps each team’s own dates/opponents in the visible detail and metadata.
-- Recent-form averages verified: DUB +10.0, ASV −28.1 per 100; five completed games each.
-- Positional Matchup removed “Matchup Edge”; each team’s positional scoring is shown against the opponent’s corresponding allowance with direct values and a common scale.
-- Sunday issue numbers are assigned dynamically from the three Sunday payloads: MATCHUP 01, 02, 03.
-- Headline support is checked at generation: top three PPP differentials below median; Nunn highest TS among 30%+ usage group; Bonga top 3P% in the 25-attempt sample; Grigonis most attempts among 50%+; fixture and positional values from pinned data.
-- Fixed 3P floor-label collision, recent-form endpoint clipping, footer overlap, and small mobile type.
+- The chart uses the actual final-game values:
+  - **G5 DUB +28.1**
+  - **G5 ASV −37.8**
+- Five-game averages are shown separately:
+  - **Dubai +10.0 per 100**
+  - **ASVEL −28.1 per 100**
+- Shared relative game order is G1–G5, oldest to newest.
+- Each team retains its own dates/opponents:
+  - ASVEL: 17 Nov FBT · 20 Nov EFS · 24 Nov MIL · 04 Dec OLY · 10 Dec HTA
+  - Dubai: 17 Nov EFS · 19 Nov MTA · 25 Nov PAR · 04 Dec ZAL · 11 Dec BJK
+- A regression test asserts the rendered G5 labels use individual G5 values, not averages, when the two differ.
 
-## Before/after
+## Public-copy cleanup
 
-- Comparison: `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\comparison_v6_vs_m21.png`
-- M2.1 contact sheet: `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\contact_sheet_m21.png`
-- v6 contact sheet: `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\contact_sheet_v6.png`
+Removed from visible graphics:
+
+- snapshot IDs
+- PPP/ORTG/DRTG abbreviations
+- “Matchup Edge”
+- technical validation/descriptive-comparison language
+
+Retained:
+
+- source attribution
+- 13 Dec 2026 data date
+- fixture dates/rounds
+- sample sizes, qualification thresholds and units
+- orange Wednesday / blue-turquoise Sunday identity
+- official Catch & Stats logo
+- reserved team-logo slots
+
+## Comparison
+
+`D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\comparison_m21_vs_m22.png`
+
+Contact sheets:
+
+- `...M2.2_2026-12-14_v7\contact_sheet_m22.png`
+- `...M2.2_2026-12-14_v7\contact_sheet_m21.png`
 
 ## Final paths
 
-1. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\wednesday_01_pace_vs_ppp_differential.png`
-2. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\wednesday_02_usage_vs_true_shooting.png`
-3. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\wednesday_03_three_point_snipers.png`
-4. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\sunday_01_team_matchup.png`
-5. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\sunday_02_positional_matchup.png`
-6. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.1_2026-12-13_v2\sunday_03_recent_form.png`
+1. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_01_pace_vs_ppp_differential.png`
+2. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_02_usage_vs_true_shooting.png`
+3. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_03_three_point_snipers.png`
+4. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_01_team_matchup.png`
+5. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_02_positional_matchup.png`
+6. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_03_recent_form.png`
 
-HTML sources, mobile previews and detailed metadata are in the same directory.
+Mobile previews and HTML sources are in `mobile/` and `html/`; metadata is `metadata.json`.
 
 ## Tests and limitations
 
-- 21 pytest tests pass, including recent-form independent schedules, positional pairing/no-edge, and dynamic Sunday numbering.
-- Six exports are 1080×1350; mobile previews are 390×488; native and phone-width inspections completed.
-- No authentic team logos/photos/team colors exist; large team marks and names are used.
-- Pre-existing R14 missing legacy files remain documented.
-- No M3 work, no publish, no push, no backend change.
+- 22 pytest tests pass.
+- 6/6 exports validated at 1080×1350; footer/canvas overlap checks pass.
+- Native and 390px previews inspected.
+- Pre-existing R14 missing legacy files remain documented; no authentic team logos/photos/team colors exist.
+- No publishing, push, deployment or external backend change.
+- No M3 work.

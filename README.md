@@ -2,8 +2,8 @@
 
 Local EuroLeague content production Studio for Catch & Stats.
 
-**Current state: M2.1 complete — awaiting explicit visual approval.**
-The six M2.1 PNGs are in `data/exports/prototypes/M2.1_2026-12-13_v2/`. The v6 exports remain intact. Do not begin M3 or mass template development until the user explicitly approves.
+**Current state: M2.2 complete — awaiting explicit visual approval.**
+The six M2.2 PNGs are in `data/exports/prototypes/M2.2_2026-12-14_v7/`. M2.1 and v6 remain intact. Do not begin M3 or mass template development until the user explicitly approves.
 
 ## Run
 
@@ -38,13 +38,13 @@ npm.cmd run typecheck
 npm.cmd run build
 ```
 
-## Re-export M2.1
+## Re-export M2.2
 
 ```powershell
-.\.venv\Scripts\python.exe studio\manage.py export_prototypes_m21
+.\.venv\Scripts\python.exe studio\manage.py export_prototypes_m22
 ```
 
-The command pins the v6 snapshot/fixtures, validates headline support, writes a fresh versioned directory, and generates mobile previews plus before/after contact sheets.
+Pins the M2.1/v6 snapshot and fixtures, validates headline support and G5 endpoint labels, writes a fresh versioned directory, and generates M2.1↔M2.2 comparison/contact sheets.
 
 ## Documentation
 

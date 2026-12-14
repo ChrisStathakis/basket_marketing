@@ -1,48 +1,32 @@
-# Architecture — M1/M2
+# Architecture — M1/M2/M2.1/M2.2
 
 ## Runtime
 
-- Local Django 5.2 application on `127.0.0.1:8000`.
+- Local Django 5.2 app on `127.0.0.1:8000`.
 - SQLite at `studio/db.sqlite3`.
 - React/Vite/Tailwind production build served by WhiteNoise from `studio/static/studio/`.
-- Legacy Studio remains under `/legacy/`; legacy `/assets/` file URLs are preserved.
-- External Catch & Stats API is read-only.
+- Legacy Studio under `/legacy/`; `/assets/` preserved.
+- Public Catch & Stats API read-only.
 
 ## Django apps
 
-- `library` — preserved legacy teams/assets/documents/credentials/publishing.
-- `analytics` — seasons, teams, players, team/player season rows, games, team games, snapshots, sync runs, API, synchronization, metric/prototype services.
-- `content` — empty foundation for the M3+ idea/project registry.
-- `exports` — registered prototype exports; future export jobs.
+- `library` — preserved legacy teams/assets/docs/credentials/publishing.
+- `analytics` — normalized source data, snapshots, sync, metrics, prototypes, API.
+- `content` — empty M3+ foundation.
+- `exports` — registered prototype exports.
 
-## M2.1 variant
+## Rendering variants
 
-`export_prototypes_m21` pins the v6 fixtures and byte-equivalent snapshot lineage, renders phone-first HTML/SVG, validates headline support and footer overlap, writes 1080?1350 PNGs plus 390?488 mobile previews, and generates v6/M2.1 comparison contact sheets. The v6 exporter and files remain intact.
+- `M2_2026-12-13_v6` — original M2 six.
+- `M2.1_2026-12-13_v2` — phone-first redesign; preserved.
+- `M2.2_2026-12-14_v7` — current final-polish candidate; preserves pinned snapshot/fixtures.
 
-## Data flow
+`export_prototypes_m22` pins the M2.1/v6 fixtures, verifies snapshot equivalence, renders HTML/SVG, labels actual G5 values, validates visible copy and footer overlap, writes 1080×1350 PNGs/390px previews, and generates M2.1↔M2.2 comparison sheets. `line_svg` in `prototypes_m21.py` uses individual G5 values for endpoint labels; averages are rendered separately.
 
-1. `sync_data` fetches seasons, teams, current/previous team-season rows, player-season rows, game-list and game-team-list.
-2. Raw payloads are written under `data/snapshots/<timestamp>_<season>/`.
-3. Normalized rows are upserted in one transaction; current-season rows are replaced only within the normalized tables.
-4. Counts, duplicate ids, completion separation, two-team rows per game, positional sums and percentage ranges are stored as snapshot quality metadata.
-5. The React Data Manager reads the dashboard API; a sync failure preserves the previous current snapshot.
-6. `export_prototypes` reads the current snapshot, dynamically selects the next Mon–Sun fixtures, renders HTML/SVG, and screenshots via Playwright Chromium at 1080×1350.
+## Security
 
-## URL map
-
-- `/` and `/asset-library/`, `/data`, `/ideas`, `/matchups`, `/exports`, `/settings` — React Studio.
-- `/studio-api/v1/...` — internal JSON API.
-- `/legacy/...` — legacy Django Studio.
-- `/assets/...` — preserved legacy files.
-- `/studio-assets/...` — new asset library files.
-- `/studio-exports/...` — registered prototype PNGs.
-- `/admin/` — Django admin.
-
-## Security and isolation
-
-- No production backend or external database modified.
-- No publishing actions in the new Studio.
+- No production backend/database changes.
 - Sync is CSRF-protected.
-- Settings API returns paths/season only; no credentials.
-- The local secret lives in gitignored `studio/studio/local_settings.py`.
-- The archive is excluded from Git and reversible via manifest/restore document.
+- Settings API returns no credentials.
+- Local secret in gitignored `studio/studio/local_settings.py`.
+- Archive ignored by Git and reversible via manifest/restore.

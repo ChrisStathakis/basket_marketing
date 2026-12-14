@@ -1,13 +1,13 @@
-# Design System — M2.1
+# Design System — M2.2
 
 ## Canvas and hierarchy
 
 - 1080 × 1350 px for Instagram/Facebook feed.
 - 64–72 px safe margins.
 - One verified basketball finding per graphic.
-- One large chart or comparison table; no dashboard panels or chips.
-- Huge condensed headline; supporting subhead; direct highlight labels; concise footer.
-- Detailed methods live in `metadata.json`, not on the poster.
+- Large condensed headline, supporting subhead, one chart/table, concise footer.
+- Team names are primary for Sunday; abbreviations sit inside reserved logo slots.
+- Detailed methods/internal validation live in metadata, not on the graphic.
 
 ## Palettes
 
@@ -21,20 +21,16 @@
 
 ## Typography
 
-M2.1 uses the production-compatible local stack: **Bahnschrift** for condensed headlines and **Segoe UI** for supporting text, with tabular numerals. Headline sizes are 82–112 px; body/subhead 32–34 px; chart labels 22–24 px; values 30–54 px. This keeps key text readable in a phone feed.
+Bahnschrift headlines; Segoe UI supporting copy; tabular numerals. Headline 76–106 px, subhead 32 px, chart labels 22–24 px, values 30–48 px, footer 17 px. Verified at 390px phone width.
 
-## Marks and imagery
+## Encoding rules
 
-- Official Catch & Stats logo preserved.
-- Team marks are large branded abbreviations from API `code`/`tv_code`; full team names accompany them.
-- Player names and values are direct on the chart.
-- No authentic team logos/photos/team colors exist in the current system; no invented colors or external scraping.
-- Licensed upload paths: `data/assets/teams/<team_id>/`, `data/assets/players/<player_id>/`.
-
-## M2.1 rules
-
+- Team short names: Olympiacos, Partizan, Baskonia, Paris, ASVEL, Dubai.
+- Fixture date/round in prominent bands.
+- Opponent cards separated with primary/highlight top borders and a central VS.
+- No invented logos, photos or team colors.
+- Team-logo slots are reserved for licensed assets.
 - No ORTG vs DRTG scatter.
-- No “Matchup Edge” claim in positional content; positional values are descriptive only.
-- Recent-form charts use a shared relative G1–G5 order, while each team’s own dates/opponents are shown separately.
-- Sunday numbering is generated as MATCHUP 01/02/03 from the Sunday payload order.
-- Rankings/leads are scoped to the exact metric and sample (e.g. 25-attempt 3P sample).
+- No “Matchup Edge” or predictive claim in positional content.
+- Recent Form: G5 individual values at endpoints; five-game averages in separate labeled cards.
+- Public copy excludes snapshot IDs, validation messages and internal abbreviations; units/sample/period remain.

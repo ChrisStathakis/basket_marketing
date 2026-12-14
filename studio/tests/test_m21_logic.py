@@ -2,6 +2,7 @@ import pytest
 
 from analytics.services.prototypes_m21 import (
     assign_sunday_numbers,
+    line_svg,
     positional_comparison,
     recent_form_alignment,
 )
@@ -75,6 +76,28 @@ def test_positional_comparison_pairs_correct_values_and_has_no_edge_claim():
     assert forward["away_allowed"] == pytest.approx(0.378)
     assert "edge" not in " ".join(guard.keys()).lower()
     assert result["max_value"] == pytest.approx(0.696)
+
+
+def test_recent_form_endpoint_labels_are_g5_values_not_averages():
+    home = form_rows(
+        "home",
+        ["2026-11-17", "2026-11-20", "2026-11-24", "2026-12-04", "2026-12-10"],
+        ["Fenerbahce", "Anadolu Efes", "Milano", "Olympiacos", "Hapoel"],
+        [-0.4294, -0.3375, -0.0481, -0.2102, -0.3777],
+    )
+    away = form_rows(
+        "away",
+        ["2026-11-17", "2026-11-19", "2026-11-25", "2026-12-04", "2026-12-11"],
+        ["Anadolu Efes", "Maccabi", "Partizan", "Zalgiris", "Besiktas"],
+        [0.0669, 0.0853, -0.1722, 0.2399, 0.2806],
+    )
+    aligned = recent_form_alignment(home, away)
+    svg = line_svg(aligned, "ASV", "DUB")
+    assert "G5 ASV -37.8" in svg
+    assert "G5 DUB +28.1" in svg
+    # The averages must live outside this chart, because G5 != average.
+    assert "-28.1" not in svg
+    assert "+10.0" not in svg
 
 
 def test_sunday_numbering_is_dynamic_and_unique():

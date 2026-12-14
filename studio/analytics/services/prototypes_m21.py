@@ -339,12 +339,12 @@ def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
         y = sy(hline)
         parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left+plot_w}" y2="{y:.1f}" stroke="var(--highlight)" stroke-width="2" stroke-dasharray="8 8" opacity=".75"/>')
         if hline_label:
-            parts.append(_svg_text(left + 10, y - 12, hline_label, size=20, fill="var(--highlight)", weight=700))
+            parts.append(_svg_text(left + 10, y - 12, hline_label, size=20, fill="var(--highlight)", weight=700, stroke="var(--bg)"))
     if vline is not None and xlo < vline < xhi:
         x = sx(vline)
         parts.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top+plot_h}" stroke="var(--highlight)" stroke-width="2" stroke-dasharray="8 8" opacity=".75"/>')
         if vline_label:
-            parts.append(_svg_text(x + 10, top + 24, vline_label, size=20, fill="var(--highlight)", weight=700))
+            parts.append(_svg_text(x + 10, top + 24, vline_label, size=20, fill="var(--highlight)", weight=700, stroke="var(--bg)"))
     parts.append(_svg_text(left + plot_w / 2, H - 18, x_label, size=24, fill="var(--muted)", anchor="middle", weight=700))
     parts.append(
         f'<g transform="translate(28 {top + plot_h/2}) rotate(-90)">'
@@ -378,7 +378,7 @@ def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
 
 
 def line_svg(alignment: dict, home_mark: str, away_mark: str):
-    W, H = 952, 550
+    W, H = 952, 470
     left, right, top, bottom = 108, 36, 46, 100
     plot_w, plot_h = W - left - right, H - top - bottom
     vals = [row["home"]["value"] for row in alignment["rows"]] + [row["away"]["value"] for row in alignment["rows"]]
@@ -388,7 +388,7 @@ def line_svg(alignment: dict, home_mark: str, away_mark: str):
     def sx(i): return left + i / (n - 1) * plot_w
     def sy(v): return top + plot_h - (v - ylo) / (yhi - ylo) * plot_h
 
-    parts = [f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Last five PPP differential per 100">']
+    parts = [f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Last five points-per-possession differential per 100">']
     for tick in _ticks(ylo, yhi, 4):
         y = sy(tick)
         parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left+plot_w}" y2="{y:.1f}" stroke="var(--grid)" stroke-width="1"/>')
@@ -402,7 +402,7 @@ def line_svg(alignment: dict, home_mark: str, away_mark: str):
     parts.append(_svg_text(left + plot_w / 2, H - 18, "GAME ORDER · OLDEST → NEWEST", size=22, fill="var(--muted)", anchor="middle", weight=700))
     parts.append(
         f'<g transform="translate(28 {top + plot_h/2}) rotate(-90)">'
-        + _svg_text(0, 0, "PPP DIFF / 100", size=22, fill="var(--muted)", anchor="middle", weight=700)
+        + _svg_text(0, 0, "POINTS PER POSSESSION DIFF. / 100", size=20, fill="var(--muted)", anchor="middle", weight=700)
         + '</g>'
     )
     for key, color, mark in (("home", "var(--primary)", home_mark), ("away", "var(--highlight)", away_mark)):
@@ -416,7 +416,8 @@ def line_svg(alignment: dict, home_mark: str, away_mark: str):
         if x > left + plot_w - 110:
             lx, anchor = x - 16, "end"
         dy = -18 if key == "away" else 40
-        parts.append(_svg_text(lx, y + dy, f"{mark} {alignment[key + '_avg']:+.1f}", size=24, fill=color, anchor=anchor, weight=800, stroke="var(--bg)"))
+        g5_value = alignment["rows"][-1][key]["value"]
+        parts.append(_svg_text(lx, y + dy, f"G5 {mark} {g5_value:+.1f}", size=24, fill=color, anchor=anchor, weight=800, stroke="var(--bg)"))
     parts.append("</svg>")
     return "".join(parts)
 
