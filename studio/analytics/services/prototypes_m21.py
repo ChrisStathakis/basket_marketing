@@ -314,7 +314,7 @@ def _ticks(lo, hi, n=4):
 
 def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
                 highlights, labels, point_r=9, vline=None, hline=None,
-                vline_label=None, hline_label=None):
+                vline_label=None, hline_label=None, label_size=24):
     W, H = 952, 690
     left, right, top, bottom = 108, 32, 38, 104
     plot_w, plot_h = W - left - right, H - top - bottom
@@ -335,16 +335,17 @@ def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
         parts.append(_svg_text(left - 18, y + 8, y_fmt(tick), size=22, fill="var(--muted)", anchor="end"))
     parts.append(f'<line x1="{left}" y1="{top+plot_h}" x2="{left+plot_w}" y2="{top+plot_h}" stroke="var(--muted)" stroke-width="2"/>')
     parts.append(f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top+plot_h}" stroke="var(--muted)" stroke-width="2"/>')
+    reference_labels = []
     if hline is not None and ylo < hline < yhi:
         y = sy(hline)
         parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left+plot_w}" y2="{y:.1f}" stroke="var(--highlight)" stroke-width="2" stroke-dasharray="8 8" opacity=".75"/>')
         if hline_label:
-            parts.append(_svg_text(left + 10, y - 12, hline_label, size=20, fill="var(--highlight)", weight=700, stroke="var(--bg)"))
+            reference_labels.append((left + 10, y - 12, hline_label))
     if vline is not None and xlo < vline < xhi:
         x = sx(vline)
         parts.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top+plot_h}" stroke="var(--highlight)" stroke-width="2" stroke-dasharray="8 8" opacity=".75"/>')
         if vline_label:
-            parts.append(_svg_text(x + 10, top + 24, vline_label, size=20, fill="var(--highlight)", weight=700, stroke="var(--bg)"))
+            reference_labels.append((x + 10, top + 24, vline_label))
     parts.append(_svg_text(left + plot_w / 2, H - 18, x_label, size=24, fill="var(--muted)", anchor="middle", weight=700))
     parts.append(
         f'<g transform="translate(28 {top + plot_h/2}) rotate(-90)">'
@@ -362,6 +363,8 @@ def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
             f'fill="{"var(--highlight)" if hi else "var(--primary)"}" opacity="{1 if hi else .55}" '
             f'stroke="{"var(--text)" if hi else "none"}" stroke-width="2"/>'
         )
+    for x, y, text in reference_labels:
+        parts.append(_svg_text(x, y, text, size=20, fill="var(--highlight)", weight=700, stroke="var(--bg)"))
     for row in rows:
         if row.get("id") not in labels:
             continue
@@ -372,7 +375,7 @@ def scatter_svg(rows, xkey, ykey, x_label, y_label, *, x_fmt, y_fmt,
             lx, anchor = x - 20, "end"
         if ly < top + 30:
             ly = y + 42
-        parts.append(_svg_text(lx, ly, text, size=24, fill="var(--text)", anchor=anchor, weight=800, stroke="var(--bg)"))
+        parts.append(_svg_text(lx, ly, text, size=label_size, fill="var(--text)", anchor=anchor, weight=800, stroke="var(--bg)"))
     parts.append("</svg>")
     return "".join(parts)
 

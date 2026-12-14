@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 
@@ -47,8 +47,215 @@ interface AppSettings {
   features: Record<string, string | boolean>
 }
 
+interface M3Control {
+  key: string
+  type: string
+  label: string
+  min?: number
+  max?: number
+  step?: number
+  default?: unknown
+  help?: string
+  choices?: Array<[string, string]>
+}
+
+interface M3Template {
+  key: string
+  name: string
+  series: 'wednesday' | 'sunday'
+  issue: string
+  kicker: string
+  description: string
+  controls: M3Control[]
+}
+
+interface M3TeamOption {
+  id: number
+  name: string
+  short: string
+  mark: string
+  games_played: number
+  wins: number
+  losses: number
+  ppp_diff: number | null
+}
+
+interface M3PlayerOption {
+  id: number
+  name: string
+  last: string
+  team: string
+  team_id: number
+  team_short: string
+  mark: string
+  position: string
+  qualified: boolean
+  usage: number | null
+  ts: number | null
+  minutes: number | null
+  attempts: number | null
+  pct: number | null
+}
+
+interface M3Fixture {
+  id: number
+  date: string
+  round: string
+  home: string
+  away: string
+  home_id: number
+  away_id: number
+  home_short: string
+  away_short: string
+  home_mark: string
+  away_mark: string
+}
+
+interface M3Week {
+  start: string
+  end: string
+  label: string
+  rounds: string[]
+  is_double_round: boolean
+  games: M3Fixture[]
+  game_count: number
+  defaults: Record<string, number>
+}
+
+interface M3MetricOption { key: string; label: string }
+
+interface M3Options {
+  teams: M3TeamOption[]
+  players: M3PlayerOption[]
+  weeks: M3Week[]
+  metrics: M3MetricOption[]
+  data: {
+    season: { api_id: number; title: string; code: string; label: string } | null
+    snapshot: Dashboard['snapshot']
+    source: { label: string; data_date: string; season_label: string; snapshot_id: number | null }
+    generated_at: string
+  }
+  templates?: M3Template[]
+  status?: {
+    api: { connected: boolean; message: string }
+    snapshot: Dashboard['snapshot']
+    season: { api_id: number; title: string; code: string; label: string } | null
+    last_run: { started_at: string | null; finished_at: string | null; status: string; message: string }
+    cached: boolean
+    data_date: string
+    message: string
+  }
+}
+
+interface M3Evidence {
+  template_key: string
+  template_name: string
+  series: 'wednesday' | 'sunday'
+  issue: string
+  kicker: string
+  available: boolean
+  headline: string
+  subtitle: string
+  source: { label: string; data_date: string; season_label: string; snapshot_id: number | null; snapshot_created_at: string | null }
+  filters: { items: Array<{ label: string; value: string }>; summary: string }
+  sample: string
+  sample_text: string
+  units: string
+  qualifications: string[]
+  warnings: string[]
+  findings: string[]
+  config: Record<string, any>
+  signature: string
+  captions: { instagram: string; facebook: string }
+  resolved: Record<string, any>
+  unavailable_message?: string
+}
+
+interface M3Export {
+  id: number
+  url: string | null
+  path: string
+  phone_url: string | null
+  phone_path: string | null
+  html_path: string | null
+  width: number
+  height: number
+  created_at: string | null
+  metadata: Record<string, any>
+}
+
+interface M3Stale {
+  is_stale: boolean
+  reasons: string[]
+  snapshot_changed: boolean
+  claims_flagged: boolean
+  signature_changed: boolean
+  project_snapshot_id: number | null
+  current_snapshot_id: number | null
+}
+
+interface M3Project {
+  id: number
+  name: string
+  template_key: string
+  template: M3Template
+  series: 'wednesday' | 'sunday'
+  snapshot_id: number | null
+  config: Record<string, any>
+  headline: string
+  subtitle: string
+  captions: { instagram: string; facebook: string }
+  suggestions: { headline: string; subtitle: string; captions: { instagram: string; facebook: string } }
+  captions_edited: { instagram: boolean; facebook: boolean }
+  custom: { headline: boolean; subtitle: boolean }
+  evidence: M3Evidence
+  evidence_signature: string
+  warnings: string[]
+  available: boolean
+  claims_stale: boolean
+  stale: M3Stale
+  render_error: string
+  preview_url: string
+  created_at: string | null
+  updated_at: string | null
+  exports: M3Export[]
+  options?: M3Options
+}
+
+interface M3ProjectSummary {
+  id: number
+  name: string
+  template_key: string
+  template_name: string
+  series: 'wednesday' | 'sunday'
+  headline: string
+  snapshot_id: number | null
+  snapshot_date: string | null
+  updated_at: string | null
+  claims_stale: boolean
+  stale: M3Stale
+  export_count: number
+  preview_url: string
+}
+
+interface M3Preview {
+  html: string
+  config: Record<string, any>
+  evidence: M3Evidence
+  suggestions: { headline: string; subtitle: string; captions: { instagram: string; facebook: string } }
+  captions: { instagram: string; facebook: string }
+  captions_current: { instagram: string; facebook: string }
+  custom: { headline: boolean; subtitle: boolean; captions: { instagram: boolean; facebook: boolean } }
+  warnings: string[]
+  available: boolean
+  stale: M3Stale
+  signature: string
+  draft_signature_changed: boolean
+}
+
 const NAV = [
   ['/', 'Dashboard'],
+  ['/create', 'Create Content'],
   ['/discover', 'Discover Insights'],
   ['/ideas', 'Ideas Library'],
   ['/matchups', 'Matchup Center'],
@@ -86,6 +293,24 @@ async function postJSON<T>(path: string): Promise<T> {
   try { data = text ? JSON.parse(text) : null } catch { data = { error: text } }
   if (!response.ok) throw new Error(data?.error || data?.message || `HTTP ${response.status}`)
   return data as T
+}
+
+async function sendJSON<T>(path: string, method: string, payload: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload ?? {}),
+  })
+  const text = await response.text()
+  let data: any = null
+  try { data = text ? JSON.parse(text) : null } catch { data = { error: text } }
+  if (!response.ok) throw new Error(data?.error || data?.message || `HTTP ${response.status}`)
+  return data as T
+}
+
+function seriesName(series: string): string {
+  return series === 'wednesday' ? 'Wednesday · Stat Drop' : 'Sunday · Matchup Watch'
 }
 
 function athensDate(value: string | null): string {
@@ -162,7 +387,7 @@ function DashboardPage() {
         eyebrow="Catch & Stats Studio"
         title="Wednesday and Sunday, without the scramble."
         description="A local production desk for validated EuroLeague statistics, editorial graphics and carousels."
-        action={<Link href="/data" className="button primary">Data Manager</Link>}
+        action={<div className="action-row"><Link href="/create" className="button primary">Create content</Link><Link href="/data" className="button">Data Manager</Link></div>}
       />
       {data.warnings.length > 0 && (
         <div className="warning-stack">
@@ -194,7 +419,7 @@ function DashboardPage() {
           <Link href="/matchups" className="text-link">Open Matchup Center →</Link>
         </section>
         <section className="panel">
-          <div className="panel-head"><h2>M2 visual prototypes</h2><span>{data.prototypes.length} real-data exports</span></div>
+          <div className="panel-head"><h2>M2.2 approved archive</h2><span>{data.prototypes.length} real-data exports</span></div>
           {data.prototypes.length === 0 ? <div className="state-card">No prototype exports yet. Run the export command.</div> : (
             <div className="prototype-grid">
               {data.prototypes.map((prototype) => (
@@ -205,8 +430,22 @@ function DashboardPage() {
               ))}
             </div>
           )}
-          <Link href="/ideas" className="text-link">Inspect the six M2 workflows →</Link>
+          <Link href="/ideas" className="text-link">Inspect the approved M2.2 archive →</Link>
         </section>
+      </div>
+      <div className="panel">
+        <div className="panel-head"><h2>M3 workflows are live</h2><span>Six editable, snapshot-bound templates</span></div>
+        <p className="muted">Start from any approved direction, change the inputs, edit the English copy, save the project and export a 1080×1350 PNG. Saved projects keep their frozen evidence when global data refreshes.</p>
+        <div className="m3-quick-grid">
+          {M3_TEMPLATE_LINKS.map(([key, label, series], index) => (
+            <Link href="/create" className={`m3-quick-card ${series}`} key={key}>
+              <span className="m3-quick-index">{String(index + 1).padStart(2, '0')}</span>
+              <b>{label}</b>
+              <small>{seriesName(series)}</small>
+            </Link>
+          ))}
+        </div>
+        <Link href="/create" className="text-link">Open Create Content →</Link>
       </div>
       <div className="panel">
         <div className="panel-head"><h2>Quality gate</h2><span>{data.snapshot?.quality?.issues?.length ? 'Issues recorded' : 'No recorded issues'}</span></div>
@@ -347,7 +586,7 @@ function IdeasPage() {
   if (state === 'error') return <ErrorState message={error} />
   return (
     <>
-      <PageHeader eyebrow="Ideas Library · M2 vertical slice" title="Six real-data workflows before ninety templates." description="The approved M2 gate covers these six visual directions. The full 90-idea registry starts after explicit visual approval." />
+      <PageHeader eyebrow="Ideas Library · M2.2 archive" title="Six approved directions. One preserved archive." description="The M2.2 visuals are preserved exactly as approved. M3 turns these six directions into editable, snapshot-bound projects with live controls and export history." action={<Link href="/create" className="button primary">Create content</Link>} />
       <div className="prototype-grid large">
         {prototypes.map((prototype) => (
           <a className="prototype" href={prototype.url} target="_blank" rel="noreferrer" key={prototype.slug}>
@@ -357,8 +596,9 @@ function IdeasPage() {
         ))}
       </div>
       <div className="panel">
-        <div className="panel-head"><h2>Not built yet — deliberately</h2><span>M3+</span></div>
-        <p className="muted">The 90-idea registry, automatic discovery, full editor, carousel builder and caption engine are not being faked here. They begin only after the M2 visual approval gate.</p>
+        <div className="panel-head"><h2>What changed in M3</h2><span>Live workflows</span></div>
+        <p className="muted">Each of the six directions is now a working project: data-driven selection, editable filters and copy, deterministic Instagram and Facebook captions, frozen snapshots, reopen and 1080×1350 export. The 90-idea discovery registry and carousel builder remain out of scope.</p>
+        <Link href="/create" className="text-link">Open the six M3 workflows →</Link>
       </div>
     </>
   )
@@ -395,9 +635,9 @@ function MatchupsPage() {
         </div>
       </div>
       <div className="panel">
-        <div className="panel-head"><h2>M2 Sunday prototypes</h2><span>Dynamic selection</span></div>
-        <p className="muted">The six M2 exports select three distinct fixtures dynamically through the ranking function. The full Matchup Center analysis tabs start in M4.</p>
-        <Link href="/ideas" className="text-link">Open the six prototypes →</Link>
+        <div className="panel-head"><h2>Sunday M3 workflows</h2><span>Editable projects</span></div>
+        <p className="muted">Team Matchup, Positional Matchup and Recent Form Comparison are now live M3 workflows. Choose a week; double rounds such as Rounds 17–18 are supported, then pick any confirmed fixture.</p>
+        <Link href="/create" className="text-link">Create a Sunday matchup project →</Link>
       </div>
     </>
   )
@@ -406,27 +646,913 @@ function MatchupsPage() {
 function ExportsPage() {
   const [state, setState] = useState<ApiState>('loading')
   const [prototypes, setPrototypes] = useState<Prototype[]>([])
+  const [m3Exports, setM3Exports] = useState<Array<M3Export & { project_name: string; project_id: number; template_key: string; series: string; snapshot_id: number | null; created_at: string | null }>>([])
   const [error, setError] = useState('')
-  useEffect(() => {
-    getJSON<{ results: Prototype[] }>('/studio-api/v1/prototypes/')
-      .then((payload) => { setPrototypes(payload.results); setState('ready') })
+  const load = () => {
+    setState('loading')
+    Promise.all([
+      getJSON<{ results: Prototype[] }>('/studio-api/v1/prototypes/'),
+      getJSON<{ results: Array<M3Export & { project_name: string; project_id: number; template_key: string; series: string; snapshot_id: number | null; created_at: string | null }> }>('/studio-api/v1/m3/exports/'),
+    ])
+      .then(([prototypePayload, m3Payload]) => {
+        setPrototypes(prototypePayload.results)
+        setM3Exports(m3Payload.results)
+        setState('ready')
+      })
       .catch((exc: Error) => { setError(exc.message); setState('error') })
-  }, [])
+  }
+  useEffect(load, [])
   if (state === 'loading') return <Loading />
-  if (state === 'error') return <ErrorState message={error} />
+  if (state === 'error') return <ErrorState message={error} retry={load} />
   return (
     <>
-      <PageHeader eyebrow="Export History" title="Every export is inspectable." description="M2 PNGs are listed from the validated prototype directory. No export is marked complete unless its dimensions and file integrity pass." />
+      <PageHeader
+        eyebrow="Export History"
+        title="Every export is inspectable."
+        description="M3 project exports always write a new filename. The approved M2.2 archive remains in place. No export is marked complete unless its dimensions and file integrity pass."
+        action={<Link href="/create" className="button primary">Create content</Link>}
+      />
       <div className="panel">
-        <div className="panel-head"><h2>Prototype exports</h2><span>{prototypes.length} files</span></div>
-        {prototypes.length === 0 ? <div className="state-card">No exports yet.</div> : <div className="export-list">{prototypes.map((prototype) => (
+        <div className="panel-head"><h2>M3 project exports</h2><span>{m3Exports.length} files</span></div>
+        {m3Exports.length === 0 ? (
+          <div className="state-card"><strong>No M3 exports yet.</strong><p>Create a project and use Export PNG. Each export appears here with its frozen snapshot and phone preview.</p><Link href="/create" className="button primary">Open Create Content</Link></div>
+        ) : (
+          <div className="export-list">
+            {m3Exports.map((row) => (
+              <div className="export-row" key={row.id}>
+                <div>
+                  <strong>{row.project_name}</strong>
+                  <span>{row.width}×{row.height} · snapshot #{row.snapshot_id ?? '—'} · {row.created_at ? athensDate(row.created_at) : '—'} · {row.template_key}</span>
+                </div>
+                <div className="m3-export-links">
+                  <Link href={`/projects/${row.project_id}`} className="button">Open project</Link>
+                  {row.url && <a className="button" href={row.url} target="_blank" rel="noreferrer">Open PNG</a>}
+                  {row.phone_url && <a className="button" href={row.phone_url} target="_blank" rel="noreferrer">Phone 390</a>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="panel">
+        <div className="panel-head"><h2>Approved M2.2 archive</h2><span>{prototypes.length} files</span></div>
+        {prototypes.length === 0 ? <div className="state-card">No archive exports found.</div> : <div className="export-list">{prototypes.map((prototype) => (
           <div className="export-row" key={prototype.slug}>
             <div><strong>{prototype.name}</strong><span>{prototype.series} · {bytes(prototype.bytes)}</span></div>
-            <a className="button" href={prototype.url} target="_blank" rel="noreferrer">Open PNG</a>
+            <div className="m3-export-links"><a className="button" href={prototype.url} target="_blank" rel="noreferrer">Open PNG</a></div>
           </div>
         ))}</div>}
       </div>
     </>
+  )
+}
+
+const M3_TEMPLATE_LINKS = [
+  ['pace_vs_ppp', 'Pace vs PPP Differential', 'wednesday'],
+  ['usage_vs_ts', 'Usage vs True Shooting', 'wednesday'],
+  ['three_point_snipers', 'Three-Point Snipers', 'wednesday'],
+  ['team_matchup', 'Team Matchup', 'sunday'],
+  ['positional_matchup', 'Positional Matchup', 'sunday'],
+  ['recent_form', 'Recent Form Comparison', 'sunday'],
+] as const
+
+function SeriesBadge({ series }: { series: string }) {
+  return <span className={`m3-series-badge ${series}`}>{seriesName(series)}</span>
+}
+
+function StaleNotice({ stale, extra = [] }: { stale?: M3Stale; extra?: string[] }) {
+  const reasons = [...(stale?.reasons ?? []), ...extra].filter(Boolean)
+  if (reasons.length === 0) return null
+  return (
+    <div className="warning-stack m3-warning-stack">
+      {reasons.map((reason, index) => <div className="warning" key={`${index}-${reason}`}>{reason}</div>)}
+    </div>
+  )
+}
+
+function PreviewFrame({ html, device }: { html: string; device: 'feed' | 'phone' }) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(0.5)
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const update = () => setScale(Math.max(0.1, host.clientWidth / 1080))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [device])
+  return (
+    <div className={`m3-preview-shell ${device}`}>
+      <div className="m3-preview-viewport" ref={hostRef} style={{ height: `${Math.round(1350 * scale)}px` }}>
+        {html ? (
+          <iframe
+            title="Graphic preview"
+            srcDoc={html}
+            style={{ width: '1080px', height: '1350px', transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          />
+        ) : <div className="m3-preview-placeholder">Preparing preview…</div>}
+      </div>
+    </div>
+  )
+}
+
+function NumberField({ control, value, onChange }: { control: M3Control; value: any; onChange: (value: number) => void }) {
+  return (
+    <label className="m3-field">
+      <span>{control.label}</span>
+      <input
+        type="number"
+        min={control.min}
+        max={control.max}
+        step={control.step}
+        value={value ?? ''}
+        onChange={(event) => onChange(event.target.value === '' ? 0 : Number(event.target.value))}
+      />
+      {control.help && <small>{control.help}</small>}
+    </label>
+  )
+}
+
+function ToggleField({ control, value, onChange }: { control: M3Control; value: any; onChange: (value: boolean) => void }) {
+  return (
+    <label className="m3-toggle">
+      <input type="checkbox" checked={!!value} onChange={(event) => onChange(event.target.checked)} />
+      <span>{control.label}</span>
+      {control.help && <small>{control.help}</small>}
+    </label>
+  )
+}
+
+function SelectField({ control, value, onChange }: { control: M3Control; value: any; onChange: (value: string) => void }) {
+  return (
+    <label className="m3-field">
+      <span>{control.label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {(control.choices ?? []).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      {control.help && <small>{control.help}</small>}
+    </label>
+  )
+}
+
+function TeamPicker({ control, value, options, onChange }: { control: M3Control; value: any; options: M3Options; onChange: (value: number[]) => void }) {
+  const selected: number[] = Array.isArray(value) ? value.map(Number) : []
+  const max = control.max ?? 3
+  const toggle = (id: number) => {
+    if (selected.includes(id)) onChange(selected.filter((item) => item !== id))
+    else if (selected.length < max) onChange([...selected, id])
+  }
+  return (
+    <div className="m3-picker">
+      <div className="m3-picker-head"><span>{control.label}</span><small>{selected.length}/{max} selected</small></div>
+      {selected.length > 0 && (
+        <div className="m3-chips">
+          {selected.map((id) => {
+            const team = options.teams.find((item) => item.id === id)
+            return <button type="button" className="m3-chip" key={id} onClick={() => toggle(id)}>{team?.short ?? id} ×</button>
+          })}
+        </div>
+      )}
+      <div className="m3-picker-list">
+        {options.teams.map((team) => (
+          <label className={`m3-pick-row ${selected.includes(team.id) ? 'selected' : ''}`} key={team.id}>
+            <input type="checkbox" checked={selected.includes(team.id)} onChange={() => toggle(team.id)} />
+            <span className="m3-pick-mark">{team.mark}</span>
+            <span className="m3-pick-copy">
+              <b>{team.short}</b>
+              <small>{team.games_played} GP · {team.wins}–{team.losses} · {team.ppp_diff == null ? 'N/A' : `${(team.ppp_diff * 100).toFixed(1)} per 100`}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      <small className="m3-help">{control.help || 'Leave empty for the data-driven top three.'}</small>
+    </div>
+  )
+}
+
+function PlayerPicker({ control, value, options, onChange }: { control: M3Control; value: any; options: M3Options; onChange: (value: number[]) => void }) {
+  const selected: number[] = Array.isArray(value) ? value.map(Number) : []
+  const [query, setQuery] = useState('')
+  const max = control.max ?? 3
+  const toggle = (id: number) => {
+    if (selected.includes(id)) onChange(selected.filter((item) => item !== id))
+    else if (selected.length < max) onChange([...selected, id])
+  }
+  const filtered = options.players.filter((player) => {
+    if (!query.trim()) return true
+    const text = `${player.name} ${player.team} ${player.team_short} ${player.position}`.toLowerCase()
+    return text.includes(query.trim().toLowerCase())
+  }).slice(0, 60)
+  return (
+    <div className="m3-picker">
+      <div className="m3-picker-head"><span>{control.label}</span><small>{selected.length}/{max} selected</small></div>
+      {selected.length > 0 && (
+        <div className="m3-chips">
+          {selected.map((id) => {
+            const player = options.players.find((item) => item.id === id)
+            return <button type="button" className="m3-chip" key={id} onClick={() => toggle(id)}>{player?.last ?? id} ×</button>
+          })}
+        </div>
+      )}
+      <input className="m3-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search player, team or position…" />
+      <div className="m3-picker-list">
+        {filtered.map((player) => (
+          <label className={`m3-pick-row ${selected.includes(player.id) ? 'selected' : ''}`} key={player.id}>
+            <input type="checkbox" checked={selected.includes(player.id)} onChange={() => toggle(player.id)} />
+            <span className="m3-pick-copy">
+              <b>{player.name}</b>
+              <small>
+                {player.team_short} · {player.position || '—'}
+                {player.usage != null ? ` · ${player.usage.toFixed(1)}% usage` : ''}
+                {player.attempts != null ? ` · ${player.attempts.toFixed(0)} 3PA` : ''}
+                {!player.qualified ? ' · unqualified' : ''}
+              </small>
+            </span>
+          </label>
+        ))}
+        {filtered.length === 0 && <div className="muted small">No players match this search.</div>}
+      </div>
+      <small className="m3-help">{control.help || 'Leave empty for the evidence leaders.'}</small>
+    </div>
+  )
+}
+
+function MetricsPicker({ control, value, options, onChange }: { control: M3Control; value: any; options: M3Options; onChange: (value: string[]) => void }) {
+  const selected: string[] = Array.isArray(value) ? value.map(String) : []
+  const max = control.max ?? 4
+  const toggle = (key: string) => {
+    if (selected.includes(key)) {
+      if (selected.length > 1) onChange(selected.filter((item) => item !== key))
+    } else if (selected.length < max) {
+      onChange([...selected, key])
+    }
+  }
+  return (
+    <div className="m3-metrics">
+      <div className="m3-picker-head"><span>{control.label}</span><small>{selected.length}/{max}</small></div>
+      {options.metrics.map((metric) => (
+        <label className={`m3-metric ${selected.includes(metric.key) ? 'selected' : ''}`} key={metric.key}>
+          <input type="checkbox" checked={selected.includes(metric.key)} onChange={() => toggle(metric.key)} />
+          <span>{metric.label}</span>
+        </label>
+      ))}
+      <small className="m3-help">Keep at least one metric. Four fits the canvas comfortably.</small>
+    </div>
+  )
+}
+
+function WeekField({ control, value, options, onChange }: { control: M3Control; value: string; options: M3Options; onChange: (value: string) => void }) {
+  return (
+    <label className="m3-field">
+      <span>{control.label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.weeks.map((week) => (
+          <option key={week.start} value={week.start}>
+            {week.label} · {week.game_count} games{week.is_double_round ? ` · double round (${week.rounds.join(', ')})` : ''}
+          </option>
+        ))}
+      </select>
+      <small>{control.help || 'Weeks come from confirmed, unplayed fixtures. Double rounds are supported.'}</small>
+    </label>
+  )
+}
+
+function FixtureField({ control, value, options, weekStart, onChange }: { control: M3Control; value: number; options: M3Options; weekStart: string; onChange: (value: number) => void }) {
+  const week = options.weeks.find((item) => item.start === weekStart) ?? options.weeks[0]
+  if (!week) return <div className="m3-field"><span>{control.label}</span><small className="muted">No confirmed upcoming fixtures in the bundle.</small></div>
+  return (
+    <label className="m3-field">
+      <span>{control.label}</span>
+      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        {week.games.map((game) => (
+          <option key={game.id} value={game.id}>
+            {game.home_short} vs {game.away_short} · {game.date} · R{game.round}
+          </option>
+        ))}
+      </select>
+      <small>{control.help || 'Confirmed upcoming fixtures only.'}</small>
+    </label>
+  )
+}
+
+function ControlPanel({ template, config, options, onChange }: { template: M3Template; config: Record<string, any>; options: M3Options; onChange: (next: Record<string, any>) => void }) {
+  const set = (key: string, value: any) => onChange({ ...config, [key]: value })
+  const week = options.weeks.find((item) => item.start === config.week_start) ?? options.weeks[0]
+  const updateWeek = (start: string) => {
+    const nextWeek = options.weeks.find((item) => item.start === start)
+    const defaultGame = nextWeek?.defaults?.[template.key] ?? nextWeek?.games?.[0]?.id ?? 0
+    onChange({ ...config, week_start: start, game_id: defaultGame })
+  }
+  return (
+    <div className="m3-controls">
+      {template.controls.map((control) => {
+        if (control.type === 'number') {
+          return <NumberField key={control.key} control={control} value={config[control.key]} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'boolean') {
+          return <ToggleField key={control.key} control={control} value={config[control.key]} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'team_multi') {
+          return <TeamPicker key={control.key} control={control} value={config[control.key]} options={options} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'player_multi') {
+          return <PlayerPicker key={control.key} control={control} value={config[control.key]} options={options} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'metrics') {
+          return <MetricsPicker key={control.key} control={control} value={config[control.key]} options={options} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'week') {
+          return <WeekField key={control.key} control={control} value={config.week_start} options={options} onChange={updateWeek} />
+        }
+        if (control.type === 'fixture') {
+          return <FixtureField key={control.key} control={control} value={config.game_id} options={options} weekStart={week?.start ?? ''} onChange={(value) => set(control.key, value)} />
+        }
+        if (control.type === 'select') {
+          return <SelectField key={control.key} control={control} value={config[control.key]} onChange={(value) => set(control.key, value)} />
+        }
+        return null
+      })}
+      <div className="m3-control-note">
+        <span>Data date</span><b>{options.data.source?.data_date || '—'}</b>
+        <span>Snapshot</span><b>#{options.data.snapshot?.id ?? '—'}</b>
+      </div>
+    </div>
+  )
+}
+
+function CopyPanel({
+  headline, subtitle, captions, headlineCustom, subtitleCustom, captionsCustom,
+  suggestions, captionsCurrent, findings,
+  onHeadline, onSubtitle, onCaption, onResetCopy, onRegenerateCaptions,
+}: {
+  headline: string
+  subtitle: string
+  captions: { instagram: string; facebook: string }
+  headlineCustom: boolean
+  subtitleCustom: boolean
+  captionsCustom: boolean
+  suggestions: { headline: string; subtitle: string; captions: { instagram: string; facebook: string } } | null
+  captionsCurrent: { instagram: string; facebook: string } | null
+  findings: string[]
+  onHeadline: (value: string) => void
+  onSubtitle: (value: string) => void
+  onCaption: (key: 'instagram' | 'facebook', value: string) => void
+  onResetCopy: () => void
+  onRegenerateCaptions: () => void
+}) {
+  return (
+    <div className="m3-copy">
+      <div className="m3-copy-head">
+        <div><h3>Editorial copy</h3><p>Headline and subtitle are editable English copy. Suggestions come from the frozen evidence.</p></div>
+        <button type="button" className="button" onClick={onResetCopy} disabled={!suggestions}>Use evidence copy</button>
+      </div>
+      <label className="m3-field">
+        <span>Headline {headlineCustom && <em className="m3-custom-badge">Custom</em>}</span>
+        <textarea rows={3} maxLength={220} value={headline} onChange={(event) => onHeadline(event.target.value)} />
+        <small>{headline.length}/220 · {suggestions?.headline ? `Evidence: ${suggestions.headline}` : 'No evidence suggestion.'}</small>
+      </label>
+      <label className="m3-field">
+        <span>Subtitle {subtitleCustom && <em className="m3-custom-badge">Custom</em>}</span>
+        <textarea rows={3} maxLength={420} value={subtitle} onChange={(event) => onSubtitle(event.target.value)} />
+        <small>{subtitle.length}/420 · {suggestions?.subtitle ? `Evidence: ${suggestions.subtitle}` : 'No evidence suggestion.'}</small>
+      </label>
+      <div className="m3-findings">
+        <span className="m3-section-label">Evidence facts</span>
+        {findings.map((finding) => <div className="m3-finding" key={finding}>{finding}</div>)}
+      </div>
+      <div className="m3-caption-head">
+        <div><h3>Instagram &amp; Facebook captions</h3><p>Deterministic drafts from the current evidence, editable before export.</p></div>
+        <button type="button" className="button" onClick={onRegenerateCaptions} disabled={!captionsCurrent}>Regenerate captions</button>
+      </div>
+      {(['instagram', 'facebook'] as const).map((key) => (
+        <label className="m3-field" key={key}>
+          <span>
+            {key === 'instagram' ? 'Instagram caption' : 'Facebook caption'}
+            {captionsCustom && <em className="m3-custom-badge">Custom / review</em>}
+          </span>
+          <textarea
+            rows={key === 'instagram' ? 10 : 11}
+            maxLength={key === 'instagram' ? 2200 : 5000}
+            value={captions[key]}
+            onChange={(event) => onCaption(key, event.target.value)}
+          />
+          <small>{captions[key].length}/{key === 'instagram' ? 2200 : 5000}</small>
+        </label>
+      ))}
+    </div>
+  )
+}
+
+function EvidencePanel({ evidence, project, preview }: { evidence: M3Evidence | null; project: M3Project; preview: M3Preview | null }) {
+  const current = preview?.evidence ?? evidence
+  return (
+    <div className="m3-evidence">
+      <div className="m3-evidence-card">
+        <h3>Source &amp; sample</h3>
+        <dl className="detail-list">
+          <dt>Dataset</dt><dd>{current?.source?.label || 'Catch & Stats'}</dd>
+          <dt>Data date</dt><dd>{current?.source?.data_date || '—'}</dd>
+          <dt>Season</dt><dd>{current?.source?.season_label || '—'}</dd>
+          <dt>Project snapshot</dt><dd>#{project.snapshot_id ?? '—'} (frozen)</dd>
+          <dt>Sample</dt><dd>{current?.sample_text || '—'}</dd>
+          <dt>Units</dt><dd>{current?.units || '—'}</dd>
+        </dl>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>Filters applied</h3>
+        <dl className="detail-list">
+          {(current?.filters?.items ?? []).map((item) => <React.Fragment key={`${item.label}-${item.value}`}><dt>{item.label}</dt><dd>{item.value}</dd></React.Fragment>)}
+        </dl>
+      </div>
+      <div className="m3-evidence-card">
+        <h3>Qualifications</h3>
+        <ul className="issue-list">{(current?.qualifications ?? []).map((item) => <li key={item}>{item}</li>)}</ul>
+      </div>
+      {(current?.warnings?.length ?? 0) > 0 && (
+        <div className="m3-evidence-card">
+          <h3>Evidence warnings</h3>
+          <div className="warning-stack m3-warning-stack">{current!.warnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}</div>
+        </div>
+      )}
+      <div className="m3-evidence-card">
+        <h3>Snapshot policy</h3>
+        <p className="muted small">
+          This project reads its frozen bundle. Refreshing global data changes the snapshot used by new projects,
+          not the evidence or copy in saved projects. Duplicate or create a new project if you want the new data.
+        </p>
+        <Link href="/data" className="text-link">Open Data Manager →</Link>
+      </div>
+    </div>
+  )
+}
+
+function ExportsPanel({ project }: { project: M3Project }) {
+  return (
+    <div className="m3-exports">
+      <div className="m3-copy-head">
+        <div><h3>Project exports</h3><p>Every export writes a new filename. Previous PNGs are never overwritten.</p></div>
+        <span className="m3-export-count">{project.exports.length} export{project.exports.length === 1 ? '' : 's'}</span>
+      </div>
+      {project.exports.length === 0 ? (
+        <div className="state-card">No exports yet. Use <b>Export PNG</b> above; the current draft is saved first.</div>
+      ) : (
+        <div className="export-list">
+          {project.exports.map((row) => (
+            <div className="export-row m3-export-row" key={row.id}>
+              <div>
+                <strong>{row.metadata?.headline || project.headline || 'Export'}</strong>
+                <span>{row.width}×{row.height} · {row.created_at ? athensDate(row.created_at) : '—'} · snapshot #{row.metadata?.snapshot_id ?? project.snapshot_id ?? '—'}</span>
+              </div>
+              <div className="m3-export-links">
+                {row.url && <a className="button" href={row.url} target="_blank" rel="noreferrer">Open PNG</a>}
+                {row.phone_url && <a className="button" href={row.phone_url} target="_blank" rel="noreferrer">Phone 390</a>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CreatePage() {
+  const [state, setState] = useState<ApiState>('loading')
+  const [options, setOptions] = useState<M3Options | null>(null)
+  const [error, setError] = useState('')
+  const [creating, setCreating] = useState('')
+  const [createError, setCreateError] = useState('')
+  const [syncing, setSyncing] = useState(false)
+  const [syncMessage, setSyncMessage] = useState('')
+  const [syncError, setSyncError] = useState('')
+
+  const load = () => {
+    setState('loading')
+    setError('')
+    getJSON<M3Options>('/studio-api/v1/m3/options/')
+      .then((payload) => { setOptions(payload); setState('ready') })
+      .catch((exc: Error) => { setError(exc.message); setState('error') })
+  }
+  useEffect(load, [])
+
+  const create = async (templateKey: string) => {
+    setCreating(templateKey)
+    setCreateError('')
+    try {
+      const result = await sendJSON<{ project: M3Project }>('/studio-api/v1/m3/projects/', 'POST', { template_key: templateKey })
+      navigate(`/projects/${result.project.id}`)
+    } catch (exc: any) {
+      setCreateError(exc.message || 'Could not create the project.')
+    } finally {
+      setCreating('')
+    }
+  }
+
+  const sync = async () => {
+    setSyncing(true)
+    setSyncError('')
+    setSyncMessage('')
+    try {
+      const result = await postJSON<{ ok: boolean; snapshot: Dashboard['snapshot'] }>('/studio-api/v1/sync/')
+      setSyncMessage(result.ok ? `Data refreshed. New projects will use snapshot #${result.snapshot?.id ?? '—'}.` : 'Unknown sync response.')
+      load()
+    } catch (exc: any) {
+      setSyncError(exc.message || 'Refresh failed; the cached validated snapshot remains available.')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  if (state === 'loading') return <Loading />
+  if (state === 'error' || !options) return <ErrorState message={error} retry={load} />
+  const templates = options.templates ?? []
+  const wednesday = templates.filter((template) => template.series === 'wednesday')
+  const sunday = templates.filter((template) => template.series === 'sunday')
+  const status = options.status
+  const canCreate = (template: M3Template) => template.series === 'wednesday' ? options.players.length > 0 : options.weeks.length > 0
+  return (
+    <>
+      <PageHeader
+        eyebrow="Create Content · M3"
+        title="Six approved workflows. Real data. Editable projects."
+        description="Start from a data-driven template, change the inputs, edit the copy, save, reopen and export a 1080×1350 PNG. Every project freezes its own snapshot."
+        action={<Link href="/projects" className="button">My Projects</Link>}
+      />
+      {(syncMessage || syncError) && <div className={syncError ? 'warning error' : 'warning'}>{syncError || syncMessage}</div>}
+      {createError && <div className="warning error">{createError}</div>}
+      <div className="m3-status-grid">
+        <Card label="Active season" value={options.data.season?.title || '—'} detail="Resolved from the active data layer" />
+        <Card label="Validated snapshot" value={`#${options.data.snapshot?.id ?? '—'}`} detail={options.data.source?.data_date || 'No data date'} />
+        <Card label="API status" value={<span className={status?.api.connected ? 'status ok' : 'status bad'}>{status?.api.connected ? 'Connected' : 'Cached'}</span>} detail={status?.api?.message || 'Manual refresh available'} />
+        <Card label="Upcoming weeks" value={options.weeks.length} detail={`${options.weeks.filter((week) => week.is_double_round).length} double-round weeks`} />
+      </div>
+      <div className="panel m3-data-panel">
+        <div className="panel-head"><h2>Data status</h2><span>{status?.cached ? 'Validated cache' : 'Live'}</span></div>
+        <div className="m3-data-row">
+          <div>
+            <p className="muted">{status?.message || 'New projects use the current validated snapshot. Saved projects remain frozen to their own snapshot.'}</p>
+            <p className="muted small">Last sync: {status?.last_run?.started_at ? athensDate(status.last_run.started_at) : 'Never'} · Data date: {options.data.source?.data_date || '—'} · {options.data.snapshot?.counts?.completed_games ?? '—'} completed games, {options.data.snapshot?.counts?.upcoming_games ?? '—'} upcoming.</p>
+          </div>
+          <button className="button" onClick={sync} disabled={syncing}>{syncing ? 'Refreshing…' : 'Refresh global data'}</button>
+        </div>
+      </div>
+      <div className="m3-section-head"><h2>Wednesday · Stat Drop</h2><span>Orange editorial series</span></div>
+      <div className="m3-template-grid">
+        {wednesday.map((template, index) => (
+          <article className="m3-template-card wednesday" key={template.key}>
+            <div className="m3-template-top"><SeriesBadge series={template.series} /><span className="m3-template-index">{String(index + 1).padStart(2, '0')}</span></div>
+            <h2>{template.name}</h2>
+            <p>{template.description}</p>
+            <div className="m3-template-controls">{template.controls.slice(0, 3).map((control) => <span key={control.key}>{control.label}</span>)}</div>
+            <button className="button primary" onClick={() => create(template.key)} disabled={!!creating || !canCreate(template)}>
+              {creating === template.key ? 'Creating…' : 'Use this template'}
+            </button>
+          </article>
+        ))}
+      </div>
+      <div className="m3-section-head"><h2>Sunday · Matchup Watch</h2><span>Blue / turquoise matchup series</span></div>
+      <div className="m3-template-grid">
+        {sunday.map((template, index) => (
+          <article className="m3-template-card sunday" key={template.key}>
+            <div className="m3-template-top"><SeriesBadge series={template.series} /><span className="m3-template-index">{String(index + 1).padStart(2, '0')}</span></div>
+            <h2>{template.name}</h2>
+            <p>{template.description}</p>
+            <div className="m3-template-controls">{template.controls.slice(0, 3).map((control) => <span key={control.key}>{control.label}</span>)}</div>
+            <button className="button primary" onClick={() => create(template.key)} disabled={!!creating || !canCreate(template)}>
+              {creating === template.key ? 'Creating…' : 'Use this template'}
+            </button>
+            {!canCreate(template) && <small className="m3-help">No confirmed upcoming fixtures in the current snapshot.</small>}
+          </article>
+        ))}
+      </div>
+      <div className="panel m3-policy-panel">
+        <div className="panel-head"><h2>What is live in M3</h2><span>Scope guard</span></div>
+        <p className="muted">These six workflows are the complete M3 scope. The 90-idea discovery library, carousel builder, calendar automation and publishing remain out of scope until later milestones.</p>
+      </div>
+    </>
+  )
+}
+
+function ProjectsPage() {
+  const [state, setState] = useState<ApiState>('loading')
+  const [projects, setProjects] = useState<M3ProjectSummary[]>([])
+  const [error, setError] = useState('')
+  const load = () => {
+    setState('loading')
+    getJSON<{ results: M3ProjectSummary[] }>('/studio-api/v1/m3/projects/')
+      .then((payload) => { setProjects(payload.results); setState('ready') })
+      .catch((exc: Error) => { setError(exc.message); setState('error') })
+  }
+  useEffect(load, [])
+  if (state === 'loading') return <Loading />
+  if (state === 'error') return <ErrorState message={error} retry={load} />
+  return (
+    <>
+      <PageHeader
+        eyebrow="My Projects"
+        title={projects.length ? `${projects.length} project${projects.length === 1 ? '' : 's'} saved.` : 'No projects yet.'}
+        description="Saved projects keep their frozen data bundle, evidence, headline, subtitle and captions. Refreshing global data does not change them."
+        action={<Link href="/create" className="button primary">Create content</Link>}
+      />
+      {projects.length === 0 ? (
+        <div className="state-card">
+          <strong>Start from one of the six approved workflows.</strong>
+          <p>Every project is editable, previewable and exportable at 1080×1350. Prior exports are never overwritten.</p>
+          <Link href="/create" className="button primary">Open Create Content</Link>
+        </div>
+      ) : (
+        <div className="m3-project-grid">
+          {projects.map((project) => (
+            <Link href={`/projects/${project.id}`} className="m3-project-card" key={project.id}>
+              <div className="m3-project-top"><SeriesBadge series={project.series} />{project.stale.is_stale && <span className="m3-stale-pill">Stale claim warning</span>}</div>
+              <h2>{project.name}</h2>
+              <p className="m3-project-headline">{project.headline}</p>
+              <div className="m3-project-meta">
+                <span>{project.template_name}</span>
+                <span>Snapshot #{project.snapshot_id ?? '—'} · {project.snapshot_date || '—'}</span>
+                <span>{project.export_count} export{project.export_count === 1 ? '' : 's'} · updated {project.updated_at ? athensDate(project.updated_at) : '—'}</span>
+              </div>
+              <span className="m3-open-link">Open editor →</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function ProjectEditorPage({ id }: { id: number }) {
+  const [state, setState] = useState<ApiState>('loading')
+  const [project, setProject] = useState<M3Project | null>(null)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [config, setConfig] = useState<Record<string, any>>({})
+  const [headline, setHeadline] = useState('')
+  const [subtitle, setSubtitle] = useState('')
+  const [captions, setCaptions] = useState<{ instagram: string; facebook: string }>({ instagram: '', facebook: '' })
+  const [name, setName] = useState('')
+  const [headlineCustom, setHeadlineCustom] = useState(false)
+  const [subtitleCustom, setSubtitleCustom] = useState(false)
+  const [captionsCustom, setCaptionsCustom] = useState(false)
+  const [activeTab, setActiveTab] = useState<'controls' | 'copy' | 'evidence' | 'exports'>('controls')
+  const [device, setDevice] = useState<'feed' | 'phone'>('feed')
+  const [previewHtml, setPreviewHtml] = useState('')
+  const [previewMeta, setPreviewMeta] = useState<M3Preview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [message, setMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [lastExport, setLastExport] = useState<M3Export | null>(null)
+  const savedStateRef = useRef('')
+  const lastPreviewKey = useRef('')
+  const requestSeq = useRef(0)
+
+  const savedKeyFor = (payload: M3Project) => JSON.stringify({
+    name: payload.name,
+    config: payload.config,
+    headline: payload.custom.headline ? (payload.headline || '') : '',
+    subtitle: payload.custom.subtitle ? (payload.subtitle || '') : '',
+    captions: (payload.captions_edited.instagram || payload.captions_edited.facebook) ? payload.captions : {},
+    autoCaptions: !(payload.captions_edited.instagram || payload.captions_edited.facebook),
+  })
+
+  const applySavedProject = (payload: M3Project) => {
+    setProject(payload)
+    setConfig(payload.config)
+    setHeadline(payload.headline || payload.suggestions.headline)
+    setSubtitle(payload.subtitle || payload.suggestions.subtitle)
+    setCaptions({ instagram: payload.captions.instagram || '', facebook: payload.captions.facebook || '' })
+    setName(payload.name)
+    setHeadlineCustom(payload.custom.headline)
+    setSubtitleCustom(payload.custom.subtitle)
+    setCaptionsCustom(payload.captions_edited.instagram || payload.captions_edited.facebook)
+    savedStateRef.current = savedKeyFor(payload)
+    lastPreviewKey.current = ''
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    setState('loading')
+    setError('')
+    getJSON<{ project: M3Project }>(`/studio-api/v1/m3/projects/${id}/`)
+      .then((payload) => {
+        if (cancelled) return
+        applySavedProject(payload.project)
+        setState('ready')
+      })
+      .catch((exc: Error) => {
+        if (cancelled) return
+        setError(exc.message)
+        setState('error')
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, reloadKey])
+
+  useEffect(() => {
+    if (state !== 'ready' || !project) return
+    const effectiveHeadline = headlineCustom ? headline : ''
+    const effectiveSubtitle = subtitleCustom ? subtitle : ''
+    const effectiveCaptions = captionsCustom ? captions : {}
+    const key = JSON.stringify({
+      config,
+      headline: effectiveHeadline,
+      subtitle: effectiveSubtitle,
+      captions: effectiveCaptions,
+      autoCaptions: !captionsCustom,
+    })
+    if (key === lastPreviewKey.current) return
+    const timer = window.setTimeout(async () => {
+      lastPreviewKey.current = key
+      const seq = ++requestSeq.current
+      setPreviewLoading(true)
+      setPreviewError('')
+      try {
+        const result = await sendJSON<M3Preview>(`/studio-api/v1/m3/projects/${id}/preview/`, 'POST', {
+          config,
+          headline: effectiveHeadline,
+          subtitle: effectiveSubtitle,
+          captions: effectiveCaptions,
+          auto_captions: !captionsCustom,
+        })
+        if (seq !== requestSeq.current) return
+        setPreviewHtml(result.html)
+        setPreviewMeta(result)
+        if (!headlineCustom) setHeadline(result.suggestions.headline)
+        if (!subtitleCustom) setSubtitle(result.suggestions.subtitle)
+        if (!captionsCustom) setCaptions(result.captions_current)
+      } catch (exc: any) {
+        if (seq === requestSeq.current) setPreviewError(exc.message || 'Preview failed.')
+      } finally {
+        if (seq === requestSeq.current) setPreviewLoading(false)
+      }
+    }, 350)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, project, config, headline, subtitle, captions, headlineCustom, subtitleCustom, captionsCustom, id])
+
+  const payloadFor = () => ({
+    name,
+    config,
+    headline: headlineCustom ? headline : '',
+    subtitle: subtitleCustom ? subtitle : '',
+    captions: captionsCustom ? captions : {},
+    auto_captions: !captionsCustom,
+  })
+
+  const save = async () => {
+    setSaving(true)
+    setActionError('')
+    setMessage('')
+    try {
+      const result = await sendJSON<{ project: M3Project }>(`/studio-api/v1/m3/projects/${id}/save/`, 'POST', payloadFor())
+      applySavedProject(result.project)
+      setMessage('Project saved. Reopening will restore this snapshot, evidence and copy.')
+    } catch (exc: any) {
+      setActionError(exc.message || 'Save failed.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const exportPng = async () => {
+    setExporting(true)
+    setActionError('')
+    setMessage('')
+    try {
+      const result = await sendJSON<{ ok: boolean; export: M3Export; project: M3Project }>(`/studio-api/v1/m3/projects/${id}/export/`, 'POST', payloadFor())
+      applySavedProject(result.project)
+      setLastExport(result.export)
+      setActiveTab('exports')
+      setMessage(`Exported ${result.export.width}×${result.export.height} PNG. A new filename was created; earlier exports stay untouched.`)
+    } catch (exc: any) {
+      setActionError(exc.message || 'Export failed.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  if (state === 'loading') return <Loading />
+  if (state === 'error' || !project) return <ErrorState message={error} retry={() => setReloadKey((value) => value + 1)} />
+  const options = project.options
+  if (!options) return <ErrorState message="Project options are unavailable." retry={() => setReloadKey((value) => value + 1)} />
+  const draftKey = JSON.stringify({
+    name,
+    config,
+    headline: headlineCustom ? headline : '',
+    subtitle: subtitleCustom ? subtitle : '',
+    captions: captionsCustom ? captions : {},
+    autoCaptions: !captionsCustom,
+  })
+  const dirty = draftKey !== savedStateRef.current
+  const staleExtras: string[] = []
+  if (previewMeta?.draft_signature_changed && (headlineCustom || subtitleCustom || captionsCustom)) {
+    staleExtras.push('Evidence inputs changed while custom copy is in use. Review the copy before saving or exporting.')
+  }
+  const previewWarnings = previewMeta?.warnings ?? project.warnings ?? []
+
+  return (
+    <div className="m3-editor">
+      <div className="m3-editor-head">
+        <div className="m3-editor-title-block">
+          <Link href="/projects" className="text-link m3-back">← My Projects</Link>
+          <div className="m3-editor-meta">
+            <SeriesBadge series={project.series} />
+            <span>{project.template.name}</span>
+            <span className={`m3-save-state ${dirty ? 'dirty' : 'saved'}`}>{dirty ? 'Unsaved changes' : 'Saved'}</span>
+          </div>
+          <input className="m3-project-title" value={name} onChange={(event) => setName(event.target.value)} aria-label="Project name" />
+        </div>
+        <div className="m3-editor-actions">
+          <button className="button" onClick={save} disabled={saving || exporting}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="button primary" onClick={exportPng} disabled={saving || exporting || previewMeta?.available === false}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
+        </div>
+      </div>
+      {message && <div className="warning m3-success">{message}</div>}
+      {actionError && <div className="warning error">{actionError}</div>}
+      {previewError && <div className="warning error">Preview: {previewError}</div>}
+      <StaleNotice stale={project.stale} extra={staleExtras} />
+      {previewWarnings.length > 0 && (
+        <div className="warning-stack m3-warning-stack">
+          {previewWarnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}
+        </div>
+      )}
+      <div className="m3-editor-grid">
+        <section className="m3-editor-panel">
+          <div className="m3-tabs">
+            {(['controls', 'copy', 'evidence', 'exports'] as const).map((tab) => (
+              <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>
+                {tab === 'controls' ? 'Controls' : tab === 'copy' ? 'Copy' : tab === 'evidence' ? 'Evidence' : 'Exports'}
+              </button>
+            ))}
+          </div>
+          {activeTab === 'controls' && (
+            <ControlPanel template={project.template} config={config} options={options} onChange={setConfig} />
+          )}
+          {activeTab === 'copy' && (
+            <CopyPanel
+              headline={headline}
+              subtitle={subtitle}
+              captions={captions}
+              headlineCustom={headlineCustom}
+              subtitleCustom={subtitleCustom}
+              captionsCustom={captionsCustom}
+              suggestions={previewMeta?.suggestions ?? project.suggestions}
+              captionsCurrent={previewMeta?.captions_current ?? null}
+              findings={previewMeta?.evidence?.findings ?? project.evidence.findings ?? []}
+              onHeadline={(value) => { setHeadline(value); setHeadlineCustom(value.trim() !== '' && value !== (previewMeta?.suggestions.headline ?? '')) }}
+              onSubtitle={(value) => { setSubtitle(value); setSubtitleCustom(value.trim() !== '' && value !== (previewMeta?.suggestions.subtitle ?? '')) }}
+              onCaption={(key, value) => { setCaptions({ ...captions, [key]: value }); setCaptionsCustom(true) }}
+              onResetCopy={() => {
+                const suggestions = previewMeta?.suggestions ?? project.suggestions
+                setHeadline(suggestions.headline)
+                setSubtitle(suggestions.subtitle)
+                setHeadlineCustom(false)
+                setSubtitleCustom(false)
+              }}
+              onRegenerateCaptions={() => {
+                if (previewMeta?.captions_current) {
+                  setCaptions(previewMeta.captions_current)
+                  setCaptionsCustom(false)
+                }
+              }}
+            />
+          )}
+          {activeTab === 'evidence' && <EvidencePanel evidence={project.evidence} project={project} preview={previewMeta} />}
+          {activeTab === 'exports' && <ExportsPanel project={project} />}
+        </section>
+        <section className="m3-preview-column">
+          <div className="m3-preview-card">
+            <div className="m3-preview-head">
+              <div><span className="eyebrow">Live draft preview</span><h2>{project.template.name}</h2></div>
+              <div className="m3-device-toggle">
+                <button className={device === 'feed' ? 'active' : ''} onClick={() => setDevice('feed')}>Feed 1080</button>
+                <button className={device === 'phone' ? 'active' : ''} onClick={() => setDevice('phone')}>Phone 390</button>
+              </div>
+            </div>
+            <PreviewFrame html={previewHtml} device={device} />
+            {previewLoading && <div className="m3-preview-updating">Updating preview…</div>}
+            <div className="m3-preview-foot">
+              <span>Preview and PNG use the same renderer.</span>
+              <a href={project.preview_url} target="_blank" rel="noreferrer">Open saved full size →</a>
+            </div>
+          </div>
+          <div className="m3-preview-notes">
+            <span>Source {previewMeta?.evidence?.source?.data_date ?? project.evidence.source?.data_date ?? '—'}</span>
+            <span>{previewMeta?.evidence?.sample_text ?? project.evidence.sample_text ?? '—'}</span>
+          </div>
+          {lastExport?.url && (
+            <div className="m3-last-export">
+              <span>Last export</span>
+              <a href={lastExport.url} target="_blank" rel="noreferrer">Open 1080×1350 PNG →</a>
+              {lastExport.phone_url && <a href={lastExport.phone_url} target="_blank" rel="noreferrer">Phone 390 →</a>}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
   )
 }
 
@@ -484,17 +1610,20 @@ function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   const page = useMemo(() => {
+    const projectMatch = path.match(/^\/projects\/(\d+)$/)
+    if (projectMatch) return <ProjectEditorPage id={Number(projectMatch[1])} key={projectMatch[1]} />
     switch (path) {
       case '/': return <DashboardPage />
+      case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />
       case '/ideas': return <IdeasPage />
       case '/matchups': return <MatchupsPage />
+      case '/projects': return <ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />
-      case '/discover': return <EmptyPage eyebrow="Discover Insights" title="The discovery engine is the next milestone." description="M3 connects verified statistical findings to the 90-idea registry." next="M3 begins only after the M2 visual approval gate." />
-      case '/projects': return <EmptyPage eyebrow="My Projects" title="Projects begin after the visual gate." description="The M3/M4 editor will save snapshot-bound projects, slides, captions and revisions." next="No project records or fake drafts exist yet." />
-      case '/calendar': return <EmptyPage eyebrow="Content Calendar" title="Wednesday and Sunday slots come next." description="The calendar will respect Europe/Athens dates and the two editorial series." next="Scheduled content is not simulated in M1/M2." />
+      case '/discover': return <EmptyPage eyebrow="Discover Insights" title="Discovery is not part of M3." description="The six approved workflows are now live and editable. The 90-idea discovery engine remains a later milestone." next="Use Create Content for the M3 scope." />
+      case '/calendar': return <EmptyPage eyebrow="Content Calendar" title="Wednesday and Sunday slots come later." description="The calendar will respect Europe/Athens dates and the two editorial series." next="Scheduled content is not simulated in M3." />
       default: return <EmptyPage eyebrow="Studio" title="Route not found." description={path} next="Use the navigation to return to the Dashboard." />
     }
   }, [path])

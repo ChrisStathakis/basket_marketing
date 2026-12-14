@@ -329,6 +329,9 @@ def app_settings(request):
         },
         "features": {
             "prototype_export": True,
+            "m3_projects": True,
+            "m3_captions": True,
+            "m3_exports": True,
             "idea_library": False,
             "publishing": "separate legacy workflow",
         },

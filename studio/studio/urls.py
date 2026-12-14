@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api
+from analytics import api, m3_api
 from studio import views
 
 urlpatterns = [
@@ -22,7 +22,16 @@ urlpatterns = [
     path("studio-api/v1/settings/", api.app_settings),
     path("studio-api/v1/prototypes/", api.prototypes),
     path("studio-api/v1/matchups/selection/", api.fixture_selection),
+    path("studio-api/v1/m3/templates/", m3_api.templates),
+    path("studio-api/v1/m3/options/", m3_api.options),
+    path("studio-api/v1/m3/projects/", m3_api.projects),
+    path("studio-api/v1/m3/projects/<int:project_id>/", m3_api.project_detail),
+    path("studio-api/v1/m3/projects/<int:project_id>/save/", m3_api.project_save),
+    path("studio-api/v1/m3/projects/<int:project_id>/preview/", m3_api.project_preview),
+    path("studio-api/v1/m3/projects/<int:project_id>/export/", m3_api.project_export),
+    path("studio-api/v1/m3/exports/", m3_api.exports),
     path("studio-api/", include("rest_framework.urls")),
+    path("studio/render/<int:project_id>/", m3_api.render_page),
 
     # Legacy Studio remains fully separate and intact.
     path("legacy/", include("library.urls")),
@@ -37,6 +46,7 @@ urlpatterns = [
     # Existing static media paths must never be shadowed by the SPA.
     path("assets/<path:path>", serve, {"document_root": settings.ASSETS_ROOT}),
     path("studio-assets/<path:path>", serve, {"document_root": settings.STUDIO_ASSETS_ROOT}),
+    path("studio-exports/m3/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m3"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

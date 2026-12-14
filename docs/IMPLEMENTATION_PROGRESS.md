@@ -1,104 +1,117 @@
 # Catch & Stats Studio — Implementation Progress
 
 Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M2.2 complete — awaiting explicit visual approval**
-Current phase: **M2.2 final visual polish and statistical accuracy**
-Next action: **User review of the six M2.2 PNGs and M2.1↔M2.2 gallery. Do not begin M3.**
+Current milestone: **M3 (Phase 4A) functional MVP — complete, awaiting review**
+Current phase: **Six approved workflows as editable, snapshot-bound Studio projects**
+Next action: **User review of the M3 acceptance matrix, six final PNGs and gallery. Do not begin M4.**
 
 ## Completion summary
 
-| Scope | Status | Acceptance criteria |
+| Scope | Status | Acceptance |
 |---|---|---:|
 | M1 — Phases 0–2 | Complete | 14 / 14 |
-| M2 — v6 visual gate | Superseded; not approved | 10 / 10 |
-| M2.1 — redesign/corrections | Superseded; not approved | 12 / 12 |
-| M2.2 — final polish/accuracy | Complete, awaiting approval | 12 / 12 |
-| Full roadmap M1–M8 | 2 / 8 milestones | 25% milestone count |
+| M2.2 — final visual polish | Approved by user | 12 / 12 |
+| M3 — Phase 4A functional MVP | Complete, awaiting review | 6 / 6 templates + cross-cutting checks |
+| Full roadmap M1–M8 | 3 / 8 milestones | M4 not started |
 
-M3+ is not implemented: no 90-idea registry, full editor, carousel builder, caption AI, export package/history, calendar or automatic workflow.
+M4+ is not implemented: no 90-idea registry, discovery engine, carousel builder, calendar automation, automatic publishing or AI caption service.
 
-## M1 — completed
+## M3 — what was built
 
-- [x] SQLite backup verified; integrity `ok`; 23 teams, 302 assets, 63 documents, 0 credentials preserved.
-- [x] Reversible archive verified: 10 entries, 6,746 files, 1,973,535,691 bytes.
-- [x] Archive manifest/restore: `archive/2026-12-13/`.
-- [x] Branding extracted; legacy sociald/Puppeteer relocated and load-tested.
-- [x] 15 preserved legacy scripts repointed to archive bundle; 18 JS syntax checks pass.
-- [x] Isolated `.venv`, pinned dependencies, Django/React foundation.
-- [x] `/legacy/` and `/assets/` preserved; new `/asset-library/`.
-- [x] Validated read-only snapshot sync, Data Manager, offline fallback.
-- [x] API/metric documentation; legacy regression tests.
+### Data and models
 
-## M2.2 — completed corrections
+- `content.Project`: frozen `data_bundle`, normalized `config`, evidence summary, headline, subtitle, Instagram/Facebook captions, `claims_stale`, snapshot FK.
+- `exports.ProjectExport`: project FK, unique PNG path, 1080×1350 dimensions, source/filters/sample/signature metadata, HTML and phone-preview paths.
+- Migrations `content.0002_project` and `exports.0002_projectexport` applied.
+- `analytics/services/m3.py`:
+  - builds a compact active-season bundle (teams, team aggregates, players, confirmed upcoming fixtures, Monday–Sunday weeks and completed-game form);
+  - six data-driven evidence builders with units, qualifications, sample sizes, findings and warnings;
+  - deterministic Instagram/Facebook captions;
+  - signature-based stale-copy detection;
+  - shared 1080×1350 HTML/SVG renderer built on the approved M2.2 visual language.
+- `analytics/m3_api.py`: project create/list/detail/save/preview/export, render route, exports list, templates/options endpoints.
+- Playwright export: fresh timestamped PNG, 390×488 phone preview, saved HTML, layout/footer overflow gate, dimension/integrity checks, metadata.
+- Gallery command `build_m3_gallery`.
 
-- [x] Recent Form chart labels now show **actual G5 values**: Dubai **+28.1**, ASVEL **−37.8**.
-- [x] Five-game averages displayed separately and clearly labeled: Dubai **+10.0**, ASVEL **−28.1** per 100.
-- [x] Independent opponent schedules preserved for both teams, dates/opponents visible and in metadata.
-- [x] Regression test validates rendered endpoint labels against underlying G5 values when they differ from averages.
-- [x] Headlines shortened and made fan-facing:
-  - “The Best Differentials Come at a Slower Pace”
-  - “Nunn Leads High-Usage Scorers in True Shooting”
-  - “Bonga Leads in Accuracy. Grigonis Brings the Volume.”
-  - “Olympiacos vs Partizan: The Efficiency Gap”
-  - “Baskonia's Forwards Take Center Stage”
-  - “Dubai and ASVEL: A 38.1-Point Gap per 100”
-- [x] Headline support/qualification checks recorded in metadata.
-- [x] Sunday team names prominent: Olympiacos, Partizan, Baskonia, Paris, ASVEL, Dubai.
-- [x] Fixture dates displayed in prominent bands: 18 Dec 2026 (R18), 18 Dec 2026 (R18), 17 Dec 2026 (R18).
-- [x] Improved opponent separation with two-sided panels; retained blue/turquoise identity.
-- [x] Removed public snapshot IDs, PPP/ORTG/DRTG-language, validation/technical explanations.
-- [x] Source/date, period, qualifications, units and sample size retained.
-- [x] Positional table uses comparable scale and disclosed team-possession denominator; no edge/predictive claim.
-- [x] All six renders inspected at 1080×1350 and 390px; final v7 valid.
+### Studio UI
 
-## Pinned data
+- `/create`: six approved template cards, data status (API, active season, snapshot, data date, last sync) and manual “Refresh global data”.
+- `/projects`: saved project list with stale flags and export counts.
+- `/projects/:id`:
+  - template-specific controls (weeks, confirmed fixtures, teams, players, highlights, min games/minutes/attempts, usage/volume thresholds, metrics, featured position, form window, takeaway/details);
+  - live draft iframe preview, Feed 1080 / Phone 390 toggle;
+  - editable headline and subtitle;
+  - deterministic editable Instagram/Facebook captions with regenerate;
+  - Evidence tab with source, filters, sample, units, qualifications and warnings;
+  - Save, Export PNG, Exports history, frozen-snapshot and stale-copy warnings.
+- `/exports`: M3 project exports plus the preserved M2.2 archive.
+- Existing dashboard, Matchup Center, Data Manager, Asset Library, Settings and legacy routes remain.
 
-- Pinned v6 snapshot id 1; current normalized snapshot id 3 is byte-equivalent across team-season, player-season, game and team-game payloads.
-- Same fixtures:
-  - MATCHUP 01: Olympiacos Piraeus vs Partizan Mozzart Bet Belgrade — 18 Dec 2026, R18.
-  - MATCHUP 02: Kosner Baskonia Vitoria-Gasteiz vs Paris Basketball — 18 Dec 2026, R18.
-  - MATCHUP 03: LDLC ASVEL Villeurbanne vs Dubai Basketball — 17 Dec 2026, R18.
-- No game/date hardcoding; resolved from pinned metadata by date and teams.
+## Approved visual rules retained
 
-## Final M2.2 files
+- Orange Wednesday / blue-turquoise Sunday identity.
+- Recognizable short team names and API abbreviation fallback marks; full names retained.
+- Recent Form actual **G5 endpoint values**: ASVEL −37.8, Dubai +28.1; five-game averages separately: ASVEL −28.1, Dubai +10.0.
+- Independent Recent Form opponent schedules and dates retained.
+- Positional values on the **team-possession** denominator; descriptive, no predictive “edge”.
+- No ORTG vs DRTG scatter.
+- Source, data date, fixture date/round, sample, units and qualifications remain on public graphics.
+- Direct chart labels increased to 26px; Usage reference lines use a clean under-chart legend for phone legibility.
 
-1. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_01_pace_vs_ppp_differential.png`
-2. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_02_usage_vs_true_shooting.png`
-3. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\wednesday_03_three_point_snipers.png`
-4. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_01_team_matchup.png`
-5. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_02_positional_matchup.png`
-6. `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\sunday_03_recent_form.png`
+## Current data and final M3 snapshot
 
-Comparison gallery: `D:\projects\potential_projects\videos\data\exports\prototypes\M2.2_2026-12-14_v7\comparison_m21_vs_m22.png`
-M2.2 contact sheet: `...M2.2_2026-12-14_v7\contact_sheet_m22.png`
-M2.1 contact sheet: `...M2.2_2026-12-14_v7\contact_sheet_m21.png`
-Metadata: `...M2.2_2026-12-14_v7\metadata.json`
+- Active season: `2026-2027` (API id 6), resolved dynamically.
+- Current validated snapshot: **#3**, 13 Dec 2026, status success.
+- Data: 20 current team-season rows, 361 player-season rows (277 min-5-GP qualified), 380 games (160 completed / 220 upcoming), 320 completed team-game rows.
+- Frozen M3 projects use snapshot #3. The earlier pinned M2.2 snapshot #1 remains preserved.
+- M3 form rows are completed games only; no upcoming game ids appear in recent-form data.
+- Confirmed upcoming weeks: 16, including six double-round weeks. The current week 14–20 Dec 2026 has 20 games over Rounds 17–18.
 
-Mobile previews and HTML sources are in the same directory (`mobile/`, `html/`).
+## Final M3 exports
+
+All native PNGs are 1080×1350; phone files are 390×488.
+
+1. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_002_pace_vs_ppp_095541.png`
+2. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_003_usage_vs_ts_095649.png`
+3. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_004_three_point_snipers_095550.png`
+4. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_005_team_matchup_095554.png`
+5. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_006_positional_matchup_095558.png`
+6. `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\m3_007_recent_form_095602.png`
+
+Gallery:
+
+- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\M3_gallery_2026-12-14.png`
+- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\gallery.html`
+- `D:\projects\potential_projects\videos\data\exports\m3\2026-12-14\gallery_manifest.json`
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **22 passed** |
+| `pytest -q` | **38 passed** (22 existing + 16 M3) |
 | `manage.py check` | 0 issues |
-| `manage.py export_prototypes_m22` | 6/6 valid, 1080×1350 |
-| G5 label regression | pass (G5 ≠ averages case) |
-| Public-copy forbidden terms | pass on visible text |
-| `manage.py verify_workspace` | **`ok: true`**; six M2.2 prototypes at 1080?1350 |
-| `npm run typecheck` / build | pass |
-| Native + 390px review | all six inspected; final v7 clean |
-| Footer/canvas overlap | none in final v7 |
+| `manage.py verify_workspace` | pass |
+| `npm run typecheck` | pass |
+| `npm run build` | pass |
+| `manage.py build_m3_gallery` | 6/6 latest exports |
+| Native export dimensions | 6/6 at 1080×1350 |
+| Phone preview dimensions | 6/6 at 390×488 |
+| Preview/export pixel parity | 0.0 mean difference for all six |
+| Public-copy scan | no forbidden internal terms |
+| Browser validation | all six create/change/edit/save/reopen/export flows |
 
 ## Known limitations
 
-1. **Pre-existing R14 gap.** 42 legacy asset rows and 3 document rows point to missing `data/R14/...` files present before M1; no recoverable copies found. All non-R14 legacy paths resolve.
-2. **No authentic team logos/photos/team colors.** Current system exposes none. M2.2 uses team abbreviation slots, prominent short names, full names and the series palettes; upload space is reserved.
-3. **Pinned snapshot lineage.** M2.2 uses the v6/M2.1 snapshot and fixtures for direct comparison. Current data is byte-equivalent at last check.
-4. **No M3+ functionality.** No idea library, full editor, carousel builder, captions, calendar, discovery engine or publishing.
-5. **No publication, push, deployment or external backend change.**
-6. Public graphics intentionally omit internal snapshot/validation terminology; those details remain in metadata.
+1. **Player games qualification is source-level.** The data layer provides a min-5-GP flag, not arbitrary player game counts. Player templates use that flag plus configurable minutes and attempts; team templates expose arbitrary completed-game minimums.
+2. **Recent Form insufficiency not reachable with current live data.** All teams have 16 completed games; the synthetic M3 test covers the insufficient-window state.
+3. **No authentic team logos/photos/team colors.** The system exposes none. Recognizable abbreviation slots, short/full names and approved series palettes are used; licensed upload space remains reserved.
+4. **Local export dependency.** Playwright/Chromium must be available. Failures are explicit and do not create a fake export.
+5. **Local single-user Studio.** No authentication, collaboration or remote deployment in M3.
+6. **No M4 scope.** No 90-idea registry, discovery, carousel, calendar, automatic publishing or AI caption service.
+7. **No publishing, push, deployment or external backend changes.**
+8. **Pre-existing R14 gap.** 42 legacy asset rows and 3 document rows point to files missing before M1; all non-R14 paths resolve.
 
 ## Resume protocol
 
-Read this file, `docs/M2_VISUAL_REVIEW.md`, `docs/METRIC_DICTIONARY.md`, then run tests and `verify_workspace`. Do not start M3 until the user explicitly approves M2.2.
+Read this file, `docs/M3_REVIEW.md`, `docs/M2_VISUAL_REVIEW.md` and `docs/METRIC_DICTIONARY.md`, then run tests and `verify_workspace`.
+Do not start M4 or expand to 90 ideas until the user has reviewed M3.

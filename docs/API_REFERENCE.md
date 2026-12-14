@@ -1,12 +1,12 @@
 # Catch & Stats API Reference — Studio Use
 
-The Studio uses the public Catch & Stats API read-only. No production backend or database was modified.
+The Studio reads the public Catch & Stats API read-only. No production backend or database was modified.
 
-Base: `https://www.catchandstats.com/api`
+External base: `https://www.catchandstats.com/api`
 User agent: `CatchStatsStudio/0.1 (local editorial tool)`
 Timeout: 45s, 3 bounded retries, pagination max 30 pages.
 
-## Endpoints used by M1/M2
+## External endpoints used by M1/M2
 
 | Endpoint | Filters / notes | Use |
 |---|---|---|
@@ -16,7 +16,7 @@ Timeout: 45s, 3 bounded retries, pagination max 30 pages.
 | `GET /players/player-team-season/` | `season=<numeric>`, `min_games`, `min_minutes`, `min_usage`, `page_size=1000` | Player usage/TS and three-point screens |
 | `GET /games/game-list/` | `season=<numeric>`, `is_played=true/false`, `page_size=500` | Authoritative completion flag and fixtures |
 | `GET /games/game-team-list/` | `season=<numeric>`, `page_size=1000` | Scores, quarters, team-game stats, records, form |
-| `GET /players/player-game-stats/` | Supports `player`, `team`, `game_team`; **not** `season` on production; max page_size 1000 | Not used by M2; future game logs |
+| `GET /players/player-game-stats/` | Supports `player`, `team`, `game`, `game_team`; **not** `season` on production; max page_size 1000 | Not used by M2/M3; future game logs |
 
 ## Current snapshot (2026-12-13)
 
@@ -33,6 +33,7 @@ Timeout: 45s, 3 bounded retries, pagination max 30 pages.
 | Team-game rows | 760 |
 
 Active season: id 6, `E2026`, `2026-2027`.
+Current validated snapshot: id 3.
 
 ## Critical rules
 
@@ -43,17 +44,18 @@ Active season: id 6, `E2026`, `2026-2027`.
 - Team-game rows use the base `Team` id; team-season rows use a separate `TeamSeason` id. Do not mix namespaces.
 - `player-game-stats.team` is a **PlayerTeamSeason** FK, not a base Team FK.
 - Percentages are mixed scale in the API. `ts_pct`, `efg_pct`, `tov_pct`, `orb_pct`, `ft_rate` are fractions; `usage_pct`, `ast_pct`, `oreb_pct`, `drb_pct`, `trb_pct`, and shooting percentages are on a 0–100 scale.
-- Positional PPP values sum to team PPP in most rows; use total PPP for efficiency and the three-position sum for positional shares. The prior production validation documented small source anomalies; the sync quality gate flags differences.
+- Positional PPP values sum to team PPP in most rows; use total PPP for efficiency and the three-position sum for positional shares. The sync quality gate flags differences.
+- Player min-games is exposed as the source's `qualified_min_games` flag (min 5 GP), not as an arbitrary games count.
 
 ## Proposed season filter for `player-game-stats` (not deployed)
 
-Current local backend view (`players/api/views.py`) has:
+The local backend view (`players/api/views.py`) currently has:
 
 ```python
 filterset_fields = ['player', 'team', 'game', 'game_team']
 ```
 
-Production returned HTTP 500 for `?game=6542`, so local and deployed code are not identical. Proposed additive filter (no schema migration):
+A proposed additive filter set (no schema migration) would add:
 
 ```python
 class PlayerGameStatsFilter(d_filters.FilterSet):
@@ -71,4 +73,32 @@ class PlayerGameStatsFilter(d_filters.FilterSet):
         fields = ['player', 'team', 'game', 'game_team']
 ```
 
-Add `OrderingFilter` with a deterministic `id` tie-breaker, `select_related('player__position', ...)`, serializer audit fields (`season_id`, `game_date`) and tests. Expected result: current-season player-game rows in a single-digit number of 1,000-row pages instead of ~320 per-`game_team` requests. Roll out to staging first, then gate the Studio with a config flag and retain the per-game-team fallback. No backend change was made in M1/M2.
+Add `OrderingFilter` with a deterministic `id` tie-breaker, `select_related('player__position', ...)`, serializer audit fields (`season_id`, `game_date`) and tests. Roll out to staging first, gate the Studio behind a config flag and retain the per-game-team fallback. **No external backend change was made in M1, M2 or M3.**
+
+## Local Studio API — M3 project workflows
+
+Base: `http://127.0.0.1:8000`
+All mutations require the Django CSRF cookie/header (`X-CSRFToken`). Projects and exports are local.
+
+| Method / path | Purpose |
+|---|---|
+| `GET /studio-api/v1/m3/templates/` | Six template definitions and control schemas |
+| `GET /studio-api/v1/m3/options/` | Current validated options: teams, players, weeks/confirmed fixtures, metrics, data status and API connectivity |
+| `GET /studio-api/v1/m3/projects/` | List saved projects |
+| `POST /studio-api/v1/m3/projects/` | Create a project from `{template_key}`; freezes the current bundle |
+| `GET /studio-api/v1/m3/projects/<id>/` | Full project: saved config/copy/captions, evidence summary, exports, options, stale state |
+| `POST /studio-api/v1/m3/projects/<id>/save/` | Persist `{name, config, headline, subtitle, captions, auto_captions}`; recomputes evidence |
+| `POST /studio-api/v1/m3/projects/<id>/preview/` | Render a draft without saving; returns HTML, compact evidence, suggestions, captions and custom flags |
+| `POST /studio-api/v1/m3/projects/<id>/export/` | Save the draft, render the same HTML, screenshot 1080×1350, write a unique PNG + 390×488 preview + HTML, record a `ProjectExport` |
+| `GET /studio-api/v1/m3/exports/` | All M3 project exports with PNG/phone URLs and project/snapshot metadata |
+| `GET /studio/render/<id>/` | Full-size server-rendered preview of the saved project |
+| `GET /studio-exports/m3/<path>` | Serve M3 PNGs, phone previews and saved HTML |
+
+### Response policy
+
+- A project stores a frozen `data_bundle` and a `config`; previews and exports read that bundle, not the current global snapshot.
+- A new global snapshot does not rewrite saved projects. `GET /projects/<id>/` reports `stale.snapshot_changed` and the current/project snapshot ids.
+- `claims_stale` is set when custom copy is saved after the evidence signature changed. The UI shows a warning and offers evidence-copy reset and caption regeneration.
+- Export blocked states return HTTP 422 with the evidence warning or layout error; no fake `ProjectExport` row is created.
+- Export files always receive a new timestamped filename. Previous exports are retained.
+- Public graphics intentionally omit snapshot ids and internal validation terminology; those details live in project/export metadata.

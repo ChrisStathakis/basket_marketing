@@ -159,10 +159,10 @@ html,body{width:1080px;height:1350px;margin:0;padding:0;background:var(--bg);col
 """
 
 
-def page(*, series, issue, date_label, kicker, headline, subhead, body, footer_source, sample):
+def page(*, series, issue, date_label, kicker, headline, subhead, body, footer_source, sample, extra_css=""):
     theme = THEMES[series]
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><style>{M22_CSS}</style></head>
+<html lang="en"><head><meta charset="utf-8"><style>{M22_CSS}{extra_css}</style></head>
 <body style="--bg:{theme['bg']};--surface:{theme['surface']};--primary:{theme['primary']};--highlight:{theme['highlight']};--secondary:{theme['secondary']};--text:{theme['text']};--muted:{theme['muted']};--grid:{theme['grid']};">
 <div class="slide">
   <div class="top">
