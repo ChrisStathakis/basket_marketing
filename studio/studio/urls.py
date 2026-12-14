@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api
 from studio import views
 
 urlpatterns = [
@@ -62,6 +62,24 @@ urlpatterns = [
     path("studio-api/v1/m5/projects/<int:project_id>/slides/<str:slide_id>/template/", m5_api.project_apply_template),
     path("studio-api/v1/m5/projects/<int:project_id>/export/", m5_api.project_export),
     path("studio-api/v1/m5/projects/<int:project_id>/render/", m5_api.render_page),
+    path("studio-api/v1/m6/projects/", m6_api.projects_list),
+    path("studio-api/v1/m6/projects/<int:project_id>/status/", m6_api.project_status),
+    path("studio-api/v1/m6/projects/<int:project_id>/schedule/", m6_api.project_schedule),
+    path("studio-api/v1/m6/projects/<int:project_id>/archive/", m6_api.project_archive),
+    path("studio-api/v1/m6/projects/<int:project_id>/restore/", m6_api.project_restore),
+    path("studio-api/v1/m6/projects/<int:project_id>/duplicate/", m6_api.project_duplicate),
+    path("studio-api/v1/m6/projects/<int:project_id>/history/", m6_api.project_history),
+    path("studio-api/v1/m6/projects/<int:project_id>/copy/", m6_api.project_copy),
+    path("studio-api/v1/m6/projects/<int:project_id>/copy/generate/", m6_api.project_copy_generate),
+    path("studio-api/v1/m6/projects/<int:project_id>/copy/save/", m6_api.project_copy_save),
+    path("studio-api/v1/m6/projects/<int:project_id>/preview/", m6_api.project_preview),
+    path("studio-api/v1/m6/projects/<int:project_id>/export/", m6_api.project_export),
+    path("studio-api/v1/m6/exports/", m6_api.exports_list),
+    path("studio-api/v1/m6/exports/<int:version_id>/", m6_api.export_detail),
+    path("studio-api/v1/m6/exports/<int:version_id>/retry/", m6_api.export_retry),
+    path("studio-api/v1/m6/exports/<int:version_id>/download/", m6_api.export_download),
+    path("studio-api/v1/m6/calendar/", m6_api.calendar),
+    path("studio-api/v1/m6/conflicts/dismiss/", m6_api.conflict_dismiss),
     path("studio-api/", include("rest_framework.urls")),
     path("studio/render/<int:project_id>/", m3_api.render_page),
 
@@ -80,6 +98,7 @@ urlpatterns = [
     path("studio-assets/<path:path>", serve, {"document_root": settings.STUDIO_ASSETS_ROOT}),
     path("studio-exports/m3/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m3"}),
     path("studio-exports/m5/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m5"}),
+    path("studio-exports/m6/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m6"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

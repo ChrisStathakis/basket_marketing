@@ -332,6 +332,13 @@ def _state(project: Project, *, include_bundle: bool = False) -> dict:
         "subtitle": project.subtitle,
         "captions": project.captions,
         "claims_stale": project.claims_stale,
+        "status": project.status,
+        "planned_date": project.planned_date.isoformat() if project.planned_date else None,
+        "archived_at": project.archived_at.isoformat() if project.archived_at else None,
+        "previous_status": project.previous_status,
+        "headline_alternatives": project.headline_alternatives,
+        "copy_data": project.copy_data,
+        "dismissed_warnings": project.dismissed_warnings,
     }
     if include_bundle:
         payload["data_bundle"] = project.data_bundle
@@ -513,6 +520,8 @@ def serialize_project(project: Project, *, include_options: bool = True, include
             custom = {"headline": False, "subtitle": False}
         template = m3.template_def(project.template_key)
     stale = _stale(project, evidence)
+    from analytics.services import m6_copy, m6_exports
+    effective_copy_data = m6_copy.effective_copy(project)
     payload = {
         "id": project.id,
         "name": project.name,
@@ -527,7 +536,25 @@ def serialize_project(project: Project, *, include_options: bool = True, include
         "design": design,
         "headline": headline,
         "subtitle": subtitle,
-        "captions": captions,
+        "captions": effective_copy_data["captions"],
+        "copy_data": effective_copy_data["copy_data"],
+        "copy_meta": {
+            "manual": effective_copy_data["manual"],
+            "validation": effective_copy_data["validation"],
+            "stale": effective_copy_data["stale"],
+            "stale_reason": effective_copy_data["stale_reason"],
+            "warnings": effective_copy_data["warnings"],
+            "generated_for_signature": effective_copy_data["generated_for_signature"],
+            "current_signature": effective_copy_data["current_signature"],
+            "suggestions": effective_copy_data["generated"] if not project.headline_alternatives else None,
+        },
+        "headline_alternatives": effective_copy_data["headline_alternatives"],
+        "status": project.status,
+        "status_label": dict(Project.STATUSES).get(project.status, project.status),
+        "planned_date": project.planned_date.isoformat() if project.planned_date else None,
+        "archived_at": project.archived_at.isoformat() if project.archived_at else None,
+        "previous_status": project.previous_status,
+        "is_archived": project.status == "archived",
         "suggestions": suggestions,
         "captions_edited": captions_edited,
         "custom": custom,
@@ -546,6 +573,10 @@ def serialize_project(project: Project, *, include_options: bool = True, include
         "previews": previews,
         "revisions": [_revision_summary(row) for row in project.revisions.all()[:12]],
         "exports": _exports(project),
+        "export_versions": [
+            m6_exports.serialize_version(version)
+            for version in project.export_versions.all()[:16]
+        ],
     }
     if include_options:
         try:
@@ -553,6 +584,37 @@ def serialize_project(project: Project, *, include_options: bool = True, include
         except Exception:  # noqa: BLE001
             payload["options"] = {"teams": [], "players": [], "weeks": [], "metrics": [], "data": {}}
     return payload
+
+
+def _apply_m6_copy_fields(project: Project, payload: dict, *, evidence: dict | None = None) -> None:
+    from analytics.services import m6_copy
+
+    if "headline_alternatives" in payload and isinstance(payload.get("headline_alternatives"), list):
+        project.headline_alternatives = [
+            str(item).strip()[:220] for item in payload["headline_alternatives"] if str(item).strip()
+        ][:3]
+    if isinstance(payload.get("copy_data"), dict):
+        old = dict(project.copy_data or {})
+        incoming = payload["copy_data"]
+        merged = {**old, **incoming}
+        if isinstance(incoming.get("manual"), dict):
+            manual_old = old.get("manual") if isinstance(old.get("manual"), dict) else {}
+            merged["manual"] = {**manual_old, **incoming["manual"]}
+        if isinstance(merged.get("hashtags"), list):
+            merged["hashtags"] = [str(tag).strip() for tag in merged["hashtags"] if str(tag).strip()]
+            merged["hashtags_text"] = " ".join(merged["hashtags"])
+        if isinstance(merged.get("alt_texts"), dict):
+            merged["alt_texts"] = {str(key): str(value or "").strip()[:500] for key, value in merged["alt_texts"].items()}
+        project.copy_data = merged
+    if project.copy_data or "copy_data" in payload or "headline_alternatives" in payload or isinstance(payload.get("captions"), dict):
+        data = dict(project.copy_data or {})
+        if not data.get("generated_for_signature"):
+            data["generated_for_signature"] = m6_copy.copy_signature(project)
+        validation = m6_copy.validate_copy_fields(project)
+        if validation["answer_leaks"]:
+            raise M5Error("Quiz answer cannot appear in public copy before the reveal: " + "; ".join(validation["answer_leaks"]))
+        data["validation"] = validation
+        project.copy_data = data
 
 
 def _apply_single_payload(project: Project, payload: dict) -> dict:
@@ -600,6 +662,7 @@ def _apply_single_payload(project: Project, payload: dict) -> dict:
     project.headline = headline
     project.subtitle = subtitle
     project.captions = captions
+    _apply_m6_copy_fields(project, payload, evidence=evidence)
     project.evidence = _public(evidence)
     if isinstance(payload.get("name"), str) and payload["name"].strip():
         project.name = payload["name"].strip()[:200]
@@ -658,6 +721,7 @@ def _apply_carousel_payload(project: Project, payload: dict) -> list[dict]:
     project.captions = captions
     project.config = payload.get("config") if isinstance(payload.get("config"), dict) else project.config
     project.claims_stale = bool(payload.get("claims_stale", project.claims_stale))
+    _apply_m6_copy_fields(project, payload, evidence=evidence_for_captions)
     return prepared
 
 
@@ -682,6 +746,15 @@ def duplicate_project(project: Project) -> Project:
         slide["id"] = id_map.get(old_id, new_slide_id())
         if slide.get("pair_id") in id_map:
             slide["pair_id"] = id_map[slide["pair_id"]]
+    copy_data = copy.deepcopy(project.copy_data or {})
+    if isinstance(copy_data.get("alt_texts"), dict):
+        copy_data["alt_texts"] = {
+            id_map.get(old_id, old_id): value for old_id, value in copy_data["alt_texts"].items()
+        }
+    if isinstance((copy_data.get("manual") or {}).get("alt_texts"), dict):
+        copy_data["manual"]["alt_texts"] = {
+            id_map.get(old_id, old_id): value for old_id, value in copy_data["manual"]["alt_texts"].items()
+        }
     clone = Project.objects.create(
         name=f"Copy of {project.name}"[:240],
         template_key=project.template_key,
@@ -697,7 +770,22 @@ def duplicate_project(project: Project) -> Project:
         subtitle=project.subtitle,
         captions=copy.deepcopy(project.captions),
         claims_stale=project.claims_stale,
+        status="draft",
+        planned_date=None,
+        archived_at=None,
+        previous_status="",
+        headline_alternatives=copy.deepcopy(project.headline_alternatives or []),
+        copy_data=copy_data,
+        dismissed_warnings=[],
     )
+    from analytics.services import m6_copy
+    if clone.copy_data:
+        fixed = dict(clone.copy_data)
+        fixed["generated_for_signature"] = m6_copy.copy_signature(clone)
+        validation = m6_copy.validate_copy_fields(clone, captions=clone.captions, copy_data=fixed, headline_alternatives=clone.headline_alternatives)
+        fixed["validation"] = validation
+        clone.copy_data = fixed
+        clone.save(update_fields=["copy_data"])
     create_revision(clone, "save", note="Duplicated project")
     return clone
 
@@ -724,6 +812,26 @@ def restore_revision(project: Project, revision: ProjectRevision) -> Project:
     project.subtitle = payload.get("subtitle") or ""
     project.captions = payload.get("captions") or {}
     project.claims_stale = bool(payload.get("claims_stale"))
+    project.status = payload.get("status") if payload.get("status") in dict(Project.STATUSES) else "draft"
+    planned = payload.get("planned_date")
+    if isinstance(planned, str) and planned:
+        from datetime import date
+        try:
+            planned = date.fromisoformat(planned[:10])
+        except ValueError:
+            planned = None
+    elif not planned:
+        planned = None
+    project.planned_date = planned
+    archived_at = payload.get("archived_at")
+    if isinstance(archived_at, str) and archived_at:
+        from django.utils.dateparse import parse_datetime
+        archived_at = parse_datetime(archived_at)
+    project.archived_at = archived_at or None
+    project.previous_status = str(payload.get("previous_status") or "")
+    project.headline_alternatives = payload.get("headline_alternatives") if isinstance(payload.get("headline_alternatives"), list) else []
+    project.copy_data = payload.get("copy_data") if isinstance(payload.get("copy_data"), dict) else {}
+    project.dismissed_warnings = payload.get("dismissed_warnings") if isinstance(payload.get("dismissed_warnings"), list) else []
     project.save()
     create_revision(project, "restore", note=f"Restored revision #{revision.id}")
     cache.clear()
@@ -907,6 +1015,13 @@ def apply_data_update(project: Project, bundle: dict, current_snapshot: DataSnap
             )
         elif evidence.get("warnings"):
             warnings.extend(evidence.get("warnings") or [])
+    from analytics.services import m6_copy
+    warnings.extend(m6_copy.sync_copy_after_evidence_change(project))
+    validation = m6_copy.validate_copy_fields(project)
+    if project.copy_data:
+        data = dict(project.copy_data)
+        data["validation"] = validation
+        project.copy_data = data
     project.save()
     create_revision(project, "update-data", note="Applied Update Project Data")
     cache.clear()
@@ -959,6 +1074,12 @@ def regenerate_slides(project: Project, slide_ids: list[str] | None = None, *, f
             warnings.append(f"Slide {index:02d} could not be regenerated: {exc}")
     project.slides = slides
     _refresh_project_meta(project)
+    from analytics.services import m6_copy
+    warnings.extend(m6_copy.sync_copy_after_evidence_change(project))
+    if project.copy_data:
+        data = dict(project.copy_data)
+        data["validation"] = m6_copy.validate_copy_fields(project)
+        project.copy_data = data
     project.save()
     cache.clear()
     if not warnings:
@@ -1244,7 +1365,7 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
                 "issue": "STAT DROP" if series == "wednesday" else "MATCHUP WATCH",
             }
         project = Project.objects.create(
-            name=_text(payload.get("name") or f"{headline} · single", 240),
+            name=_text(payload.get("name") or f"{headline} \u00b7 single", 240),
             template_key=template_key_used,
             series=series,
             kind="single",
@@ -1263,6 +1384,11 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
                 include_filters=False,
             ),
         )
+        try:
+            from analytics.services import m6_copy
+            m6_copy.generate_copy_for_project(project, overwrite_manual=True)
+        except Exception:  # noqa: BLE001
+            pass
         create_revision(project, "save", note="Created single image")
         return project
     if series == "wednesday":
@@ -1306,6 +1432,11 @@ def create_carousel(payload: dict, bundle: dict | None = None) -> Project:
         subtitle=subtitle,
         captions=captions,
     )
+    try:
+        from analytics.services import m6_copy
+        m6_copy.generate_copy_for_project(project, overwrite_manual=True)
+    except Exception:  # noqa: BLE001
+        pass
     create_revision(project, "save", note="Created carousel")
     cache.clear()
     return project

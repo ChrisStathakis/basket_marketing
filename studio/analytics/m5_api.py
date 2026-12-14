@@ -119,7 +119,7 @@ def dashboard(request):
             "open_url": f"/ideas/{idea.permanent_id}",
         })
     recent_projects = []
-    for project in Project.objects.order_by("-updated_at")[:6]:
+    for project in Project.objects.exclude(status="archived").order_by("-updated_at")[:6]:
         recent_projects.append({
             "id": project.id,
             "name": project.name,
@@ -129,6 +129,9 @@ def dashboard(request):
             "snapshot_id": project.snapshot_id,
             "updated_at": project.updated_at.isoformat() if project.updated_at else None,
             "stale": bool(project.claims_stale),
+            "status": project.status,
+            "status_label": dict(Project.STATUSES).get(project.status, project.status),
+            "planned_date": project.planned_date.isoformat() if project.planned_date else None,
             "resume_url": f"/projects/{project.id}",
         })
     league = bundle.get("league_summary") or {}
@@ -178,10 +181,32 @@ def dashboard(request):
             "discover": "/discover",
             "create": "/create",
             "projects": "/projects",
+            "calendar": "/calendar",
+            "exports": "/exports",
             "data": "/data",
         },
+        "content_calendar": _m6_dashboard_summary(),
         "data": _source(bundle),
     })
+
+
+def _m6_dashboard_summary() -> dict:
+    try:
+        from analytics.services import m6_calendar
+        return m6_calendar.dashboard_calendar_summary()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "today": None,
+            "timezone": "Europe/Athens",
+            "upcoming_projects": [],
+            "upcoming_slots": [],
+            "unscheduled_count": 0,
+            "conflicts_count": 0,
+            "conflicts": [],
+            "status_counts": {},
+            "recent_topics": [],
+            "error": str(exc),
+        }
 
 
 @require_GET

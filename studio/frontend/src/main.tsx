@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
+import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -831,11 +832,12 @@ function ExportsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Export History"
+        eyebrow="Export Center & History"
         title="Every export is inspectable."
-        description="M3 project exports always write a new filename. The approved M2.2 archive remains in place. No export is marked complete unless its dimensions and file integrity pass."
+        description="M6 packages validate responsive native, square and story renders, ordered slides, public captions/alt text/hashtags, source data, metadata and optional evidence CSV in unique ZIP versions. M3 and M2.2 history remains below."
         action={<Link href="/create" className="button primary">Create content</Link>}
       />
+      <M6ExportHistoryPanel />
       <div className="panel">
         <div className="panel-head"><h2>M3 project exports</h2><span>{m3Exports.length} files</span></div>
         {m3Exports.length === 0 ? (
@@ -2701,11 +2703,11 @@ function App() {
       case '/ideas': return <M4IdeasPage />
       case '/ideas/archive': return <ArchivePage />
       case '/matchups': return <M5MatchupCenterPage />
-      case '/projects': return <ProjectsPage />
+      case '/projects': return <M6ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />
       case '/discover': return <M4DiscoverPage />
-      case '/calendar': return <EmptyPage eyebrow="Content Calendar" title="Wednesday and Sunday slots come later." description="The calendar will respect Europe/Athens dates and the two editorial series." next="Scheduled content is not simulated yet." />
+      case '/calendar': return <M6CalendarPage />
       default: return <EmptyPage eyebrow="Studio" title="Route not found." description={path} next="Use the navigation to return to the Dashboard." />
     }
   }, [path])

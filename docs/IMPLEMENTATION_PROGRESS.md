@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
 Last updated: 2026-12-14 (Europe/Athens)
-Current milestone: **M5.1 - Editorial Quality and Carousel Storytelling - complete, awaiting review**
-Current phase: **Generator-driven Wednesday/Sunday/Quiz storytelling, clean public copy, 1080/390 hierarchy, isolated before/after gallery and regression tests**
-Next action: **User review of M5.1. M6 has not started; do not begin the export center, ZIP packaging, calendar automation or publishing.**
+Current milestone: **M6 - Copy Studio, Export Center and Content Calendar - complete, awaiting review**
+Current phase: **Evidence-backed public copy/validation, responsive export packages and ZIP history, local Athens project/calendar workflow with conflict warnings, isolated validation gallery and browser checks**
+Next action: **User review of M6. M7/M8 have not started; do not begin later milestones until review.**
 
 ## Completion summary
 
@@ -16,7 +16,8 @@ Next action: **User review of M5.1. M6 has not started; do not begin the export 
 | M4.1 - data integrity/mobile | Reviewed; M5 preserves its states | 80 available, 2 partial, 8 blocked, 0 absent calculators, 82/82 renders |
 | M5 - Phases 7-9 | Frozen at `8cee874`; M5.1 fixes applied on top | Dashboard, Matchup Center, Full Post Creator, Carousel Builder, ordered exports |
 | M5.1 - Editorial quality/storytelling | Complete, awaiting review | Generator-driven stories, clean copy, quiz hiding/explained reveal, Sunday order/angles, 6 isolated projects, 25 slides |
-| Full roadmap M1-M8 | 5 / 8 milestones | M6 not started |
+| M6 - Phases 10-12 | Complete, awaiting review | Copy studio/validation, Export Center with native/square/story ZIP packages, local workflow/Athens calendar, 5 validation projects, 12 packages / 45 slides |
+| Full roadmap M1-M8 | 6 / 8 milestones | M6 complete awaiting review; M7/M8 not started |
 
 
 ## M5 exact state
@@ -106,6 +107,43 @@ M5.1 changes are documented in `docs/M5.1_REVIEW.md`:
 - Final isolated projects: 72 Wednesday Olympiacos (5), 73 Sunday Real Madrid/Bayern + Paris/Olympiacos (6), 74 ASVEL Quiz (3), 75 Single Regression (1), 76 Mike James Playmaking (4), 77 Sunday Alternate (6)
 - Sequence directory: `data/exports/m5/2026-12-14/` (`m5_072` ... `m5_077`)
 - Baseline M5 projects 23-26 and their `M5_2026-12-14_gallery_v2` exports remain untouched.
+
+## M6 exact state
+
+| Check | Count / result |
+|---|---:|
+| M6 isolated validation projects | **5** (IDs 94-98) |
+| M6 validation export versions | **12** (projects 94-97 x native/square/story) |
+| Exported validation slides | **45** (15 native 1080x1350 + 15 square 1080x1080 + 15 story 1080x1920) |
+| ZIP integrity / contents / order / dimensions | **12 / 12** verified, 0 failures |
+| Phone-width review previews | **15** native slides at 390 px wide |
+| Copy validations on generated validation copy | **0 issues**; quiz answer leaks **0** |
+| Automated tests | **77 passed** (68 prior + 9 M6) |
+| New M6 tests | `studio/tests/test_m6.py` - **9 passed** |
+| Browser desktop workflows | pass; 0 console errors |
+| Browser 390px routes | 6/6 scrollWidth 390; 0 console errors |
+| Django checks / pending migrations | 0 issues / none |
+| Frontend typecheck / build | pass / pass |
+
+M6 changes are documented in `docs/M6_REVIEW.md`:
+
+- Phase 10 copy studio: deterministic offline templates for three evidence-backed headline alternatives, distinct short Instagram / longer Facebook captions, specific engagement question, relevant hashtags, per-slide/single alt text and source attribution; manual flags per field preserve hand edits and locked slides across save/reopen/regeneration; stale-copy detection and review suggestions; numeric/qualification/internal-phrase validation; quiz answers stripped before reveal (only reveal slide/alt may contain them); opt-in deterministic fallback and mock-only provider interface with zero external calls.
+- Phase 11 Export Center: preview/export native 1080x1350, square 1080x1080 and story 1080x1920 with genuine CSS reflow for square/story; single PNG, ordered carousel PNGs and ZIP packages with captions, alt text, hashtags, engagement question, source attribution, `source_data.json`, `metadata.json` and optional `evidence.csv`; font/asset waits, clipping/overlap/empty/dimension/order/CRC verification; unique versions, progress/errors/safe retry/history/re-download; snapshot/revision binding; M3/M5 history and legacy M5 quick export remain.
+- Phase 12 workflow/calendar: `/projects` search/filters/duplicate/reversible archive/project+export history; manual statuses Draft/In Review/Ready/Exported/Published/Archived; planned dates and Europe/Athens week/month calendar with Wednesday orange Stat Drop and Sunday blue/turquoise Matchup Watch slots; assign/move/unschedule; upcoming slots/recent topics; same-date duplicate assignment and 28-day same-idea/repeated-player/repeated-matchup/repeated-findings warnings with persistent dismissal; local manual only.
+- Calendar/search performance: deferred frozen bundle loading, compact snapshot catalog/profile cache and lightweight list copy metadata (warm list ~0.07 s; week/month calendar ~0.06-0.40 s). Mobile `/exports` legacy row overflow fixed (all six 390 px routes measure 390).
+- M6 migrations applied: `content.0006_project_archived_at_project_copy_data_and_more`, `exports.0003_exportversion`.
+
+## M6 gallery and artifacts
+
+- Gallery HTML: `data/exports/m6/M6_2026-12-14_gallery/gallery.html`
+- Gallery PNG: `data/exports/m6/M6_2026-12-14_gallery/gallery.png` (1860x8374)
+- Manifest with every export ZIP, slide, phone preview, copy and conflict path: `data/exports/m6/M6_2026-12-14_gallery/manifest.json`
+- Local gallery URL: `http://127.0.0.1:8000/studio-exports/m6/M6_2026-12-14_gallery/gallery.html`
+- Extracted sample ZIP: `data/exports/m6/M6_2026-12-14_gallery/extracted_zip_sample/quiz_native/`
+- Phone previews: `data/exports/m6/M6_2026-12-14_gallery/phone_previews/` (15 PNGs)
+- Browser screenshots + `browser_validation.json`: `data/exports/m6/M6_2026-12-14_gallery/screens/`
+- Validation projects: **94** Wednesday Story (ready, 2026-12-16, manual Instagram caption note), **95** Sunday Multi-Game (in_review, 2026-12-20), **96** Quiz Reveal (draft, 2026-12-16), **97** Single Post (exported, 2026-12-18), **98** Wednesday Repeat (draft, 2027-01-06, conflict-calendar example).
+- Sequences: `data/exports/m6/2026-12-14/m6_094_*` ... `m6_097_*` (12 packages, native/square/story; exact ZIP/slide paths in manifest). Data exports are local/gitignored; M5/M5.1 exports and galleries remain untouched.
 
 ## M5 gallery and artifacts
 
@@ -243,16 +281,19 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 - M4 validation project 9 remains: `M4 validation · Does Faster Mean More Efficient?`, with its earlier PNG and phone export.
 - M3 projects 2-7 remain unchanged and editable.
 - M5 baseline gallery projects 23-26 and M5.1 isolated projects 72-77 remain for review; M5.1 temp browser/validation projects and their exports were cleaned.
+- M6 isolated validation projects 94-98 and their 12 export versions remain for review; temporary browser projects/copies and their exports were cleaned afterward (test export artifacts are cleanup-isolated).
 - `data/history/raw/` is local, gitignored cache.
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **68 passed** |
+| `pytest -q` | **77 passed** |
 | `test_m4.py` | **20 passed** |
 | `test_m5.py` | **5 passed** |
 | `test_m51.py` | **5 passed** |
+| `test_m6.py` | **9 passed** |
+| `manage.py export_m6_gallery` | 5 validation projects / 12 export versions / 45 slides / gallery + manifest |
 | `manage.py export_m51_gallery` | 6 projects / 25 ordered slides / before-after gallery + manifest |
 | `manage.py export_m5_gallery` | 4 projects / 18 ordered slides / gallery + manifest (baseline preserved) |
 | `manage.py check` | 0 issues |
@@ -263,7 +304,7 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 | `npm.cmd run build` | Pass |
 | `manage.py export_m4_matrix` | 90 - 80 - 2 - 8 - 0 - 82/82 - 0 failures |
 
-Browser validation: M5 baseline dashboard/Matchup Center/editor flows; M5.1 dashboard (4 status cards, 2 action cards, 4 discoveries, 6 recent rows), Matchup Center (20 fixtures, 3 suggestions, Time TBC), duplicated Wednesday editor lock/edit/reorder/save/revisions/snapshot/preview/export workflow, quiz preview 3 dots with clean cover/question and explained reveal, single editor preview, 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery routes all scrollWidth 390 with zero horizontal overflow and no console errors. All 25 M5.1 native PNGs, 25 phone PNGs and before/after gallery PNG inspected.
+Browser validation: M5 baseline dashboard/Matchup Center/editor flows; M5.1 dashboard (4 status cards, 2 action cards, 4 discoveries, 6 recent rows), Matchup Center (20 fixtures, 3 suggestions, Time TBC), duplicated Wednesday editor lock/edit/reorder/save/revisions/snapshot/preview/export workflow, quiz preview 3 dots with clean cover/question and explained reveal, single editor preview, 390px dashboard, Matchup Center, carousel, quiz, single, Create, Ideas and Discovery routes all scrollWidth 390 with zero horizontal overflow and no console errors. M6 browser validation: dashboard M6 panel; `/projects` search/filter/history/duplicate/archive/restore; project 94 plan bar/copy studio/manual caption/5 alt fields/3 export versions/preview 5; temp copy hand edit persistence + manual badge + unsupported `99.9` warning; temp square UI export 13 files verified + ZIP HTTP 200; project 97 single status/alt; project 96 quiz pre-reveal clean + reveal alt answer; `/exports` filters/re-download; calendar week 7 days / month 35 cells December 2026 / UI assign A+B 2027-02-10 / duplicate warning present + dismissed / unschedule; M3 project 2 and M5.1 project 72 smoke; all six M6 390px routes scrollWidth 390; 0 console errors. All 45 M6 validation slides/ZIPs checked, 15 phone previews and selected native/square/story PNGs plus gallery inspected; all 25 M5.1 native/phone PNGs and earlier gallery inspected previously.
 
 ## Known limitations
 
@@ -277,20 +318,20 @@ Browser validation: M5 baseline dashboard/Matchup Center/editor flows; M5.1 dash
 8. **Tip times are absent** from the normalized source and shown as Time TBC. **No explicit postponement flag exists**; undated/incomplete games are listed as Unplaced rather than guessed.
 9. **Verified rivalry/history is conditional.** It is available only for a verified current-season head-to-head; otherwise the 10% weight is redistributed and no rivalry is invented.
 10. **Historical cache is local**: a fresh clone must run `sync_history`; without it, historical ideas block honestly.
-11. **No M6+ scope**: no full export center, ZIP packaging, calendar automation, auto-publishing or AI caption service.
+11. **No M7/M8 scope**: no auto-publishing, external scheduling, deployment, production queue or real AI provider; M6 statuses and calendar are local manual workflow only.
 12. **No external publishing, deployment, pushes, credential access, paid services or backend changes.**
-13. **M5.1 phone PNGs are 390x488 downscales of the fixed 1080x1350 slide.** Primary text and team names are readable; dense chart micro-labels and footnotes remain smallest, so no separate responsive slide renderer is claimed. Full details and per-carousel editorial review are in `docs/M5.1_REVIEW.md`.
+13. **M5.1 phone PNGs are 390x488 downscales of the fixed 1080x1350 slide.** Primary text and team names are readable; dense chart micro-labels and footnotes remain smallest, so no separate responsive slide renderer is claimed. M6 adds genuine square/story CSS reflow and review-only native 390 px previews, not phone renders inside publishing ZIPs; see `docs/M6_REVIEW.md` for the full M6 limitations list.
 
 ## Resume protocol
 
-Read `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
+Read `docs/M6_REVIEW.md`, `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py check
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py export_m51_gallery
+.\.venv\Scripts\python.exe studio\manage.py export_m6_gallery --reuse-exports
 npm.cmd --prefix studio\frontend run typecheck
 npm.cmd --prefix studio\frontend run build
 ```
 
-Inspect `data/exports/m5/M5.1_2026-12-14_gallery/gallery.html` and `manifest.json`, then open projects 72-77; baseline M5 examples remain projects 23-26. If historical data is missing, run `manage.py sync_history` (bounded, cached). Do not start M6 before user review.
+Inspect `data/exports/m6/M6_2026-12-14_gallery/gallery.html`, `manifest.json` and `screens/browser_validation.json`, then open the local Studio `/projects`, `/calendar`, `/exports` and validation projects 94-98. M3/M5/M5.1 examples remain projects 2-7, 9, 23-26 and 72-77. If historical data is missing, run `manage.py sync_history` (bounded, cached). Stop for M6 review; do not start M7/M8 until reviewed.

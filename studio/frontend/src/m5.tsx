@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CopyStudioPanel, M6ExportPanel, M6PlanBar, copyDraftFromProject } from './m6'
 
 /* M5 local UI. The existing M3/M4 surfaces remain in main.tsx; this module owns
    the Dashboard, Matchup Center and the unified single/carousel editor. */
@@ -73,6 +74,16 @@ interface M5Project {
   headline: string
   subtitle: string
   captions: { instagram: string; facebook: string }
+  copy_data?: Json
+  copy_meta?: any
+  headline_alternatives?: string[]
+  status?: string
+  status_label?: string
+  planned_date?: string | null
+  archived_at?: string | null
+  previous_status?: string
+  is_archived?: boolean
+  export_versions?: any[]
   suggestions: { headline: string; subtitle: string; captions: { instagram: string; facebook: string } }
   captions_edited: { instagram: boolean; facebook: boolean }
   custom: { headline: boolean; subtitle: boolean }
@@ -279,6 +290,7 @@ interface DashboardPayload {
   favorites: any[]
   recent_projects: any[]
   actions: Record<string, string>
+  content_calendar?: any
 }
 
 interface MatchupTeam {
@@ -364,13 +376,15 @@ function DashboardPage() {
     <>
       <div className="page-head m5-dashboard-head">
         <div>
-          <div className="eyebrow">Catch &amp; Stats Studio · M5</div>
+          <div className="eyebrow">Catch &amp; Stats Studio · M6</div>
           <h1>Two series. One evidence desk.</h1>
           <p>Wednesday Stat Drops and Sunday Matchup Watch, built from the frozen validated snapshot. Every action below opens a real local workflow.</p>
         </div>
         <div className="action-row m5-hero-actions">
           <button className="button primary" onClick={() => create(false)} disabled={!!creating}>{creating === 'carousel' ? 'Building…' : 'Build Wednesday story'}</button>
           <Link href="/matchups" className="button">Open Matchup Center</Link>
+          <Link href="/calendar" className="button">Calendar</Link>
+          <Link href="/exports" className="button">Export Center</Link>
         </div>
       </div>
       {actionError && <div className="warning error">{actionError}</div>}
@@ -412,6 +426,40 @@ function DashboardPage() {
           </div>
         </article>
       </div>
+
+      {data.content_calendar && (
+        <div className="m5-dashboard-grid">
+          <Panel title="Content calendar · upcoming" meta={`${data.content_calendar.timezone || 'Europe/Athens'} · ${data.content_calendar.today || ''}`} action={<Link href="/calendar" className="text-link">Open calendar →</Link>}>
+            {data.content_calendar.upcoming_projects?.length ? (
+              <div className="m5-simple-list">
+                {data.content_calendar.upcoming_projects.map((project: any) => (
+                  <Link href={`/projects/${project.id}`} className="m5-simple-row" key={project.id}>
+                    <span className={`m5-chip ${project.series}`}>{project.series === 'wednesday' ? 'Wed' : 'Sun'}</span>
+                    <div><b>{project.name}</b><small>{project.planned_date} · {project.status_label} · {project.kind}</small></div>
+                    <span>Open →</span>
+                  </Link>
+                ))}
+              </div>
+            ) : <Empty title="No scheduled projects yet.">Open the Content Calendar to assign active projects to Wednesday or Sunday slots.</Empty>}
+            {data.content_calendar.upcoming_slots?.length > 0 && (
+              <div className="m6-dashboard-slots">
+                {data.content_calendar.upcoming_slots.slice(0, 4).map((slot: any) => (
+                  <span className={`m6-dashboard-slot ${slot.series}`} key={`${slot.date}-${slot.series}`}>{slot.weekday} {slot.date} · {slot.projects.length ? slot.projects.map((p: any) => p.name).join(', ') : 'open'}</span>
+                ))}
+              </div>
+            )}
+          </Panel>
+          <Panel title="Workflow &amp; export center" meta={`${data.content_calendar.unscheduled_count} unscheduled · ${data.content_calendar.conflicts_count} warning(s)`} action={<Link href="/projects" className="text-link">My Projects →</Link>}>
+            <div className="m6-dashboard-statuses">
+              {Object.entries(data.content_calendar.status_counts || {}).map(([key, value]) => (
+                <Link href={`/projects?status=${key}`} className="m6-dashboard-status" key={key}><b>{String(value)}</b><span>{key.replace('_', ' ')}</span></Link>
+              ))}
+            </div>
+            {data.content_calendar.conflicts?.length > 0 && <div className="warning-stack">{data.content_calendar.conflicts.slice(0, 3).map((row: any) => <div className="warning" key={row.key}><b>{row.title}:</b> {row.message}</div>)}</div>}
+            <div className="m6-row-actions"><Link href="/calendar" className="button">Content calendar</Link><Link href="/exports" className="button">Export Center</Link><Link href="/projects" className="button">All projects</Link></div>
+          </Panel>
+        </div>
+      )}
 
       <div className="m5-dashboard-grid">
         <Panel title="Next Monday–Sunday" meta={`${data.next_week.start} → ${data.next_week.end}`} action={<Link href="/matchups" className="text-link">Open Matchup Center →</Link>}>
@@ -860,6 +908,8 @@ interface SingleDraft {
   headline: string
   subtitle: string
   captions: { instagram: string; facebook: string }
+  copyData: Json
+  headlineAlternatives: string[]
   headlineCustom: boolean
   subtitleCustom: boolean
   captionsCustom: boolean
@@ -869,6 +919,9 @@ interface CarouselDraft {
   name: string
   design: Design
   slides: Slide[]
+  captions: { instagram: string; facebook: string }
+  copyData: Json
+  headlineAlternatives: string[]
 }
 
 function clone<T>(value: T): T {
@@ -876,14 +929,17 @@ function clone<T>(value: T): T {
 }
 
 function singleDraft(project: M5Project): SingleDraft {
-  const captionsCustom = !!(project.captions_edited?.instagram || project.captions_edited?.facebook)
+  const copy = copyDraftFromProject(project)
+  const captionsCustom = !!(project.copy_data?.manual?.instagram || project.copy_data?.manual?.facebook || project.captions_edited?.instagram || project.captions_edited?.facebook)
   return {
     name: project.name,
     config: clone(project.config || {}),
     design: clone(project.design || {}),
     headline: project.custom?.headline ? project.headline : '',
     subtitle: project.custom?.subtitle ? project.subtitle : '',
-    captions: captionsCustom ? clone(project.captions) : { instagram: '', facebook: '' },
+    captions: copy.captions,
+    copyData: copy.copyData,
+    headlineAlternatives: copy.headlineAlternatives,
     headlineCustom: !!project.custom?.headline,
     subtitleCustom: !!project.custom?.subtitle,
     captionsCustom,
@@ -897,12 +953,15 @@ function singlePayload(draft: SingleDraft) {
     design: draft.design,
     headline: draft.headlineCustom ? draft.headline : '',
     subtitle: draft.subtitleCustom ? draft.subtitle : '',
-    captions: draft.captionsCustom ? draft.captions : {},
-    auto_captions: !draft.captionsCustom,
+    captions: draft.captions,
+    copy_data: draft.copyData,
+    headline_alternatives: draft.headlineAlternatives,
+    auto_captions: false,
   }
 }
 
 function carouselDraft(project: M5Project): CarouselDraft {
+  const copy = copyDraftFromProject(project)
   return {
     name: project.name,
     design: clone(project.design || {}),
@@ -912,6 +971,9 @@ function carouselDraft(project: M5Project): CarouselDraft {
       delete next.index
       return next
     }),
+    captions: copy.captions,
+    copyData: copy.copyData,
+    headlineAlternatives: copy.headlineAlternatives,
   }
 }
 
@@ -929,6 +991,9 @@ function carouselPayload(draft: CarouselDraft) {
     name: draft.name,
     design: draft.design,
     slides: draft.slides.map(slideRequest),
+    captions: draft.captions,
+    copy_data: draft.copyData,
+    headline_alternatives: draft.headlineAlternatives,
   }
 }
 
@@ -1325,7 +1390,20 @@ function SingleEditor({ initial }: { initial: M5Project }) {
 
   const effectiveHeadline = draft.headlineCustom ? draft.headline : (previewMeta?.suggestions?.headline ?? project.suggestions?.headline ?? project.headline)
   const effectiveSubtitle = draft.subtitleCustom ? draft.subtitle : (previewMeta?.suggestions?.subtitle ?? project.suggestions?.subtitle ?? project.subtitle)
-  const effectiveCaptions = draft.captionsCustom ? draft.captions : (previewMeta?.captions_current ?? project.captions)
+  const updatePlanMeta = (next: any) => setProject((current) => ({
+    ...current,
+    status: next.status ?? current.status,
+    status_label: next.status_label ?? current.status_label,
+    planned_date: next.planned_date ?? null,
+    archived_at: next.archived_at ?? null,
+    previous_status: next.previous_status ?? current.previous_status,
+    is_archived: next.is_archived ?? current.is_archived,
+  }))
+  const refreshProject = () => {
+    getJSON<{ project: M5Project }>(`${M5_API}/projects/${initial.id}/`).then((payload) => {
+      applyProject(payload.project)
+    }).catch(() => { /* keep current editor state */ })
+  }
 
   const applyProject = (next: M5Project, options: { resetDraft?: boolean } = {}) => {
     setProject({ ...next, options: next.options || project.options })
@@ -1479,9 +1557,11 @@ function SingleEditor({ initial }: { initial: M5Project }) {
           <button className="button" onClick={duplicate}>Duplicate</button>
           <button className="button" onClick={openUpdate} disabled={diffBusy}>{diffBusy ? 'Diffing?' : 'Update data'}</button>
           <button className="button" onClick={() => save(false)} disabled={saving || exporting}>{saving ? 'Saving?' : 'Save'}</button>
-          <button className="button primary" onClick={exportPng} disabled={saving || exporting || previewMeta?.available === false}>{exporting ? 'Exporting?' : 'Export PNG'}</button>
+          <button className="button" onClick={() => setTab('exports')} disabled={saving || exporting}>Export package</button>
+          <button className="button" onClick={exportPng} disabled={saving || exporting || previewMeta?.available === false}>{exporting ? 'Exporting?' : 'M5 PNG'}</button>
         </div>
       </div>
+      <M6PlanBar project={project} onUpdated={updatePlanMeta} />
       {recovery.recovery && <div className="warning m5-recovery"><b>Recovered draft available.</b> A local draft newer than the saved project exists ({athensDate(new Date(recovery.recovery.savedAt).toISOString())}). <button className="button" onClick={recover}>Recover draft</button><button className="button" onClick={discardRecovery}>Discard</button></div>}
       {message && <div className="warning m3-success">{message}</div>}
       {actionError && <div className="warning error">{actionError}</div>}
@@ -1500,14 +1580,31 @@ function SingleEditor({ initial }: { initial: M5Project }) {
               <label className="m5-field"><span>Headline {draft.headlineCustom && <em className="m3-custom-badge">Custom</em>}</span><textarea rows={3} maxLength={220} value={effectiveHeadline} onChange={(event) => hist.update({ ...draft, headline: event.target.value, headlineCustom: true })} /><small>{effectiveHeadline.length}/220 ? {previewMeta?.suggestions?.headline ? `Evidence: ${previewMeta.suggestions.headline}` : 'Evidence suggestion available after preview.'}</small></label>
               <label className="m5-field"><span>Subtitle {draft.subtitleCustom && <em className="m3-custom-badge">Custom</em>}</span><textarea rows={3} maxLength={420} value={effectiveSubtitle} onChange={(event) => hist.update({ ...draft, subtitle: event.target.value, subtitleCustom: true })} /><small>{effectiveSubtitle.length}/420</small></label>
               <div className="m3-findings"><span className="m3-section-label">Evidence facts</span>{(previewMeta?.evidence?.findings ?? project.evidence?.findings ?? []).map((finding: string) => <div className="m3-finding" key={finding}>{finding}</div>)}</div>
-              <div className="m3-caption-head"><div><h3>Instagram &amp; Facebook captions</h3><p>Deterministic drafts from the current evidence, editable before export.</p></div><button className="button" onClick={() => hist.update({ ...draft, captions: { instagram: '', facebook: '' }, captionsCustom: false }, true)}>Regenerate captions</button></div>
-              {(['instagram', 'facebook'] as const).map((key) => <label className="m5-field" key={key}><span>{key === 'instagram' ? 'Instagram caption' : 'Facebook caption'}{draft.captionsCustom && <em className="m3-custom-badge">Custom / review</em>}</span><textarea rows={key === 'instagram' ? 9 : 10} maxLength={key === 'instagram' ? 2200 : 5000} value={effectiveCaptions[key] || ''} onChange={(event) => hist.update({ ...draft, captions: { ...effectiveCaptions, [key]: event.target.value }, captionsCustom: true })} /><small>{(effectiveCaptions[key] || '').length}/{key === 'instagram' ? 2200 : 5000}</small></label>)}
+              <CopyStudioPanel
+                projectId={initial.id}
+                kind="single"
+                slides={[]}
+                value={{ captions: draft.captions, copyData: draft.copyData, headlineAlternatives: draft.headlineAlternatives }}
+                onChange={(copy) => hist.update({ ...draft, captions: copy.captions, copyData: copy.copyData, headlineAlternatives: copy.headlineAlternatives }, true)}
+                onApplyHeadline={(text) => hist.update({ ...draft, headline: text, headlineCustom: true }, true)}
+                copyMeta={project.copy_meta}
+              />
             </div>
           )}
           {tab === 'design' && <DesignPanel value={draft.design} onChange={(design) => hist.update({ ...draft, design })} />}
           {tab === 'evidence' && <EvidencePanel evidence={previewMeta?.evidence || project.evidence} project={project} />}
           {tab === 'revisions' && <RevisionPanel project={project} onRestore={restore} busy={revisionBusy} />}
-          {tab === 'exports' && <M5ExportsPanel project={project} />}
+          {tab === 'exports' && (
+            <div className="m6-exports-tab">
+              <M6ExportPanel
+                project={project}
+                savePayload={() => singlePayload(draft)}
+                previewPayload={() => ({ config: draft.config, design: draft.design, headline: draft.headlineCustom ? draft.headline : '', subtitle: draft.subtitleCustom ? draft.subtitle : '' })}
+                onProjectChanged={refreshProject}
+              />
+              <div className="m6-legacy-export"><h4>Legacy M5 quick PNG</h4><M5ExportsPanel project={project} /></div>
+            </div>
+          )}
         </section>
         <section className="m3-preview-column">
           <div className="m3-preview-card">
@@ -1593,7 +1690,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
   const dirty = draftKey !== baseline
   const [previews, setPreviews] = useState<Record<string, Preview>>(() => extractPreviews(initial))
   const [selectedId, setSelectedId] = useState<string>(() => initial.slides?.[0]?.id || '')
-  const [tab, setTab] = useState<'slide' | 'data' | 'design' | 'evidence' | 'revisions' | 'exports'>('slide')
+  const [tab, setTab] = useState<'slide' | 'data' | 'copy' | 'design' | 'evidence' | 'revisions' | 'exports'>('slide')
   const [device, setDevice] = useState<'feed' | 'phone'>('feed')
   const [saving, setSaving] = useState(false)
   const [autosaving, setAutosaving] = useState(false)
@@ -1930,9 +2027,22 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
           <button className="button" onClick={openUpdate} disabled={diffBusy}>{diffBusy ? 'Diffing…' : 'Update data'}</button>
           <button className="button" onClick={() => save(false)} disabled={saving || exporting}>{saving ? 'Saving…' : 'Save'}</button>
           <button className="button" onClick={openFullPreview} disabled={busyAction === 'preview'}>{busyAction === 'preview' ? 'Preparing…' : 'Full preview'}</button>
-          <button className="button primary" onClick={exportSequence} disabled={saving || exporting}>{exporting ? 'Exporting…' : 'Export sequence'}</button>
+          <button className="button" onClick={() => setTab('exports')} disabled={saving || exporting}>Export package</button>
+          <button className="button primary" onClick={exportSequence} disabled={saving || exporting}>{exporting ? 'Exporting…' : 'M5 sequence'}</button>
         </div>
       </div>
+      <M6PlanBar
+        project={project}
+        onUpdated={(next) => setProject((current) => ({
+          ...current,
+          status: next.status ?? current.status,
+          status_label: next.status_label ?? current.status_label,
+          planned_date: next.planned_date ?? null,
+          archived_at: next.archived_at ?? null,
+          previous_status: next.previous_status ?? current.previous_status,
+          is_archived: next.is_archived ?? current.is_archived,
+        }))}
+      />
       {recovery.recovery && <div className="warning m5-recovery"><b>Recovered draft available.</b> A local draft newer than the saved carousel exists ({athensDate(new Date(recovery.recovery.savedAt).toISOString())}). <button className="button" onClick={recover}>Recover draft</button><button className="button" onClick={discardRecovery}>Discard</button></div>}
       {message && <div className="warning m3-success">{message}</div>}
       {actionError && <div className="warning error">{actionError}</div>}
@@ -1995,7 +2105,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
 
         <aside className="m5-inspector">
           <div className="m3-tabs">
-            {(['slide', 'data', 'design', 'evidence', 'revisions', 'exports'] as const).map((key) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{key === 'slide' ? 'Slide' : key === 'data' ? 'Data controls' : key === 'design' ? 'Design' : key === 'evidence' ? 'Evidence' : key === 'revisions' ? 'Revisions' : 'Exports'}</button>)}
+            {(['slide', 'data', 'copy', 'design', 'evidence', 'revisions', 'exports'] as const).map((key) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{key === 'slide' ? 'Slide' : key === 'data' ? 'Data controls' : key === 'copy' ? 'Copy' : key === 'design' ? 'Design' : key === 'evidence' ? 'Evidence' : key === 'revisions' ? 'Revisions' : 'Exports'}</button>)}
           </div>
           {!selectedSlide ? <Empty title="Add a slide to begin." /> : (
             <>
@@ -2025,9 +2135,37 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
                 </div>
               )}
               {tab === 'design' && <div className="m5-inspector-body"><DesignPanel value={draft.design} onChange={(design) => hist.update({ ...draft, design })} title="Global theme" /><SlideDesignPanel value={selectedSlide.design || {}} onChange={(design) => updateSelected({ design })} /></div>}
+              {tab === 'copy' && (
+                <div className="m5-inspector-body">
+                  <CopyStudioPanel
+                    projectId={initial.id}
+                    kind="carousel"
+                    slides={draft.slides.map((slide, index) => ({ id: slide.id, index: index + 1, kind: slide.kind, headline: slide.headline, locked: slide.locked }))}
+                    value={{ captions: draft.captions, copyData: draft.copyData, headlineAlternatives: draft.headlineAlternatives }}
+                    onChange={(copy) => hist.update({ ...draft, captions: copy.captions, copyData: copy.copyData, headlineAlternatives: copy.headlineAlternatives }, true)}
+                    onApplyHeadline={(text) => hist.update({
+                      ...draft,
+                      slides: draft.slides.map((slide) => slide.kind === 'cover' ? { ...slide, headline: text, headline_custom: true } : slide),
+                    }, true)}
+                    copyMeta={project.copy_meta}
+                  />
+                </div>
+              )}
               {tab === 'evidence' && <div className="m5-inspector-body"><EvidencePanel evidence={selectedSlide.evidence} project={project} /></div>}
               {tab === 'revisions' && <div className="m5-inspector-body"><RevisionPanel project={project} onRestore={restore} busy={revisionBusy} /></div>}
-              {tab === 'exports' && <div className="m5-inspector-body"><M5ExportsPanel project={project} /></div>}
+              {tab === 'exports' && (
+                <div className="m5-inspector-body">
+                  <M6ExportPanel
+                    project={project}
+                    savePayload={() => carouselPayload(draft)}
+                    previewPayload={() => ({ slides: draft.slides.map(slideRequest), design: draft.design })}
+                    onProjectChanged={() => {
+                      getJSON<{ project: M5Project }>(`${M5_API}/projects/${initial.id}/`).then((payload) => applyProject(payload.project)).catch(() => {})
+                    }}
+                  />
+                  <div className="m6-legacy-export"><h4>Legacy M5 quick PNG sequence</h4><M5ExportsPanel project={project} /></div>
+                </div>
+              )}
             </>
           )}
         </aside>

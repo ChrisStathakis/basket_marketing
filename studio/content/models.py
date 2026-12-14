@@ -7,6 +7,15 @@ class Project(models.Model):
 
     SERIES = [("wednesday", "Wednesday"), ("sunday", "Sunday")]
     KINDS = [("single", "Single image"), ("carousel", "Carousel")]
+    STATUSES = [
+        ("draft", "Draft"),
+        ("in_review", "In Review"),
+        ("ready", "Ready"),
+        ("exported", "Exported"),
+        ("published", "Published"),
+        ("archived", "Archived"),
+    ]
+    ACTIVE_STATUSES = ("draft", "in_review", "ready", "exported", "published")
     name = models.CharField(max_length=240)
     template_key = models.CharField(max_length=60)
     series = models.CharField(max_length=20, choices=SERIES)
@@ -21,6 +30,13 @@ class Project(models.Model):
     subtitle = models.TextField(blank=True)
     captions = models.JSONField(default=dict, blank=True)
     claims_stale = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=STATUSES, default="draft", db_index=True)
+    planned_date = models.DateField(null=True, blank=True, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    previous_status = models.CharField(max_length=20, blank=True)
+    headline_alternatives = models.JSONField(default=list, blank=True)
+    copy_data = models.JSONField(default=dict, blank=True)
+    dismissed_warnings = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -123,6 +139,10 @@ class ProjectRevision(models.Model):
         ("restore", "Restore"),
         ("update-data", "Data update"),
         ("pre-update", "Pre-update snapshot"),
+        ("status", "Status change"),
+        ("schedule", "Schedule change"),
+        ("archive", "Archive change"),
+        ("copy", "Copy change"),
     ]
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="revisions")
     kind = models.CharField(max_length=20, choices=KINDS, default="save")
