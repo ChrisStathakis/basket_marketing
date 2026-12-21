@@ -84,6 +84,7 @@ def _create_project(bundle, payload):
 
 def _mock_bundle_with_current_snapshot(monkeypatch, bundle):
     monkeypatch.setattr(m7_generate.m3, "get_current_bundle", lambda: bundle)
+    monkeypatch.setattr(m7_generate, "_today", lambda today=None: today or date(2026, 12, 14))
     return bundle
 
 

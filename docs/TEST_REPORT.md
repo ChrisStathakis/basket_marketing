@@ -1,6 +1,27 @@
-# Test Report - M1 through M8
+# Test Report - M1 through M9
 
-## M8 final checks (latest)
+## M9 final checks (latest)
+
+Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.0-M9.3 Video & Reels Studio.
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest -q` | **111 passed** (102 M1-M8 + 9 M9) |
+| `.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9.py -q` | **9 passed** |
+| `studio\manage.py export_m9_storyboards` | Wednesday/Sunday clean M9.1 storyboards + mobile review; 0 layout issues; guides 0 |
+| `studio\manage.py export_m9_prototypes` | 6 MP4 prototypes rendered; validation `ok:true`, 6/6 passed, 0 errors; 4,470 frames; 310.8 s export + 74.9 s validation |
+| `studio\manage.py validate_m9_prototypes --dir data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2` | verified independently (see meta/validation report) |
+| `studio\manage.py check` | 0 issues |
+| `studio\manage.py makemigrations --check --dry-run` | No changes detected |
+| `studio\manage.py migrate --check` | clean |
+| `studio\manage.py verify_workspace` | pass; only pre-existing R14 legacy gaps |
+| `npm.cmd run typecheck` / `npm.cmd run build` (in `studio\frontend`) | pass / pass |
+
+M9 deliverables: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (6 silent MP4s, gallery.html, thumbnails, storyboards, source_data, metadata.json, validation_report.json, validation_frames). All six: 1080x1920, CFR 30 fps, H.264 High/yuv420p, CRF 19, faststart, no audio, exact frame counts, full decode clean, Chrome playback to ended, 0 blackdetect segments, 0 layout/guide/banned-copy/HTTP issues, independent data parity passed. M9.1 storyboards: `data\exports\m9\design_system\M9_2026-12-21_storyboards\`. Full evidence/performance/limitations: `docs\M9_REVIEW.md` and `docs\M9_ARCHITECTURE.md`.
+
+Test-only date-hardening fixes: discovery include-saved test uses limit 90; M7 Sunday job tests freeze `_today` to 2026-12-14; no M1-M8 production behavior changed.
+
+## M8 final checks (historical)
 
 Date: 2026-12-15 (Europe/Athens). Snapshot #3 (13 Dec 2026, 2026-2027). M8 Phases 14-15.
 

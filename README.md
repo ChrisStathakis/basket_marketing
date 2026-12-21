@@ -1,11 +1,12 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats. M1 through M7 are complete and frozen; **M8 (Phases 14-15: final QA, audit and Windows packaging) is complete and awaiting final review.**
+Local EuroLeague content production Studio for Catch & Stats. M1 through M8 are complete; **M9 (Video & Reels Studio, M9.0-M9.3) is complete and awaiting explicit user visual approval of the six silent portrait MP4 prototypes.**
 
-- 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the current validated workspace.
+- 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the validated workspace.
 - On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
 - Evidence-backed editor, deterministic English copy studio with validation, responsive native/square/story exports and ZIP history, and a local Europe/Athens content calendar.
 - Windows one-click install and start launchers in the workspace root.
+- **M9.3 delivered six silent 1080x1920 30 fps H.264 prototypes** (V01-V06) with deterministic native component animation, gallery, thumbnails, storyboards, source_data and validation under `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\`. Start with `gallery.html` or see `docs/M9_REVIEW.md` for exact MP4 paths. M9.4+ has not started; hard stop for visual approval.
 
 ## Quick start on Windows
 
@@ -86,9 +87,23 @@ npm.cmd run build
 
 Existing validation projects remain at `/projects/94` through `/projects/98` (M6) and `/projects/149`, `/projects/150` (M7). Generated media, databases, backups, runtime files, credentials and exports are local/gitignored and are not committed.
 
+## M9 Video & Reels Studio commands
+
+```powershell
+# from the workspace root
+.\.venv\Scripts\python.exe studio\manage.py export_m9_storyboards
+.\.venv\Scripts\python.exe studio\manage.py export_m9_prototypes
+.\.venv\Scripts\python.exe studio\manage.py validate_m9_prototypes --dir data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2
+.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9.py -q
+```
+
+M9.3 output: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (gallery.html, 6 MP4s, thumbnails, storyboards, source_data, metadata, validation_report). M9.1 design storyboards: `data\exports\m9\design_system\M9_2026-12-21_storyboards\`. See `docs/M9_ARCHITECTURE.md` and `docs/M9_REVIEW.md`.
+
 ## Documentation
 
-- [docs/M8_REVIEW.md](docs/M8_REVIEW.md) - final M1-M8 acceptance review, evidence and readiness verdict
+- [docs/M9_REVIEW.md](docs/M9_REVIEW.md) - M9.0-M9.3 phase reviews, six MP4 absolute paths, validation evidence, performance, limitations and hard stop
+- [docs/M9_ARCHITECTURE.md](docs/M9_ARCHITECTURE.md) - M9 audit, deterministic engine architecture, component coverage and reproducible render commands
+- [docs/M8_REVIEW.md](docs/M8_REVIEW.md) - M1-M8 acceptance review, evidence and readiness verdict
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) - Windows installer/startup, prerequisites and troubleshooting
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) - end-to-end Studio workflows
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - runtime, services, data flow, models and routes

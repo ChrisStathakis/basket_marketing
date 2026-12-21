@@ -462,34 +462,34 @@ def test_discovery_weights_are_exact_and_scores_recompute(bundle):
 def test_discovery_suppresses_dismissals_creations_saved_and_previews(bundle):
     cache.clear()
     idea = ContentIdea.objects.get(permanent_id=82)
-    baseline = m4_discovery.rank(bundle, limit=50)
+    baseline = m4_discovery.rank(bundle, limit=90)
     assert any(candidate["id"] == 82 for candidate in baseline["candidates"])
 
     IdeaActivity.objects.create(idea=idea, kind="dismiss")
-    dismissed = m4_discovery.rank(bundle, limit=50)
+    dismissed = m4_discovery.rank(bundle, limit=90)
     assert not any(candidate["id"] == 82 for candidate in dismissed["candidates"])
     assert any(candidate["id"] == 82 and "dismiss" in candidate["summary"].lower() for candidate in dismissed["suppressed"])
 
     IdeaActivity.objects.all().delete()
     IdeaActivity.objects.create(idea=idea, kind="create")
-    created = m4_discovery.rank(bundle, limit=50)
+    created = m4_discovery.rank(bundle, limit=90)
     assert not any(candidate["id"] == 82 for candidate in created["candidates"])
     assert any(candidate["id"] == 82 and "created" in candidate["summary"].lower() for candidate in created["suppressed"])
 
     IdeaActivity.objects.all().delete()
     IdeaFavorite.objects.create(idea=idea)
     IdeaActivity.objects.create(idea=idea, kind="saved_candidate")
-    saved = m4_discovery.rank(bundle, limit=50)
+    saved = m4_discovery.rank(bundle, limit=90)
     assert not any(candidate["id"] == 82 for candidate in saved["candidates"])
     assert any(candidate["id"] == 82 and candidate["suppressed"] == "saved" for candidate in saved["suppressed"])
-    included = m4_discovery.rank(bundle, limit=50, include_saved=True)
+    included = m4_discovery.rank(bundle, limit=90, include_saved=True)
     saved_candidate = next(candidate for candidate in included["candidates"] if candidate["id"] == 82)
     assert saved_candidate["saved"] is True
 
     IdeaActivity.objects.all().delete()
     IdeaFavorite.objects.filter(idea=idea).delete()
     IdeaActivity.objects.create(idea=idea, kind="preview")
-    previewed = m4_discovery.rank(bundle, limit=50)
+    previewed = m4_discovery.rank(bundle, limit=90)
     candidate = next(candidate for candidate in previewed["candidates"] if candidate["id"] == 82)
     assert candidate["scores"]["novelty"] == 65
 

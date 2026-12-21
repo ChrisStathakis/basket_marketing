@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
-Last updated: 2026-12-15 (Europe/Athens)
-Current milestone: **M8 - Final QA, 90-Idea Audit and Windows Packaging (Phases 14-15) - complete, awaiting final review**
-Current phase: **Independent metric/90-ID availability-rendering audit, full browser/export/launcher QA, Windows install/start launchers, documentation refresh and final M1-M8 acceptance review**
-Next action: **Final user review of M8 and the M1-M8 acceptance verdict in `docs/M8_REVIEW.md`. No new milestone or external action was started; M8 is a hard stop.**
+Last updated: 2026-12-21 (Europe/Athens)
+Current milestone: **M9 - Video & Reels Studio (M9.0-M9.3) - complete, awaiting explicit visual approval**
+Current phase: **Six deterministic silent portrait MP4 prototypes (V01-V06), M9.1 design storyboards, animation engine validation, Windows-safe local render commands and written M9 reviews**
+Next action: **User visual approval of the six M9.3 MP4 prototypes and gallery (see `docs/M9_REVIEW.md`). HARD STOP: do not start M9.4 or later work until explicitly approved.**
 
 ## Completion summary
 
@@ -18,8 +18,41 @@ Next action: **Final user review of M8 and the M1-M8 acceptance verdict in `docs
 | M5.1 - Editorial quality/storytelling | Complete | Generator-driven stories, clean copy, quiz hiding/explained reveal, Sunday order/angles, 6 isolated projects, 25 slides |
 | M6 - Phases 10-12 | Complete | Copy studio/validation, Export Center with native/square/story ZIP packages, local workflow/Athens calendar, 5 validation projects, 12 packages / 45 slides |
 | M7 - Phase 13 | Complete at `e6f9c95` | On-demand Wednesday/Sunday generation, 60/30 concept evaluation, repeat suppression, fixture/angle workflows, 2 validation drafts, 6 packages / 30 slides |
-| M8 - Phases 14-15 | Complete, awaiting final review | 90/90 ideas available/rendered, independent metric audit, browser/ZIP/launcher QA, Windows install/start launchers, documentation refresh |
-| Full roadmap M1-M8 | 8 / 8 milestones | M7 baseline `e6f9c95`; M8 local commit on top; awaiting final user review; nothing pushed |
+| M8 - Phases 14-15 | Complete at `c3cbdc4`; preserved | 90/90 ideas available/rendered, independent metric audit, browser/ZIP/launcher QA, Windows install/start launchers, documentation refresh |
+| M9 - Video & Reels Studio (M9.0-M9.3) | Complete; awaiting explicit visual approval | 6 silent MP4 prototypes (25/26/26/24/24/24 s), deterministic 19-component engine, M9.1 storyboards, validation 6/6, 111 tests; local commit on top of `c3cbdc4`; nothing pushed |
+| Full roadmap M1-M9 | 9 / 9 milestones built | M8 baseline `c3cbdc4`; M9 local commit on top; awaiting user visual approval; no M9.4+ started |
+
+## M9 exact state
+
+| Check | Count / result |
+|---|---:|
+| M9 prototype videos | **6**: V01-V03 Wednesday, V04-V06 Sunday; silent, 1080x1920, CFR 30 fps, H.264 High/yuv420p, CRF 19, faststart |
+| Durations / frames | V01 25.0 s/750; V02 26.0 s/780; V03 26.0 s/780; V04 24.0 s/720; V05 24.0 s/720; V06 24.0 s/720 (**4,470 frames total**) |
+| MP4 sizes | 2,704,924 / 2,771,522 / 2,855,706 / 2,171,688 / 2,323,823 / 2,241,333 bytes; total 15,068,996 bytes (~14.4 MiB) |
+| Canonical output | `data/exports/m9/prototypes/M9_2026-12-21_prototypes_v2/` (earlier `M9_2026-12-21_prototypes` preserved) |
+| Gallery / validation / metadata | `gallery.html` (6 playable videos, relative paths, no external URLs); `validation_report.json` `ok:true` 6/6 passed 0 errors 0 warnings; `metadata.json` |
+| Source data | 6 per-video `source_data/V0*_source_data.json` + index; deep-equal fresh snapshot #5 evidence; independent parity recomputation passed |
+| Thumbnails / storyboards / mobile QA | 6 thumbnails (1080x1920), 6 storyboards (1320px sheets), 5 sampled 390x693 mobile frames per video + mobile contact sheets + `overview_final_mobile.png` |
+| Playback / decode / faststart / blackdetect | Actual Chrome playback to `ended` at 4x muted 6/6; full `ffmpeg -v error` decode 6/6; faststart `ftyp,moov,free,mdat` 6/6; 0 blackdetect segments; 0 audio streams |
+| Layout / copy / guides | 0 layout issues; 0 guides in DOM; 0 HTTP requests during scene render; 0 banned public terms; hook complete by 2.0 s; final hold 4.1-4.7 s |
+| Snapshot / fixture | Snapshot #5 (20 Dec 2026, 2026-2027); 20 teams, 363 players, 170 completed/210 unplayed games; Sunday fixture Bayern vs Olympiacos Tue 22 Dec 2026 Round 19 Time TBC (top M5-ranked fixture of next Athens week 21-27 Dec) |
+| M9.1 design storyboards | `data/exports/m9/design_system/M9_2026-12-21_storyboards/`: Wednesday/Sunday clean storyboard + mobile review PNG/HTML, `design_tokens.json`, `layout_audit.json` (0 issues) |
+| M9 tests | `studio/tests/test_m9.py`: **9 passed**; full suite **111 passed** (102 prior + 9 M9) |
+| Django / frontend / workspace | check 0 issues; no changes detected by makemigrations; migrate --check clean; `verify_workspace` pass (only pre-existing R14 gaps); frontend typecheck/build pass |
+| Render performance (canonical v2) | Export 310.762 s wall for 4,470 frames; per video 47.0-52.4 s (~14.9-15.3 fps); Python CPU 27.234 s; validation 74.937 s; output dir 38,128,216 bytes (~36.4 MiB) |
+| Resource note | Wall-clock, Python CPU, output disk measured; per-process Chromium/FFmpeg peak RSS not separately instrumented |
+| Preservation | M1-M8 code behavior preserved; existing projects/exports/assets/archive untouched; date-only test robustness fixes in test_m4/test_m7; user project 165 and all prior validation projects preserved |
+
+### M9 changes
+
+- **M9.0 audit:** `docs/M9_ARCHITECTURE.md` documents M5/M6/M7/M8 inspection, legacy reels/QA reusable techniques vs rejected patterns, toolchain (Playwright Chromium, local fonts, FFmpeg/ffprobe with libx264), hardware/disk expectations, architecture and reproducible commands.
+- **M9.1 design:** `m9_design.py` portrait shell with safe margins top 180/bottom 320/left 72/right 140, exact Wednesday/Sunday palettes, official local C&S logo, clean white type, guides never exported; `m9_storyboards.py` + `export_m9_storyboards` produce clean M9.1 storyboards and mobile review sheets.
+- **M9.2 engine:** `m9_components.py`/`m9_engine.py` deterministic frame clock (`renderFrame(frame)` pure from frame/fps/scene/evidence), native SVG/HTML/CSS component animations (19/19 required capabilities implemented+tested; no gaps), explicit exact endpoints, shared scales/zero baselines, count-up/ranking reorder/line/radar/heatmap/stacked/percentile/quiz/timeline/split-screen/reference lines, no moving screenshots; Playwright JPEG q96 frames streamed to FFmpeg stdin.
+- **M9.3 delivery:** `m9_evidence.py` data-driven V01-V06 scene/source_data builders; `m9_prototypes.py` + `export_m9_prototypes` render six MP4s, thumbnails, storyboards, gallery, metadata, source_data and run `m9_validate.py`; standalone `validate_m9_prototypes`; six playable silent MP4s and gallery delivered under `M9_2026-12-21_prototypes_v2`; final review in `docs/M9_REVIEW.md`; hard stop for explicit user visual approval.
+
+## M8 history
+
+M8 remains complete at `c3cbdc4`; the M8 exact state below is preserved as historical record. M9 did not modify M8 exports, validation projects, launchers or archive.
 
 ## M8 exact state
 
@@ -356,13 +389,17 @@ M3 gallery: `data/exports/m3/2026-12-14/M3_gallery_2026-12-14.png` plus `gallery
 
 | Check | Result |
 |---|---|
-| `pytest -q` | **102 passed** |
+| `pytest -q` | **111 passed** (102 M1-M8 + 9 M9) |
+| `test_m9.py` | **9 passed** |
 | `test_m4.py` | **21 passed** |
 | `test_m5.py` | **5 passed** |
 | `test_m51.py` | **5 passed** |
 | `test_m6.py` | **9 passed** |
 | `test_m7.py` | **14 passed** |
 | `test_m8.py` | **10 passed** |
+| `manage.py export_m9_storyboards` | Wednesday/Sunday clean storyboards + mobile review; 0 layout issues; guides 0 |
+| `manage.py export_m9_prototypes` | 6 silent MP4s; validation `ok:true`, 6/6 passed, 0 errors; 4,470 frames; 310.8 s export + 74.9 s validation |
+| `manage.py validate_m9_prototypes --dir ...` | standalone validation command verified on canonical v2 directory |
 | `manage.py sync_game_logs` | 160/160 completed games, 3,829 rows, 0 quality issues, bounded cached requests |
 | `manage.py export_m8_audit` | 90/90 available + rendered, 0 failures, 20/20 families, 0 ORTG/DRTG scatter violations |
 | `manage.py export_m7_gallery` | 2 validation projects / 6 export versions / 30 slides / gallery + manifest (preserved) |
