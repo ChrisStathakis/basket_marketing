@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AudioLibraryManager, loadAudioAssets, assetOptionLabel } from './audio_library'
+import { AudioPreviewEngine, dbToGain } from './audio_preview'
 
 /* M9.4 Video Studio: editable compositions, live deterministic preview,
    frame-accurate timeline, explicit data refresh, revisions and bounded export.
@@ -48,7 +50,10 @@ function fmtWhen(value: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return value
   return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
-function fpOf(d: { scenes: Json[]; controls: Json }): string { return JSON.stringify({ scenes: d.scenes, controls: d.controls }) }
+type EditorDraft = { scenes: any[]; controls: Json; audio: Json }
+function defaultAudio(): Json { return { schema: 1, enabled: false, master_gain_db: 0, music: null, narration: null, effects: [] } }
+function audioOf(c: any): Json { return c?.audio?.plan ? clone(c.audio.plan) : defaultAudio() }
+function fpOf(d: EditorDraft): string { return JSON.stringify({ scenes: d.scenes, controls: d.controls, audio: d.audio }) }
 const KIND_OPTIONS = [['hook', 'Hook'], ['data', 'Data Story'], ['close', 'Takeaway & Question'], ['text', 'Text Card']] as const
 const EASING_OPTIONS = [['ease-out-cubic', 'Ease out cubic (default)'], ['ease-in-out-cubic', 'Ease in-out cubic'], ['ease-out-quint', 'Ease out quint'], ['ease-in-out-quad', 'Ease in-out quad'], ['linear', 'Linear']] as const
 const TRANSITION_OPTIONS = [['cut', 'Cut'], ['fade', 'Fade'], ['slide-left', 'Slide from right'], ['slide-right', 'Slide from left'], ['slide-up', 'Slide up'], ['zoom', 'Zoom settle']] as const
@@ -147,6 +152,7 @@ export function M9VideoDashboardPage() {
         </div>
         <div className="page-action">
           <a className="button primary" href="/video/templates" onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/video/templates'); window.dispatchEvent(new PopStateEvent('popstate')) }} data-testid="open-template-library">Video Templates Library</a>
+          <a className="button" href="/video/audio" onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/video/audio'); window.dispatchEvent(new PopStateEvent('popstate')) }} data-testid="open-audio-library">Audio Library</a>
           <a className="button" href={galleryUrl} target="_blank" rel="noreferrer" data-testid="approved-gallery-link">Open approved M9.3 v2 gallery ↗</a>
         </div>
       </div>
@@ -203,6 +209,7 @@ export function M9VideoDashboardPage() {
                     <span>Updated {fmtWhen(c.updated_at)}</span>
                     {c.claims_stale && <span className="m9v-chip warn">Stale claims: {c.stale_warnings?.length || 0}</span>}
                     {c.latest_render && <span className={`m9v-chip ${c.latest_render.status === 'completed' ? 'ok' : 'warn'}`}>Latest MP4: {c.latest_render.status}</span>}
+                    {c.audio?.audio_mode === 'audio' ? <span className="m9v-chip warn">Audio: AAC 48k</span> : <span className="m9v-chip">Silent export</span>}
                   </div>
                 </div>
                 <div className="m9v-comp-actions">
@@ -251,18 +258,18 @@ export function M9VideoDashboardPage() {
 /* Editor                                                                     */
 /* -------------------------------------------------------------------------- */
 
-type PanelTab = 'copy' | 'data' | 'timing' | 'style' | 'history'
+type PanelTab = 'copy' | 'data' | 'timing' | 'style' | 'audio' | 'history'
 
 export function M9VideoEditorPage({ id }: { id: number }) {
   const [comp, setComp] = useState<any>(null)
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
-  const [draft, setDraftState] = useState<{ scenes: any[]; controls: Json }>({ scenes: [], controls: {} })
-  const draftRef = useRef<{ scenes: any[]; controls: Json }>({ scenes: [], controls: {} })
+  const [draft, setDraftState] = useState<EditorDraft>({ scenes: [], controls: {}, audio: defaultAudio() })
+  const draftRef = useRef<EditorDraft>({ scenes: [], controls: {}, audio: defaultAudio() })
   const [savedFp, setSavedFp] = useState('')
   const savedFpRef = useRef('')
-  const [undoStack, setUndoStack] = useState<Array<{ scenes: any[]; controls: Json }>>([])
-  const [redoStack, setRedoStack] = useState<Array<{ scenes: any[]; controls: Json }>>([])
+  const [undoStack, setUndoStack] = useState<EditorDraft[]>([])
+  const [redoStack, setRedoStack] = useState<EditorDraft[]>([])
   const [selectedSceneId, setSelectedSceneId] = useState('')
   const [panelTab, setPanelTab] = useState<PanelTab>('copy')
   const [timeline, setTimeline] = useState<any>({ fps: 30, total_frames: 0, duration: 0, scenes: [] })
@@ -295,7 +302,25 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   const [autosaveError, setAutosaveError] = useState('')
   const [banner, setBanner] = useState('')
   const [statusLine, setStatusLine] = useState('')
-  const [recovery, setRecovery] = useState<{ scenes: any[]; controls: Json; savedAt?: number } | null>(null)
+  const [recovery, setRecovery] = useState<{ scenes: any[]; controls: Json; audio?: Json; savedAt?: number } | null>(null)
+  const [assets, setAssets] = useState<any[]>([])
+  const [assetsVersion, setAssetsVersion] = useState(0)
+  const [audioResolved, setAudioResolved] = useState<any | null>(null)
+  const audioResolvedRef = useRef<any | null>(null)
+  const [audioPlanWarnings, setAudioPlanWarnings] = useState<string[]>([])
+  const [audioMode, setAudioMode] = useState<'silent' | 'audio'>('silent')
+  const [audioPreparing, setAudioPreparing] = useState(false)
+  const [audioActive, setAudioActive] = useState(false)
+  const audioActiveRef = useRef(false)
+  const [audioPreviewError, setAudioPreviewError] = useState('')
+  const audioEngineRef = useRef<AudioPreviewEngine | null>(null)
+  const [cancelRequested, setCancelRequested] = useState(false)
+  const [addMusicId, setAddMusicId] = useState('')
+  const [addNarrationId, setAddNarrationId] = useState('')
+  const [addEffectAssetId, setAddEffectAssetId] = useState('')
+  const [addEffectAnchor, setAddEffectAnchor] = useState('scene_start')
+  const [addEffectSceneId, setAddEffectSceneId] = useState('')
+  const [addEffectFrame, setAddEffectFrame] = useState('0')
   const [refreshOpen, setRefreshOpen] = useState(false)
   const [refreshLoading, setRefreshLoading] = useState(false)
   const [refreshApplying, setRefreshApplying] = useState(false)
@@ -310,7 +335,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null)
   const pendingSelectSceneRef = useRef<string>('')
 
-  const setDraftDirect = useCallback((next: { scenes: any[]; controls: Json }) => {
+  const setDraftDirect = useCallback((next: EditorDraft) => {
     draftRef.current = next
     setDraftState(next)
   }, [])
@@ -334,13 +359,15 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   useEffect(() => {
     let alive = true
     setLoaded(false); setLoadError(''); setComp(null); setPreviewError(null); setBanner(''); setStatusLine('')
+    setAudioResolved(null); audioResolvedRef.current = null; setAudioPlanWarnings([]); setAudioMode('silent'); setAudioPreviewError(''); setAudioActive(false); audioActiveRef.current = false
     ;(async () => {
       try {
         const data = await getJSON<any>(`${API}/compositions/${id}/`)
         if (!alive) return
         const c = data.composition
-        const d = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
+        const d: EditorDraft = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}), audio: audioOf(c) }
         setComp(c)
+        setAudioResolved(c.audio?.resolved || null); audioResolvedRef.current = c.audio?.resolved || null; setAudioPlanWarnings(c.audio?.warnings || []); setAudioMode(c.audio?.audio_mode || (d.audio.enabled ? 'audio' : 'silent'))
         setDraftDirect(d)
         markSaved(fpOf(d))
         setUndoStack([]); setRedoStack([])
@@ -371,8 +398,9 @@ export function M9VideoEditorPage({ id }: { id: number }) {
           const raw = localStorage.getItem(`m9studio:draft:${id}`)
           if (raw) {
             const rec = JSON.parse(raw)
-            if (rec && Array.isArray(rec.scenes) && rec.controls && fpOf({ scenes: rec.scenes, controls: rec.controls }) !== fpOf(d)) {
-              setRecovery({ scenes: rec.scenes, controls: rec.controls, savedAt: rec.savedAt })
+            const recDraft: EditorDraft = { scenes: rec?.scenes, controls: rec?.controls, audio: rec?.audio || defaultAudio() }
+            if (rec && Array.isArray(rec.scenes) && rec.controls && fpOf(recDraft) !== fpOf(d)) {
+              setRecovery({ scenes: rec.scenes, controls: rec.controls, audio: rec.audio || defaultAudio(), savedAt: rec.savedAt })
             } else {
               localStorage.removeItem(`m9studio:draft:${id}`)
             }
@@ -386,8 +414,34 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     return () => { alive = false }
   }, [id, markSaved, setDraftDirect, setPlay])
 
+  /* ---- audio library + preview engine lifecycle (no AudioContext until Play/Audition) ---- */
+  const refreshAssets = useCallback(async () => {
+    try {
+      const data = await loadAudioAssets()
+      setAssets(data.assets || [])
+    } catch (e: any) { setAudioPreviewError(`Audio Library unavailable: ${String(e?.message || e)}`) }
+  }, [])
+  const refreshAssetsAndResolved = useCallback(async () => {
+    await refreshAssets()
+    setAssetsVersion((v) => v + 1)
+  }, [refreshAssets])
+  useEffect(() => { void refreshAssets() }, [refreshAssets])
+  useEffect(() => () => { void audioEngineRef.current?.close(); audioEngineRef.current = null }, [])
+
+  function stopAudioPreview() {
+    audioEngineRef.current?.stop()
+    audioActiveRef.current = false
+    setAudioActive(false)
+  }
+  useEffect(() => {
+    if (audioResolved) {
+      const eng = audioEngineRef.current || (audioEngineRef.current = new AudioPreviewEngine())
+      void eng.preload(audioResolved)
+    }
+  }, [audioResolved])
+
   /* ---- draft mutations + undo/redo ---- */
-  const applyDraft = useCallback((mutator: (prev: { scenes: any[]; controls: Json }) => { scenes: any[]; controls: Json }, recordHistory = true) => {
+  const applyDraft = useCallback((mutator: (prev: EditorDraft) => EditorDraft, recordHistory = true) => {
     const prev = draftRef.current
     const next = mutator(clone(prev))
     if (JSON.stringify(prev) === JSON.stringify(next)) return
@@ -420,6 +474,31 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     setStatusLine('Redid edit.')
   }, [redoStack])
 
+  const updateAudio = useCallback((mutator: (audio: Json) => void) => {
+    if (isPlaying || audioPreparing) {
+      setIsPlaying(false)
+      audioEngineRef.current?.stop()
+      audioActiveRef.current = false
+      setAudioActive(false)
+    }
+    applyDraft((prev) => {
+      if (!prev.audio) prev.audio = defaultAudio()
+      mutator(prev.audio)
+      return prev
+    })
+  }, [applyDraft, isPlaying, audioPreparing])
+
+  function syncServerComposition(c: any) {
+    const nd: EditorDraft = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}), audio: audioOf(c) }
+    setComp(c)
+    setDraftDirect(nd); markSaved(fpOf(nd))
+    setRevisions(c.revisions || []); setRenders(c.renders || []); setLatestRender(c.latest_render || null)
+    setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
+    setAudioResolved(c.audio?.resolved || null); audioResolvedRef.current = c.audio?.resolved || null
+    setAudioPlanWarnings(c.audio?.warnings || []); setAudioMode(c.audio?.audio_mode || (nd.audio.enabled ? 'audio' : 'silent'))
+    return nd
+  }
+
   function editorSettingsPayload(overrides: Json = {}) {
     return { zoom, playback_mode: playbackMode, safe_zone: safeZone, selected_scene_id: selectedSceneId, ...overrides }
   }
@@ -430,7 +509,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     const seq = ++previewSeqRef.current
     const timer = window.setTimeout(async () => {
       setPreviewLoading(true)
-      const res = await postRaw(`${API}/compositions/${id}/preview/`, { scenes: draft.scenes, controls: draft.controls, track_manual_fields: true })
+      const res = await postRaw(`${API}/compositions/${id}/preview/`, { scenes: draft.scenes, controls: draft.controls, audio: draft.audio, track_manual_fields: true })
       if (seq !== previewSeqRef.current) return
       if (res.ok && res.data?.ok) {
         setPreviewError(null)
@@ -440,11 +519,14 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         // Merge server-reconciled auto-derived copy (e.g. after a fixture/threshold
         // control change) into the local draft without touching manual text edits.
         const currentDraft = draftRef.current
-        const merged = { scenes: clone(res.data.scenes || currentDraft.scenes), controls: clone(res.data.controls || currentDraft.controls) }
+        const merged: EditorDraft = { scenes: clone(res.data.scenes || currentDraft.scenes), controls: clone(res.data.controls || currentDraft.controls), audio: clone(currentDraft.audio || defaultAudio()) }
         if (fpOf(merged) !== fpOf(currentDraft)) {
           draftRef.current = merged
           setDraftState(merged)
         }
+        if (res.data.audio_resolved) { audioResolvedRef.current = res.data.audio_resolved; setAudioResolved(res.data.audio_resolved) }
+        setAudioPlanWarnings(res.data.audio_warnings || [])
+        setAudioMode(res.data.audio_mode || ((merged.audio?.enabled) ? 'audio' : 'silent'))
         setIframeReady(false)
         setDocHtml(res.data.html)
         setTimeline(res.data.meta)
@@ -460,12 +542,14 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         }
       } else {
         setPreviewError({ message: res.data?.error || `Preview failed (HTTP ${res.status})`, code: res.data?.code, field: res.data?.field })
-        setIsPlaying(false)
+        setIsPlaying(false); stopAudioPreview()
       }
       setPreviewLoading(false)
     }, 260)
     return () => window.clearTimeout(timer)
-  }, [draft, loaded, id, setPlay])
+    // assetsVersion refreshes resolved asset metadata (e.g. after library rename) without editing the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, loaded, id, setPlay, assetsVersion])
 
   /* ---- send frame commands to preview iframe ---- */
   useEffect(() => { setIframeReady(false) }, [docHtml])
@@ -492,7 +576,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     savingRef.current = true
     setAutosaveState('saving'); setAutosaveError('')
     try {
-      const res = await postRaw(`${API}/compositions/${id}/autosave/`, { scenes: sent.scenes, controls: sent.controls, track_manual_fields: true, editor_settings: editorSettingsPayload() })
+      const res = await postRaw(`${API}/compositions/${id}/autosave/`, { scenes: sent.scenes, controls: sent.controls, audio: sent.audio, track_manual_fields: true, editor_settings: editorSettingsPayload() })
       if (res.ok && res.data?.ok) {
         const c = res.data.composition
         setComp(c)
@@ -501,6 +585,8 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         setLatestRender(c.latest_render || null)
         setControlOptions(c.control_options || {})
         setSceneDefaults(c.scene_defaults || null)
+        setAudioResolved(c.audio?.resolved || null); audioResolvedRef.current = c.audio?.resolved || null
+        setAudioPlanWarnings(c.audio?.warnings || []); setAudioMode(c.audio?.audio_mode || (sent.audio?.enabled ? 'audio' : 'silent'))
         markSaved(sentFp)
         if (fpOf(draftRef.current) === sentFp) {
           try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
@@ -522,7 +608,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     if (!loaded) return
     const fp = fpOf(draft)
     if (fp === savedFp) return
-    try { localStorage.setItem(`m9studio:draft:${id}`, JSON.stringify({ scenes: draft.scenes, controls: draft.controls, savedAt: Date.now() })) } catch { /* ignore */ }
+    try { localStorage.setItem(`m9studio:draft:${id}`, JSON.stringify({ scenes: draft.scenes, controls: draft.controls, audio: draft.audio, savedAt: Date.now() })) } catch { /* ignore */ }
     if (previewError) return
     const timer = window.setTimeout(() => { void doAutosave() }, 1700)
     return () => window.clearTimeout(timer)
@@ -533,7 +619,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     if (!recovery) return
     const prev = clone(draftRef.current)
     setUndoStack((u) => [...u.slice(-59), prev]); setRedoStack([])
-    setDraftDirect({ scenes: clone(recovery.scenes), controls: clone(recovery.controls) })
+    setDraftDirect({ scenes: clone(recovery.scenes), controls: clone(recovery.controls), audio: clone(recovery.audio || defaultAudio()) })
     setRecovery(null)
     setBanner('')
     setStatusLine('Recovered unsaved local draft. It will autosave to the server shortly.')
@@ -554,14 +640,10 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     savingRef.current = true; setSaving(true); setBanner('')
     const sent = clone(draftRef.current)
     try {
-      const res = await postRaw(`${API}/compositions/${id}/save/`, { scenes: sent.scenes, controls: sent.controls, track_manual_fields: true, editor_settings: editorSettingsPayload(), note })
+      const res = await postRaw(`${API}/compositions/${id}/save/`, { scenes: sent.scenes, controls: sent.controls, audio: sent.audio, track_manual_fields: true, editor_settings: editorSettingsPayload(), note })
       if (res.ok && res.data?.ok) {
         const c = res.data.composition
-        const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
-        setComp(c)
-        setDraftDirect(nd); markSaved(fpOf(nd))
-        setRevisions(c.revisions || []); setRenders(c.renders || []); setLatestRender(c.latest_render || null)
-        setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
+        syncServerComposition(c)
         setAutosaveError(''); setAutosaveState('saved')
         try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
         setStatusLine(`Saved ${fmtWhen(res.data.saved_at)}`)
@@ -583,11 +665,9 @@ export function M9VideoEditorPage({ id }: { id: number }) {
       const res = await postRaw(`${API}/compositions/${id}/revisions/${revId}/restore/`, {})
       if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
       const c = res.data.composition
-      const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
-      setComp(c); setDraftDirect(nd); markSaved(fpOf(nd))
-      setUndoStack([]); setRedoStack([]); setRevisions(c.revisions || []); setRenders(c.renders || [])
-      setLatestRender(c.latest_render || null); setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
-      setManualFieldsMap({}); setRecovery(null)
+      stopAudioPreview()
+      syncServerComposition(c)
+      setUndoStack([]); setRedoStack([]); setManualFieldsMap({}); setRecovery(null)
       try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
       const first = (c.timeline?.scenes || [])[0]
       const sel = first?.id || ''
@@ -613,11 +693,9 @@ export function M9VideoEditorPage({ id }: { id: number }) {
       const res = await postRaw(`${API}/compositions/${id}/refresh/apply/`, { expected_fingerprint: refreshDiff.after_fingerprint })
       if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
       const c = res.data.composition
-      const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
-      setComp(c); setDraftDirect(nd); markSaved(fpOf(nd)); setUndoStack([]); setRedoStack([])
-      setRevisions(c.revisions || []); setRenders(c.renders || []); setLatestRender(c.latest_render || null)
-      setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
-      setManualFieldsMap({}); setRecovery(null)
+      stopAudioPreview()
+      syncServerComposition(c)
+      setUndoStack([]); setRedoStack([]); setManualFieldsMap({}); setRecovery(null)
       try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
       setRefreshOpen(false); setRefreshDiff(null)
       setStatusLine(res.data.message || 'Data refreshed.')
@@ -641,7 +719,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   async function startExport() {
     if (exportStartingRef.current) return
     exportStartingRef.current = true
-    setExportStarting(true)
+    setExportStarting(true); setCancelRequested(false)
     setExportError(''); setBanner('')
     if (previewError) { setExportError(`Fix the configuration error before exporting: ${previewError.message}`); exportStartingRef.current = false; setExportStarting(false); return }
     const saved = await handleSave('Saved automatically before export')
@@ -658,6 +736,16 @@ export function M9VideoEditorPage({ id }: { id: number }) {
       }
     } catch (e: any) { setExportError(String(e?.message || e)) }
     finally { exportStartingRef.current = false; setExportStarting(false) }
+  }
+
+  async function cancelActiveRender() {
+    if (!activeRender || activeRender.status !== 'rendering') return
+    setCancelRequested(true); setExportError('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/renders/${activeRender.id}/cancel/`, {})
+      if (!res.ok) { setExportError(res.data?.error || `Cancel failed (HTTP ${res.status})`); setCancelRequested(false) }
+      else setStatusLine('Cancel requested: the bounded render will stop without publishing an output.')
+    } catch (e: any) { setExportError(String(e?.message || e)); setCancelRequested(false) }
   }
 
   function openExportModal() {
@@ -681,7 +769,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         if (r.status === 'rendering') {
           timer = window.setTimeout(poll, 650)
         } else if (r.status === 'completed') {
-          setLatestRender(r)
+          setCancelRequested(false); setLatestRender(r)
           setStatusLine(`Export completed: ${r.frames} frames, ${Number(r.duration).toFixed(2)}s, ${(Number(r.bytes) / 1048576).toFixed(2)} MiB.`)
           try {
             const detail = await getJSON<any>(`${API}/compositions/${id}/`)
@@ -693,7 +781,8 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             }
           } catch { /* keep current metadata */ }
         } else if (r.status === 'failed') {
-          setStatusLine('Export failed. See the export panel for the actionable error.')
+          setCancelRequested(false)
+          setStatusLine(r.metadata?.cancelled ? 'Export cancelled. No output was published.' : 'Export failed. See the export panel for the actionable error.')
         }
       } catch {
         if (!cancelled) timer = window.setTimeout(poll, 1500)
@@ -710,6 +799,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
 
   const userSeek = useCallback((frame: number) => {
     setIsPlaying(false)
+    audioEngineRef.current?.stop(); audioActiveRef.current = false; setAudioActive(false)
     const clamped = Math.max(0, Math.min(Math.max(0, total - 1), Math.round(Number(frame) || 0)))
     playheadRef.current = clamped; setPlayhead(clamped)
   }, [total])
@@ -728,24 +818,47 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     }
   }
 
-  function togglePlay() {
-    if (!total) return
-    setIsPlaying((p) => {
-      const next = !p
-      if (next) {
-        const sel = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
-        const end = playbackMode === 'scene' && sel ? sel.end_frame - 1 : total - 1
-        if (playheadRef.current >= end || (playbackMode === 'scene' && sel && playheadRef.current < sel.start_frame)) {
-          const start = playbackMode === 'scene' && sel ? sel.start_frame : 0
-          playheadRef.current = start; setPlayhead(start)
-        }
-      }
-      return next
-    })
+  async function togglePlay() {
+    if (!total || audioPreparing) return
+    if (isPlaying) {
+      setIsPlaying(false)
+      audioEngineRef.current?.stop(); audioActiveRef.current = false; setAudioActive(false)
+      return
+    }
+    const sel = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
+    const end = playbackMode === 'scene' && sel ? sel.end_frame - 1 : total - 1
+    let startFrame = playheadRef.current
+    if (startFrame >= end || (playbackMode === 'scene' && sel && startFrame < sel.start_frame)) {
+      startFrame = playbackMode === 'scene' && sel ? sel.start_frame : 0
+    }
+    playheadRef.current = startFrame; setPlayhead(startFrame)
+    const resolved = audioResolvedRef.current
+    const wantsAudio = Boolean(draftRef.current.audio?.enabled && resolved?.enabled && resolved?.audible)
+    if (wantsAudio) {
+      setAudioPreparing(true); setAudioPreviewError(''); setAudioActive(false); audioActiveRef.current = false
+      try {
+        const engine = audioEngineRef.current || (audioEngineRef.current = new AudioPreviewEngine())
+        const res = await engine.start(resolved, startFrame / 30)
+        const okActive = res.activeTracks > 0
+        audioActiveRef.current = okActive; setAudioActive(okActive)
+        if (!okActive) setAudioPreviewError('Audio preview started no audible tracks at this position (tracks are outside their audible range or muted); video plays silently.')
+      } catch (e: any) {
+        audioEngineRef.current?.stop(); audioActiveRef.current = false; setAudioActive(false)
+        setAudioPreviewError(String(e?.message || e))
+      } finally { setAudioPreparing(false) }
+    } else {
+      audioEngineRef.current?.stop(); audioActiveRef.current = false; setAudioActive(false)
+      if (draftRef.current.audio?.enabled && resolved && !resolved.audible) setAudioPreviewError('')
+    }
+    setIsPlaying(true)
   }
 
   useEffect(() => {
-    if (!isPlaying) return
+    if (!isPlaying) {
+      audioEngineRef.current?.stop(); audioActiveRef.current = false
+      if (audioActive) setAudioActive(false)
+      return
+    }
     let raf = 0
     const sel = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
     const end = playbackMode === 'scene' && sel ? sel.end_frame - 1 : total - 1
@@ -753,9 +866,18 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     if (startFrame >= end) { setIsPlaying(false); return }
     const started = performance.now()
     const tick = (now: number) => {
-      const frame = Math.min(end, startFrame + Math.floor(((now - started) / 1000) * 30))
+      let frame: number
+      const audioSec = audioActiveRef.current ? audioEngineRef.current?.timelineSeconds() : null
+      if (audioSec != null && Number.isFinite(audioSec)) {
+        frame = Math.min(end, Math.max(startFrame, Math.floor(audioSec * 30)))
+      } else {
+        frame = Math.min(end, startFrame + Math.floor(((now - started) / 1000) * 30))
+      }
       if (frame !== playheadRef.current) { playheadRef.current = frame; setPlayhead(frame) }
-      if (frame >= end) { setIsPlaying(false); return }
+      if (frame >= end) {
+        audioEngineRef.current?.stop(); audioActiveRef.current = false; setAudioActive(false)
+        setIsPlaying(false); return
+      }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -916,6 +1038,79 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   const selectedLocked = Boolean(selectedScene?.locked)
   const activeSceneMeta = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
 
+  const audioWarnings: string[] = Array.from(new Set([...(audioResolved?.warnings || audioPlanWarnings || [])]))
+  const musicResolved = audioResolved?.music || null
+  const narrationResolved = audioResolved?.narration || null
+  const effectsResolved: any[] = audioResolved?.effects || []
+  const musicAssetOptions = assets.filter((a: any) => a.is_builtin ? a.category === 'music' : true)
+  const narrationAssetOptions = assets.filter((a: any) => !a.is_builtin)
+  const effectAssetOptions = assets.filter((a: any) => a.is_builtin ? a.category === 'sfx' : true)
+  const assetById = (id: any) => assets.find((a: any) => Number(a.id) === Number(id))
+  const effectRes = (id: string) => effectsResolved.find((e: any) => e.id === id)
+
+  function audioNum(e: React.ChangeEvent<HTMLInputElement>, allowNull = false): any {
+    const raw = e.target.value
+    if (raw === '') return allowNull ? null : NaN
+    const v = Number(raw)
+    return Number.isFinite(v) ? v : NaN
+  }
+  function updateMusicField(field: string, value: any) { updateAudio((a) => { if (a.music) a.music[field] = value }) }
+  function updateNarrationField(field: string, value: any) { updateAudio((a) => { if (a.narration) a.narration[field] = value }) }
+  function updateEffectField(id: string, field: string, value: any) { updateAudio((a) => { const fx = (a.effects || []).find((x: any) => x.id === id); if (fx) fx[field] = value }) }
+  function setTrackAsset(role: 'music' | 'narration', assetId: any) { updateAudio((a) => { if (a[role]) a[role].asset_id = Number(assetId) }) }
+  function addMusic(assetId: any) {
+    const id = Number(assetId)
+    if (!Number.isFinite(id) || id <= 0) return
+    updateAudio((a) => { a.music = { asset_id: id, offset_seconds: 0, trim_start_seconds: 0, trim_end_seconds: null, gain_db: -8, mute: false, fade_in_seconds: 0.4, fade_out_seconds: 0.8, loop: true } })
+  }
+  function addNarration(assetId: any) {
+    const id = Number(assetId)
+    if (!Number.isFinite(id) || id <= 0) return
+    updateAudio((a) => { a.narration = { asset_id: id, offset_seconds: 0, trim_start_seconds: 0, trim_end_seconds: null, gain_db: 0, mute: false, fade_in_seconds: 0, fade_out_seconds: 0, loop: false } })
+  }
+  function addEffect(assetId: any, opts: { anchor?: string; scene_id?: string | null; frame_offset?: number; timeline_frame?: number; label?: string } = {}) {
+    const id = Number(assetId)
+    const asset = assetById(id)
+    if (!Number.isFinite(id) || id <= 0 || !asset) return
+    const anchor = opts.anchor || 'scene_start'
+    const fx = {
+      id: uid('fx'), label: opts.label || asset.name, asset_id: id, anchor,
+      scene_id: anchor === 'timeline_frame' ? null : (opts.scene_id || draftRef.current.scenes[0]?.id || null),
+      frame_offset: Number(opts.frame_offset || 0),
+      timeline_frame: Math.max(0, Math.round(Number(opts.timeline_frame ?? playheadRef.current) || 0)),
+      trim_start_seconds: 0, trim_end_seconds: null, gain_db: -6, mute: false, fade_in_seconds: 0, fade_out_seconds: 0,
+    }
+    updateAudio((a) => { a.effects = [...(a.effects || []), fx] })
+  }
+  function addPresetEffect(kind: string) {
+    const keyMap: Record<string, string> = { 'opening': 'builtin-sfx-opening', 'closing': 'builtin-sfx-closing', 'number-tick': 'builtin-sfx-number-tick', 'bar-transition': 'builtin-sfx-bar-transition', 'reveal': 'builtin-sfx-reveal', 'ranking-change': 'builtin-sfx-ranking-change' }
+    const asset = assets.find((a: any) => a.key === keyMap[kind])
+    if (!asset) { setAudioPreviewError('Built-in sound effect asset is missing; refresh the Audio Library.'); return }
+    const scenes = draftRef.current.scenes || []
+    const selId = selectedSceneId || scenes[0]?.id || null
+    if (kind === 'opening') addEffect(asset.id, { anchor: 'timeline_frame', timeline_frame: 0 })
+    else if (kind === 'closing') addEffect(asset.id, { anchor: 'scene_start', scene_id: scenes[scenes.length - 1]?.id || selId })
+    else if (kind === 'number-tick') addEffect(asset.id, { anchor: 'timeline_frame', timeline_frame: playheadRef.current })
+    else addEffect(asset.id, { anchor: 'scene_start', scene_id: selId })
+  }
+  function addCustomEffect() {
+    const id = Number(addEffectAssetId)
+    if (!Number.isFinite(id) || id <= 0) return
+    if (addEffectAnchor === 'timeline_frame') addEffect(id, { anchor: 'timeline_frame', timeline_frame: Number(addEffectFrame) || 0 })
+    else addEffect(id, { anchor: addEffectAnchor, scene_id: addEffectSceneId || selectedSceneId || draftRef.current.scenes[0]?.id, frame_offset: Number(addEffectFrame) || 0 })
+  }
+  function removeEffect(id: string) { updateAudio((a) => { a.effects = (a.effects || []).filter((x: any) => x.id !== id) }) }
+  function resolvedText(r: any): string {
+    if (!r) return ''
+    const st = Number(r.timeline_start_seconds || 0), en = Number(r.timeline_end_seconds || 0)
+    const ts = Number(r.source_trim_start_seconds || 0), te = Number(r.source_trim_end_seconds || 0)
+    const state = r.parked ? 'parked (anchored scene missing)' : r.audible ? 'audible' : (!draft.audio?.enabled ? 'silent (Enable audio is off)' : r.mute ? 'muted' : 'outside audible range / silent')
+    const framePart = r.role === 'effect' ? `frame ${r.resolved_frame != null ? r.resolved_frame : '—'} · ` : ''
+    const loopPart = r.loop ? ' · loop' : ''
+    const fadePart = (Number(r.fade_in_seconds || 0) > 0 || Number(r.fade_out_seconds || 0) > 0) ? ` · fade in ${Number(r.fade_in_seconds || 0).toFixed(2)}s / out ${Number(r.fade_out_seconds || 0).toFixed(2)}s` : ''
+    return `${framePart}${state} · timeline ${st.toFixed(2)}s–${en.toFixed(2)}s · source ${ts.toFixed(2)}s–${te.toFixed(2)}s · gain ${Number(r.gain_db || 0)} dB${loopPart}${fadePart}`
+  }
+
   if (loadError) {
     return (
       <div data-testid="video-editor-error">
@@ -928,6 +1123,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     return <div data-testid="video-editor-loading"><div className="page-head"><div><div className="eyebrow">M9.4 Video Studio</div><h1>Opening composition…</h1></div></div><div className="state-card">Loading pinned snapshot, scenes and revision history…</div></div>
   }
 
+  const exportAudioMode: 'silent' | 'audio' = draft.audio?.enabled ? 'audio' : 'silent'
   const saveStatusText = saving ? 'Saving…' : previewError ? 'Configuration error — not saved' : dirty ? (autosaveState === 'saving' ? 'Autosaving…' : autosaveState === 'error' ? 'Autosave failed — local draft kept' : 'Unsaved changes') : autosaveState === 'saved' ? `Saved ${fmtWhen(comp.updated_at)}` : `Saved ${fmtWhen(comp.updated_at)}`
 
   return (
@@ -1138,6 +1334,11 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                 <div><span>Scene boundary</span><b>{activeSceneMeta ? `${fmtClock(activeSceneMeta.start_frame / 30)} → ${fmtClock(activeSceneMeta.end_frame / 30)}` : '—'}</b></div>
               </div>
               <div className="m9v-preview-note">Preview overlay is drawn outside the iframe and is never present in the exported scene document. Export uses the same HTML/SVG/JS runtime and explicit frame clock, not screen recording.</div>
+              <div className={`m9a-preview-status ${audioActive ? 'active' : ''}`} data-testid="audio-preview-status" data-audio-active={audioActive ? 'true' : 'false'} data-audio-mode={audioMode} data-audio-context={(audioEngineRef.current as any)?.ctx ? 'created' : 'none'}>
+                {audioMode === 'audio'
+                  ? (audioPreparing ? 'Audio preview: preparing buffers…' : audioActive ? `Audio preview: ACTIVE · ${audioResolved?.audible_track_count ?? 0} track(s) · synced to composition clock` : audioPreviewError ? `Audio preview issue: ${audioPreviewError}` : 'Audio preview: ready — press Play to start (no autoplay)')
+                  : 'Audio preview: silent (audio disabled; silent export default)'}
+              </div>
             </div>
           </div>
           {previewError && <div className="warning error m9v-preview-inline-error" data-testid="preview-error-inline">{previewError.message}</div>}
@@ -1145,7 +1346,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
           <div className="m9v-transport" data-testid="transport">
             <div className="m9v-transport-btns">
               <button className="button" onClick={() => userSeek(playheadRef.current - 1)} disabled={!total} title="Previous frame (←)" data-testid="prev-frame">◀ Frame</button>
-              <button className="button primary" onClick={togglePlay} disabled={!total || !docHtml} title="Play / pause (Space)" data-testid="play-pause">{isPlaying ? '⏸ Pause' : '▶ Play'}</button>
+              <button className="button primary" onClick={() => void togglePlay()} disabled={!total || !docHtml || audioPreparing} title="Play / pause (Space)" data-testid="play-pause">{isPlaying ? 'Pause' : audioPreparing ? 'Preparing audio...' : 'Play'}</button>
               <button className="button" onClick={() => userSeek(playheadRef.current + 1)} disabled={!total} title="Next frame (→)" data-testid="next-frame">Frame ▶</button>
               <button className="button" onClick={() => userSeek((activeSceneMeta?.start_frame ?? 0))} disabled={!activeSceneMeta} data-testid="scene-start">Scene start</button>
               <button className="button" onClick={() => userSeek((activeSceneMeta?.end_frame ?? 1) - 1)} disabled={!activeSceneMeta} data-testid="scene-end">Scene end</button>
@@ -1231,6 +1432,23 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                 })}
                 <div className="m9v-playhead" style={{ left: playhead * ppf }} data-testid="timeline-playhead" data-frame={playhead}><i /></div>
               </div>
+              <div className="m9v-audio-lane" data-testid="audio-timeline-lane" data-audio-mode={audioMode}>
+                <span className="m9v-audio-lane-tag">AUDIO</span>
+                {audioMode === 'audio' && musicResolved && Number(musicResolved.effective_audible_duration_seconds || 0) > 0 && !musicResolved.mute && (
+                  <div className={`m9v-audio-block music ${musicResolved.audible ? '' : 'inactive'}`} style={{ left: Number(musicResolved.timeline_start_seconds || 0) * 30 * ppf, width: Math.max(12, Number(musicResolved.effective_audible_duration_seconds || 0) * 30 * ppf) }} data-testid="audio-lane-music" data-start-seconds={musicResolved.timeline_start_seconds} data-duration-seconds={musicResolved.effective_audible_duration_seconds}>
+                    <i />{musicResolved.asset?.name?.slice(0, 26)}{musicResolved.loop ? ' · loop' : ''}
+                  </div>
+                )}
+                {audioMode === 'audio' && narrationResolved && Number(narrationResolved.effective_audible_duration_seconds || 0) > 0 && !narrationResolved.mute && (
+                  <div className={`m9v-audio-block narration ${narrationResolved.audible ? '' : 'inactive'}`} style={{ left: Number(narrationResolved.timeline_start_seconds || 0) * 30 * ppf, width: Math.max(12, Number(narrationResolved.effective_audible_duration_seconds || 0) * 30 * ppf) }} data-testid="audio-lane-narration" data-start-seconds={narrationResolved.timeline_start_seconds} data-duration-seconds={narrationResolved.effective_audible_duration_seconds}>
+                    <i />{narrationResolved.asset?.name?.slice(0, 26)}
+                  </div>
+                )}
+                {audioMode === 'audio' && effectsResolved.map((er: any) => er.resolved_frame != null && er.resolved_frame >= 0 ? (
+                  <button key={er.id} type="button" className={`m9v-audio-cue ${er.audible ? '' : 'inactive'}`} style={{ left: Number(er.resolved_frame) * ppf }} onClick={(e) => { e.stopPropagation(); userSeek(Number(er.resolved_frame)) }} data-testid={`audio-lane-effect-${er.id}`} data-resolved-frame={er.resolved_frame} title={`${er.asset?.name || 'Effect'} · frame ${er.resolved_frame} · ${er.start_seconds}s`}>◆</button>
+                ) : null)}
+                <span className="m9v-audio-lane-hint">{audioMode === 'audio' ? `${audioResolved?.audible_track_count ?? 0} audible track(s)` : 'silent export default'}</span>
+              </div>
             </div>
           </div>
           <div className="m9v-timeline-foot">
@@ -1241,7 +1459,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         {/* RIGHT: properties */}
         <aside className="panel m9v-right" data-testid="properties-panel">
           <div className="m9v-tabs" role="tablist">
-            {([['copy', 'Scene copy'], ['data', 'Data controls'], ['timing', 'Timing & motion'], ['style', 'Style'], ['history', 'History']] as Array<[PanelTab, string]>).map(([key, label]) => (
+            {([['copy', 'Scene copy'], ['data', 'Data controls'], ['timing', 'Timing & motion'], ['style', 'Style'], ['audio', 'Audio'], ['history', 'History']] as Array<[PanelTab, string]>).map(([key, label]) => (
               <button key={key} role="tab" aria-selected={panelTab === key} className={panelTab === key ? 'active' : ''} onClick={() => setPanelTab(key)} data-testid={`tab-${key}`}>{label}</button>
             ))}
           </div>
@@ -1427,6 +1645,203 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             </div>
           ))}
 
+          {panelTab === 'audio' && (
+            <div className="m9v-props m9a-panel" data-testid="audio-props">
+              <div className="m9v-prop-head"><b>Audio tracks &amp; preview</b><span className="muted small">Silent export is the default · no auto-add</span></div>
+              <div className="m9a-master">
+                <label className="m9v-check"><input type="checkbox" checked={Boolean(draft.audio.enabled)} onChange={(e) => updateAudio((a) => { a.enabled = e.target.checked })} data-testid="audio-enabled-toggle" /> Enable audio in export and preview</label>
+                <label className="m9v-field">Master gain (dB)<input type="number" min={-24} max={6} step={0.5} value={draft.audio.master_gain_db ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateAudio((a) => { a.master_gain_db = v }) }} data-testid="audio-master-gain" /></label>
+                <div className={`m9a-mode ${audioMode}`} data-testid="audio-mode-summary" data-audio-mode={audioMode}>
+                  {audioMode === 'audio'
+                    ? `Audio export: AAC stereo 48 kHz · ${audioResolved?.audible_track_count ?? 0} audible track(s) · peak protected · timed to planned video duration`
+                    : 'Silent export: no audio stream (default). Existing silent projects stay silent unless you explicitly enable audio here.'}
+                </div>
+                <div className="muted small">Preview audio starts only when you press Play (no autoplay). It follows the same resolved offsets, trims, loops, gains and fades as export; pausing or seeking stops audio immediately without overlapping sources. Audio is never added automatically.</div>
+              </div>
+              {audioWarnings.length > 0 && (
+                <div className="warning m9a-warnings" data-testid="audio-warnings"><b>Audio warnings ({audioWarnings.length})</b><ul>{audioWarnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></div>
+              )}
+
+              <div className="m9a-section" data-testid="audio-music-section">
+                <div className="m9a-section-head"><b>Music</b><span className="muted small">Looping supported · manual loop toggle</span></div>
+                {!draft.audio.music ? (
+                  <div className="m9a-add-row">
+                    <select value={addMusicId} onChange={(e) => setAddMusicId(e.target.value)} data-testid="audio-music-select">
+                      <option value="">Choose music from Audio Library…</option>
+                      {musicAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                    </select>
+                    <button className="button small" type="button" onClick={() => { addMusic(addMusicId); setAddMusicId('') }} disabled={!addMusicId} data-testid="audio-music-add">Add music</button>
+                  </div>
+                ) : (
+                  <>
+                    <label className="m9v-field">Music asset
+                      <select value={draft.audio.music.asset_id} onChange={(e) => setTrackAsset('music', e.target.value)} data-testid="audio-music-asset-select">
+                        {musicAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                      </select>
+                    </label>
+                    <div className="m9a-prov" data-testid="audio-music-provenance">{musicResolved?.asset ? <><b>{musicResolved.asset.name}</b> · {musicResolved.asset.source_kind === 'builtin' ? 'Original locally synthesized non-vocal demo loop' : 'User-imported local audio'} · license: {musicResolved.asset.license || '—'}</> : 'Loading asset metadata…'}</div>
+                    <div className="m9v-three-col">
+                      <label className="m9v-field">Offset (s)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.music.offset_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateMusicField('offset_seconds', v) }} data-testid="audio-music-offset" /></label>
+                      <label className="m9v-field">Trim in (s)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.music.trim_start_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateMusicField('trim_start_seconds', v) }} data-testid="audio-music-trim-start" /></label>
+                      <label className="m9v-field">Trim out (s, blank = end)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.music.trim_end_seconds ?? ''} onChange={(e) => updateMusicField('trim_end_seconds', audioNum(e, true))} data-testid="audio-music-trim-end" /></label>
+                    </div>
+                    <div className="m9v-three-col">
+                      <label className="m9v-field">Gain (dB)<input type="number" min={-36} max={12} step={0.5} value={draft.audio.music.gain_db ?? -8} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateMusicField('gain_db', v) }} data-testid="audio-music-gain" /></label>
+                      <label className="m9v-field">Fade in (s)<input type="number" min={0} max={120} step={0.1} value={draft.audio.music.fade_in_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateMusicField('fade_in_seconds', v) }} data-testid="audio-music-fade-in" /></label>
+                      <label className="m9v-field">Fade out (s)<input type="number" min={0} max={120} step={0.1} value={draft.audio.music.fade_out_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateMusicField('fade_out_seconds', v) }} data-testid="audio-music-fade-out" /></label>
+                    </div>
+                    <div className="m9a-checks">
+                      <label className="m9v-check"><input type="checkbox" checked={Boolean(draft.audio.music.mute)} onChange={(e) => updateMusicField('mute', e.target.checked)} data-testid="audio-music-mute" /> Mute music</label>
+                      <label className="m9v-check"><input type="checkbox" checked={Boolean(draft.audio.music.loop)} onChange={(e) => updateMusicField('loop', e.target.checked)} data-testid="audio-music-loop" /> Loop music to video end</label>
+                      <button className="button small danger" type="button" onClick={() => updateAudio((a) => { a.music = null })} data-testid="audio-music-remove">Remove music</button>
+                    </div>
+                    <div className="m9a-resolved" data-testid="audio-music-resolved">{resolvedText(musicResolved)}</div>
+                  </>
+                )}
+              </div>
+
+              <div className="m9a-section" data-testid="audio-narration-section">
+                <div className="m9a-section-head"><b>Narration (uploaded prerecorded audio only)</b><span className="muted small">No auto-loop · no microphone or voice synthesis</span></div>
+                {!draft.audio.narration ? (
+                  narrationAssetOptions.length === 0 ? (
+                    <div className="muted small" data-testid="audio-narration-empty">No uploaded audio assets yet. Import a local prerecorded narration file in the Audio Library below (category Narration). Built-in demo loops and sound effects cannot be used as narration. No real cleared narration recording is bundled with this Studio.</div>
+                  ) : (
+                    <div className="m9a-add-row">
+                      <select value={addNarrationId} onChange={(e) => setAddNarrationId(e.target.value)} data-testid="audio-narration-select">
+                        <option value="">Choose uploaded narration from Audio Library…</option>
+                        {narrationAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                      </select>
+                      <button className="button small" type="button" onClick={() => { addNarration(addNarrationId); setAddNarrationId('') }} disabled={!addNarrationId} data-testid="audio-narration-add">Add narration</button>
+                    </div>
+                  )
+                ) : (
+                  <>
+                    <label className="m9v-field">Narration asset (uploaded only)
+                      <select value={draft.audio.narration.asset_id} onChange={(e) => setTrackAsset('narration', e.target.value)} data-testid="audio-narration-asset-select">
+                        {narrationAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                      </select>
+                    </label>
+                    <div className="m9a-prov" data-testid="audio-narration-provenance">{narrationResolved?.asset ? <><b>{narrationResolved.asset.name}</b> · user-imported local audio · credit: {narrationResolved.asset.credit || '—'} · license: {narrationResolved.asset.license || '—'}</> : 'Loading asset metadata…'}</div>
+                    <div className="m9v-three-col">
+                      <label className="m9v-field">Offset (s)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.narration.offset_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateNarrationField('offset_seconds', v) }} data-testid="audio-narration-offset" /></label>
+                      <label className="m9v-field">Trim in (s)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.narration.trim_start_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateNarrationField('trim_start_seconds', v) }} data-testid="audio-narration-trim-start" /></label>
+                      <label className="m9v-field">Trim out (s, blank = end)<input type="number" min={0} max={3600} step={0.1} value={draft.audio.narration.trim_end_seconds ?? ''} onChange={(e) => updateNarrationField('trim_end_seconds', audioNum(e, true))} data-testid="audio-narration-trim-end" /></label>
+                    </div>
+                    <div className="m9v-three-col">
+                      <label className="m9v-field">Gain (dB)<input type="number" min={-36} max={12} step={0.5} value={draft.audio.narration.gain_db ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateNarrationField('gain_db', v) }} data-testid="audio-narration-gain" /></label>
+                      <label className="m9v-field">Fade in (s)<input type="number" min={0} max={120} step={0.1} value={draft.audio.narration.fade_in_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateNarrationField('fade_in_seconds', v) }} data-testid="audio-narration-fade-in" /></label>
+                      <label className="m9v-field">Fade out (s)<input type="number" min={0} max={120} step={0.1} value={draft.audio.narration.fade_out_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateNarrationField('fade_out_seconds', v) }} data-testid="audio-narration-fade-out" /></label>
+                    </div>
+                    <div className="m9a-checks">
+                      <label className="m9v-check"><input type="checkbox" checked={Boolean(draft.audio.narration.mute)} onChange={(e) => updateNarrationField('mute', e.target.checked)} data-testid="audio-narration-mute" /> Mute narration</label>
+                      <span className="muted small">Loop is intentionally not available for narration.</span>
+                      <button className="button small danger" type="button" onClick={() => updateAudio((a) => { a.narration = null })} data-testid="audio-narration-remove">Remove narration</button>
+                    </div>
+                    <div className="m9a-resolved" data-testid="audio-narration-resolved">{resolvedText(narrationResolved)}</div>
+                  </>
+                )}
+              </div>
+
+              <div className="m9a-section" data-testid="audio-effects-section">
+                <div className="m9a-section-head"><b>Sound effects</b><span className="muted small">Anchor to a scene boundary (follows reorder/duration) or a timeline frame</span></div>
+                <div className="m9a-preset-row" data-testid="audio-effect-presets">
+                  <button className="button small" type="button" onClick={() => addPresetEffect('opening')} data-testid="audio-effect-preset-opening">+ Opening sting (frame 0)</button>
+                  <button className="button small" type="button" onClick={() => addPresetEffect('number-tick')} data-testid="audio-effect-preset-number-tick">+ Number tick (playhead)</button>
+                  <button className="button small" type="button" onClick={() => addPresetEffect('bar-transition')} data-testid="audio-effect-preset-bar-transition">+ Bar transition (selected scene start)</button>
+                  <button className="button small" type="button" onClick={() => addPresetEffect('reveal')} data-testid="audio-effect-preset-reveal">+ Reveal chime (selected scene start)</button>
+                  <button className="button small" type="button" onClick={() => addPresetEffect('ranking-change')} data-testid="audio-effect-preset-ranking-change">+ Ranking change (selected scene start)</button>
+                  <button className="button small" type="button" onClick={() => addPresetEffect('closing')} data-testid="audio-effect-preset-closing">+ Closing button (last scene start)</button>
+                </div>
+                <div className="m9a-effect-add">
+                  <label className="m9v-field">Effect asset
+                    <select value={addEffectAssetId} onChange={(e) => setAddEffectAssetId(e.target.value)} data-testid="audio-effect-asset-select">
+                      <option value="">Choose SFX / uploaded audio…</option>
+                      {effectAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                    </select>
+                  </label>
+                  <label className="m9v-field">Anchor
+                    <select value={addEffectAnchor} onChange={(e) => setAddEffectAnchor(e.target.value)} data-testid="audio-effect-anchor-select">
+                      <option value="scene_start">Scene start + offset frames</option>
+                      <option value="scene_end">Scene end + offset frames</option>
+                      <option value="timeline_frame">Chosen timeline frame</option>
+                    </select>
+                  </label>
+                  {addEffectAnchor !== 'timeline_frame' && (
+                    <label className="m9v-field">Scene
+                      <select value={addEffectSceneId || selectedSceneId} onChange={(e) => setAddEffectSceneId(e.target.value)} data-testid="audio-effect-scene-select">
+                        {draft.scenes.map((sc: any) => <option key={sc.id} value={sc.id}>{sc.label}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label className="m9v-field">{addEffectAnchor === 'timeline_frame' ? 'Timeline frame' : 'Frame offset (signed)'}
+                    <input type="number" step={1} value={addEffectFrame} onChange={(e) => setAddEffectFrame(e.target.value)} data-testid="audio-effect-frame-input" />
+                  </label>
+                  <button className="button small" type="button" onClick={addCustomEffect} disabled={!addEffectAssetId} data-testid="audio-effect-add">Add effect</button>
+                </div>
+                <div className="m9a-effect-list" data-testid="audio-effect-list">
+                  {(draft.audio.effects || []).length === 0 && <div className="muted small">No sound effects attached. Use a preset above or add a custom timed effect.</div>}
+                  {(draft.audio.effects || []).map((fx: any) => {
+                    const er = effectRes(fx.id)
+                    return (
+                      <div className="m9a-effect-row" key={fx.id} data-testid={`audio-effect-row-${fx.id}`}>
+                        <div className="m9a-effect-head">
+                          <b>{fx.label || assetById(fx.asset_id)?.name || 'Effect'}</b>
+                          <button className="button small danger" type="button" onClick={() => removeEffect(fx.id)} data-testid={`audio-effect-remove-${fx.id}`}>Remove</button>
+                        </div>
+                        <div className="m9v-three-col">
+                          <label className="m9v-field">Asset
+                            <select value={fx.asset_id} onChange={(e) => updateEffectField(fx.id, 'asset_id', Number(e.target.value))} data-testid={`audio-effect-asset-${fx.id}`}>
+                              {effectAssetOptions.map((a: any) => <option key={a.id} value={a.id}>{assetOptionLabel(a)}</option>)}
+                            </select>
+                          </label>
+                          <label className="m9v-field">Anchor
+                            <select value={fx.anchor} onChange={(e) => updateEffectField(fx.id, 'anchor', e.target.value)} data-testid={`audio-effect-anchor-${fx.id}`}>
+                              <option value="scene_start">Scene start</option><option value="scene_end">Scene end</option><option value="timeline_frame">Timeline frame</option>
+                            </select>
+                          </label>
+                          {fx.anchor !== 'timeline_frame' ? (
+                            <label className="m9v-field">Scene
+                              <select value={fx.scene_id || ''} onChange={(e) => updateEffectField(fx.id, 'scene_id', e.target.value)} data-testid={`audio-effect-scene-${fx.id}`}>
+                                {!draft.scenes.some((sc: any) => sc.id === fx.scene_id) && <option value={fx.scene_id || ''}>{fx.scene_id || 'Missing scene'} (parked)</option>}
+                                {draft.scenes.map((sc: any) => <option key={sc.id} value={sc.id}>{sc.label}</option>)}
+                              </select>
+                            </label>
+                          ) : (
+                            <label className="m9v-field">Timeline frame
+                              <input type="number" min={0} step={1} value={fx.timeline_frame ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'timeline_frame', Math.round(v)) }} data-testid={`audio-effect-frame-${fx.id}`} />
+                            </label>
+                          )}
+                        </div>
+                        <div className="m9v-three-col">
+                          {fx.anchor !== 'timeline_frame' ? (
+                            <label className="m9v-field">Frame offset<input type="number" step={1} value={fx.frame_offset ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'frame_offset', Math.round(v)) }} data-testid={`audio-effect-offset-${fx.id}`} /></label>
+                          ) : <span />}
+                          <label className="m9v-field">Gain (dB)<input type="number" min={-36} max={12} step={0.5} value={fx.gain_db ?? -6} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'gain_db', v) }} data-testid={`audio-effect-gain-${fx.id}`} /></label>
+                          <label className="m9v-field">Fade in (s)<input type="number" min={0} max={30} step={0.05} value={fx.fade_in_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'fade_in_seconds', v) }} data-testid={`audio-effect-fade-in-${fx.id}`} /></label>
+                        </div>
+                        <div className="m9v-three-col">
+                          <label className="m9v-field">Fade out (s)<input type="number" min={0} max={30} step={0.05} value={fx.fade_out_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'fade_out_seconds', v) }} data-testid={`audio-effect-fade-out-${fx.id}`} /></label>
+                          <label className="m9v-field">Trim in (s)<input type="number" min={0} max={120} step={0.05} value={fx.trim_start_seconds ?? 0} onChange={(e) => { const v = audioNum(e); if (Number.isFinite(v)) updateEffectField(fx.id, 'trim_start_seconds', v) }} data-testid={`audio-effect-trim-start-${fx.id}`} /></label>
+                          <label className="m9v-field">Trim out (s, blank=end)<input type="number" min={0} max={120} step={0.05} value={fx.trim_end_seconds ?? ''} onChange={(e) => updateEffectField(fx.id, 'trim_end_seconds', audioNum(e, true))} data-testid={`audio-effect-trim-end-${fx.id}`} /></label>
+                        </div>
+                        <div className="m9a-checks">
+                          <label className="m9v-check"><input type="checkbox" checked={Boolean(fx.mute)} onChange={(e) => updateEffectField(fx.id, 'mute', e.target.checked)} data-testid={`audio-effect-mute-${fx.id}`} /> Mute effect</label>
+                          <button className="button small" type="button" onClick={() => { const fr = er?.resolved_frame; if (fr != null && fr >= 0) userSeek(fr) }} data-testid={`audio-effect-seek-${fx.id}`}>Seek to cue</button>
+                        </div>
+                        <div className="m9a-resolved" data-testid={`audio-effect-resolved-${fx.id}`}>{resolvedText(er)}</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <details className="m9a-details" data-testid="audio-library-details" open>
+                <summary>Audio Library — import local audio, rename metadata, provenance &amp; protected removal ({assets.length} assets)</summary>
+                <AudioLibraryManager assets={assets} onRefresh={refreshAssetsAndResolved} compact />
+              </details>
+            </div>
+          )}
+
           {panelTab === 'history' && (
             <div className="m9v-props" data-testid="history-props">
               <div className="m9v-prop-head"><b>Revision history</b><span className="muted small">{revisions.length} saved revisions</span></div>
@@ -1523,19 +1938,29 @@ export function M9VideoEditorPage({ id }: { id: number }) {
       {exportOpen && (
         <div className="m9v-modal-backdrop" role="dialog" aria-modal="true" aria-label="Export MP4" data-testid="export-modal">
           <div className="m9v-modal">
-            <div className="m9v-modal-head"><div><div className="eyebrow">Local silent vertical MP4</div><h2>Export &amp; download</h2></div><button className="m9v-x" onClick={() => setExportOpen(false)} aria-label="Close" data-testid="export-close">×</button></div>
-            <div className="m9v-export-spec">1080×1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · no audio · bounded single render · new output folder (never overwrites)</div>
+            <div className="m9v-modal-head"><div><div className="eyebrow">{exportAudioMode === 'audio' ? 'Local vertical MP4 · audio enabled' : 'Local silent vertical MP4'}</div><h2>Export &amp; download</h2></div><button className="m9v-x" onClick={() => setExportOpen(false)} aria-label="Close" data-testid="export-close">×</button></div>
+            <div className="m9v-export-spec" data-testid="export-audio-spec">{exportAudioMode === 'audio' ? '1080x1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · AAC stereo 48 kHz audio (peak protected, trimmed/mixed to planned video duration) · bounded single render · new output folder (never overwrites)' : '1080x1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · silent (no audio stream) · bounded single render · new output folder (never overwrites)'}</div>
+            <div className={`m9a-export-summary ${exportAudioMode}`} data-testid="export-audio-summary" data-audio-mode={exportAudioMode}>
+              {exportAudioMode === 'audio' ? (
+                <><b>Audio export:</b> AAC stereo 48 kHz · {(audioResolved?.audible_track_count ?? 0)} audible track(s) · master {Number(draft.audio?.master_gain_db ?? 0)} dB · peak protection -1 dBFS · effects follow scene anchors and duration changes.
+                {audioResolved?.music && <span> · Music: {audioResolved.music.asset?.name}{audioResolved.music.loop ? ' (loop)' : ''}</span>}
+                {audioResolved?.narration && <span> · Narration: {audioResolved.narration.asset?.name}</span>}
+                {(audioResolved?.effects || []).length > 0 && <span> · {(audioResolved?.effects || []).length} effect(s)</span>}</>
+              ) : <><b>Silent export:</b> no audio stream will be written. {draft.audio?.enabled ? '' : 'Enable audio in the Audio tab to include AAC stereo 48 kHz music, narration and effects.'}</>}
+              {audioWarnings.length > 0 && <ul className="m9a-warning-list">{audioWarnings.slice(0, 6).map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>}
+            </div>
             {exportError && <div className="warning error" data-testid="export-error">{exportError}</div>}
             {activeRender && (
               <div className="m9v-export-body" data-testid="export-body">
-                <div className="m9v-export-head"><div><b>{activeRender.status === 'completed' ? 'Export complete' : activeRender.status === 'failed' ? 'Export failed' : 'Rendering locally…'}</b><span>{activeRender.sequence_id}</span></div><span className={`m9v-chip ${activeRender.status === 'completed' ? 'ok' : activeRender.status === 'failed' ? 'bad' : 'warn'}`} data-testid="render-status">{activeRender.status}</span></div>
+                <div className="m9v-export-head"><div><b>{activeRender.status === 'completed' ? 'Export complete' : activeRender.status === 'failed' ? (activeRender.metadata?.cancelled ? 'Export cancelled' : 'Export failed') : 'Rendering locally…'}</b><span>{activeRender.sequence_id}</span></div><span className={`m9v-chip ${activeRender.status === 'completed' ? 'ok' : activeRender.status === 'failed' ? 'bad' : 'warn'}`} data-testid="render-status">{activeRender.status}</span></div>
                 <div className="m9v-progress" aria-label="Render progress"><div className={`m9v-progress-bar ${activeRender.status}`} style={{ width: `${Math.max(activeRender.status === 'completed' ? 100 : activeRender.progress || 0, activeRender.status === 'rendering' ? 2 : 0)}%` }} /></div>
                 <div className="m9v-export-stage" data-testid="render-stage"><span>{activeRender.progress || 0}%</span> {activeRender.stage || 'Preparing…'}</div>
-                {activeRender.status === 'failed' && <div className="warning error" data-testid="render-error"><b>Renderer error:</b> {activeRender.error || 'Unknown renderer error.'}<div className="m9v-banner-actions"><button className="button primary" onClick={() => { setActiveRender(null); void startExport() }} data-testid="export-retry">Retry export</button></div></div>}
+                {activeRender.status === 'rendering' && <div className="m9a-export-cancel"><button className="button small danger" type="button" onClick={() => void cancelActiveRender()} disabled={cancelRequested} data-testid="render-cancel-button">{cancelRequested ? 'Cancelling...' : 'Cancel render'}</button><span className="muted small">Single bounded render · cancel stops the worker without publishing an output · silent output is never altered</span></div>}
+                {activeRender.status === 'failed' && <div className="warning error" data-testid="render-error"><b>{activeRender.metadata?.cancelled ? 'Render cancelled:' : 'Renderer error:'}</b> {activeRender.error || 'Unknown renderer error.'}<div className="m9v-banner-actions"><button className="button primary" onClick={() => { setActiveRender(null); void startExport() }} data-testid="export-retry">Retry export</button></div></div>}
                 {activeRender.status === 'completed' && (
                   <>
                     <div className="m9v-export-result" data-testid="export-result">
-                      <div className="m9v-export-video-wrap"><video controls muted playsInline preload="metadata" src={activeRender.mp4_url} poster={activeRender.frame_urls?.start || undefined} data-testid="export-video" /></div>
+                      <div className="m9v-export-video-wrap"><video controls muted={activeRender.metadata?.audio_mode !== 'audio'} playsInline preload="metadata" src={activeRender.mp4_url} poster={activeRender.frame_urls?.start || undefined} data-testid="export-video" /></div>
                       <div className="m9v-export-details">
                         <div className="m9v-export-stats">
                           <div><span>Duration</span><b>{Number(activeRender.duration || 0).toFixed(2)}s</b></div>
@@ -1545,6 +1970,11 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                         </div>
                         <div className="m9v-export-checks">
                           {Object.entries(activeRender.validation?.checks || {}).filter(([, v]) => v).length}/{Object.keys(activeRender.validation?.checks || {}).length} spec checks passed · faststart {activeRender.validation?.faststart?.ok ? 'OK' : 'FAIL'} · full decode {activeRender.validation?.decode?.ok ? 'OK' : 'FAIL'} · duration within 1 frame {activeRender.validation?.duration_within_one_frame ? 'OK' : 'FAIL'}
+                        </div>
+                        <div className="m9v-export-checks m9a-export-result" data-testid="export-audio-result" data-audio-mode={activeRender.metadata?.audio_mode || 'silent'}>
+                          {activeRender.metadata?.audio_mode === 'audio' ? (
+                            <>Audio: AAC {activeRender.metadata?.audio_validation?.streams?.[0]?.sample_rate || 48000} Hz · {activeRender.metadata?.audio_validation?.streams?.[0]?.channels || 2} ch · {(activeRender.metadata?.audio_summary?.music || activeRender.metadata?.audio_summary?.narration || (activeRender.metadata?.audio_summary?.effects || []).length > 0) ? `${activeRender.metadata?.audio_tracks_count ?? 0} audible track(s)` : 'silent AAC track (no audible tracks)'} · peak {activeRender.metadata?.audio_validation?.pcm?.peak_dbfs ?? '—'} dBFS · clipped samples {activeRender.metadata?.audio_validation?.pcm?.clipped_samples ?? '—'} · mix {Number(activeRender.metadata?.audio_mix_seconds || 0).toFixed(2)}s {activeRender.metadata?.audio_validation?.ok ? '· audio validation OK' : '· audio validation FAILED'}</>
+                          ) : <>Silent export: no audio stream (0 audio streams) · audio validation OK</>}
                         </div>
                         <div className="m9v-download-row">
                           <a className="button primary" href={activeRender.download_url} data-testid="download-render">Download MP4</a>
@@ -1561,7 +1991,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                     </div>
                   </>
                 )}
-                {activeRender.status === 'rendering' && <div className="m9v-help">Bounded local render: one background render at a time. You can close this panel and keep editing; progress remains available from “Export MP4”. The preview and export share the same deterministic frame document.</div>}
+                {activeRender.status === 'rendering' && <div className="m9v-help">Bounded local render: one background render at a time. You can close this panel and keep editing; progress remains available from “Export MP4”. The preview and export share the same deterministic frame document and, when enabled, the same resolved audio plan (FFmpeg AAC stereo 48 kHz mix).</div>}
               </div>
             )}
             <div className="m9v-modal-actions">

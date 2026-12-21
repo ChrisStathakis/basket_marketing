@@ -2615,6 +2615,8 @@ def _converted_editor_settings(raw: dict | None) -> dict:
                 out[key] = bool(raw[key])
             elif key == "selected_scene_id":
                 out[key] = str(raw[key])[:64]
+    if "audio" in raw and raw.get("audio") is not None:
+        out["audio"] = copy.deepcopy(raw["audio"])
     out["controls"] = {}
     return out
 

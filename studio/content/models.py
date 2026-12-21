@@ -252,6 +252,56 @@ class VideoRenderVersion(models.Model):
         return f"{self.sequence_id} {self.status}"
 
 
+class AudioAsset(models.Model):
+    """M9.7 local Audio Library asset (builtin generated demo/sfx or user-imported audio).
+
+    Originals chosen by the user are copied into local storage under immutable
+    generated filenames; ``storage_path`` is always relative to DATA_ROOT/audio
+    and is never exposed to public content or client APIs.
+    """
+
+    CATEGORIES = [
+        ("music", "Music"),
+        ("sfx", "Sound effect"),
+        ("narration", "Narration"),
+        ("other", "Other audio"),
+    ]
+    SOURCE_KINDS = [
+        ("builtin", "Locally generated demo/SFX"),
+        ("upload", "User-imported local audio"),
+    ]
+    key = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    name = models.CharField(max_length=160)
+    category = models.CharField(max_length=20, choices=CATEGORIES, default="music", db_index=True)
+    source_kind = models.CharField(max_length=20, choices=SOURCE_KINDS, default="upload", db_index=True)
+    original_filename = models.CharField(max_length=255, blank=True)
+    storage_path = models.CharField(max_length=500)
+    mime_type = models.CharField(max_length=100, blank=True)
+    format_name = models.CharField(max_length=100, blank=True)
+    codec = models.CharField(max_length=40, blank=True)
+    duration_seconds = models.FloatField(default=0)
+    sample_rate = models.IntegerField(default=0)
+    channels = models.IntegerField(default=0)
+    bit_rate = models.IntegerField(default=0)
+    size_bytes = models.IntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True)
+    credit = models.CharField(max_length=240, blank=True)
+    license = models.CharField(max_length=240, blank=True)
+    source_url = models.CharField(max_length=300, blank=True)
+    notes = models.TextField(blank=True)
+    provenance_label = models.CharField(max_length=240, blank=True)
+    is_builtin = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["is_builtin", "category", "name", "id"]
+        indexes = [models.Index(fields=["category", "source_kind"])]
+
+    def __str__(self):
+        return f"{self.id} {self.name} ({self.source_kind})"
+
+
 class ProjectRevision(models.Model):
     """Recoverable save/autosave/restore snapshot for a project.
 

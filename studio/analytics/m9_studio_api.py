@@ -37,7 +37,9 @@ def _error(message: str, status: int = 400, **extra) -> JsonResponse:
 
 
 def _exception_response(exc: Exception) -> JsonResponse:
-    from analytics.services import m9_video_templates
+    from analytics.services import m9_audio, m9_video_templates
+    if isinstance(exc, m9_audio.AudioError):
+        return _error(exc.message, exc.status, code=exc.code, details=exc.details)
     if isinstance(exc, m9_video_templates.TemplateError):
         return _error(exc.message, exc.status, code=exc.code, details=exc.details)
     if isinstance(exc, m9_convert.ConversionError):
@@ -62,7 +64,7 @@ def templates_view(request):
         "templates": templates,
         "approved_gallery_url": m9_studio.APPROVED_GALLERY_URL,
         "approved_gallery_label": "Approved M9.3 v2 examples",
-        "export_spec": {"width": 1080, "height": 1920, "fps": 30, "codec": "H.264 High yuv420p", "crf": 19, "faststart": True, "audio": False},
+        "export_spec": {"width": 1080, "height": 1920, "fps": 30, "codec": "H.264 High yuv420p", "crf": 19, "faststart": True, "audio": False, "audio_default": "silent (no audio stream)", "audio_enabled": "AAC stereo 48 kHz, peak protected, trimmed/mixed to planned video duration"},
     })
 
 
@@ -191,7 +193,7 @@ def composition_preview_view(request, composition_id: int):
         comp = m9_studio.get_composition(composition_id)
         payload = _json_body(request)
         result = m9_studio.preview_document(comp, payload)
-        return JsonResponse({"ok": True, "html": result["html"], "meta": result["meta"], "scenes": result["scenes"], "controls": result["controls"], "manual_fields": result["manual_fields"], "scene_defaults": result["scene_defaults"], "control_options": result["control_options"]})
+        return JsonResponse({"ok": True, "html": result["html"], "meta": result["meta"], "scenes": result["scenes"], "controls": result["controls"], "manual_fields": result["manual_fields"], "scene_defaults": result["scene_defaults"], "control_options": result["control_options"], "audio_plan": result.get("audio_plan"), "audio_resolved": result.get("audio_resolved"), "audio_warnings": result.get("audio_warnings"), "audio_mode": result.get("audio_mode")})
     except Exception as exc:  # noqa: BLE001
         return _exception_response(exc)
 
@@ -222,6 +224,17 @@ def composition_renders_view(request, composition_id: int):
     try:
         comp = m9_studio.get_composition(composition_id)
         return JsonResponse({"ok": True, "renders": [m9_studio._render_summary(r) for r in comp.renders.all()[:50]]})
+    except Exception as exc:  # noqa: BLE001
+        return _exception_response(exc)
+
+
+@csrf_protect
+@require_POST
+def composition_render_cancel_view(request, composition_id: int, render_id: int):
+    try:
+        comp = m9_studio.get_composition(composition_id)
+        result = m9_studio.cancel_render(comp, render_id)
+        return JsonResponse(result, status=202)
     except Exception as exc:  # noqa: BLE001
         return _exception_response(exc)
 

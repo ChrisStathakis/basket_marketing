@@ -15,7 +15,7 @@ from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from analytics.models import DataSnapshot
-from analytics.services import m3, m9_convert, m9_design, m9_engine, m9_studio_data, m9_studio_scenes, m9_validate, m9_video_templates
+from analytics.services import m3, m9_audio, m9_convert, m9_design, m9_engine, m9_studio_data, m9_studio_scenes, m9_validate, m9_video_templates
 from analytics.services.m9_studio_data import StudioConfigError, StudioDataError, TEMPLATES, get_template
 from content.models import VideoComposition, VideoCompositionRevision, VideoRenderVersion
 
@@ -23,6 +23,7 @@ TZ = ZoneInfo("Europe/Athens")
 APPROVED_GALLERY_URL = "/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html"
 RENDER_LOCK = threading.Lock()
 RENDER_STALE_SECONDS = 15 * 60
+RENDER_CANCEL_EVENTS: dict[int, threading.Event] = {}
 
 
 class StudioError(RuntimeError):
@@ -76,8 +77,43 @@ def _editor_settings(raw: dict | None, controls: dict) -> dict:
                 out[key] = bool(raw[key])
             elif key == "selected_scene_id":
                 out[key] = str(raw[key])[:64]
+    if "audio" in raw and raw.get("audio") is not None:
+        out["audio"] = copy.deepcopy(raw["audio"])
     out["controls"] = controls
     return out
+
+
+def _raw_audio_for(comp: VideoComposition | None, payload: dict | None = None):
+    if isinstance(payload, dict) and "audio" in payload and payload.get("audio") is not None:
+        return payload.get("audio")
+    p = payload.get("editor_settings") if isinstance(payload, dict) else None
+    if isinstance(p, dict) and "audio" in p and p.get("audio") is not None:
+        return p.get("audio")
+    existing = ((comp.editor_settings or {}).get("audio") if comp is not None else None)
+    return existing if existing is not None else m9_audio.default_audio_plan()
+
+
+def _apply_audio_state(comp: VideoComposition | None, payload: dict | None, settings: dict, scenes: list[dict]) -> tuple[dict, dict]:
+    """Normalize/validate audio plan against the current scene timeline and store it in editor_settings."""
+    meta = m9_studio_scenes.composition_meta(scenes)
+    state = m9_audio.build_audio_state(_raw_audio_for(comp, payload), timeline_meta=meta)
+    out = dict(settings or {})
+    out["audio"] = state["plan"]
+    return out, state
+
+
+def _audio_state_safe(comp: VideoComposition | None, meta: dict) -> dict:
+    raw = ((comp.editor_settings or {}).get("audio") if comp is not None else None)
+    try:
+        return m9_audio.build_audio_state(raw, timeline_meta=meta)
+    except m9_audio.AudioError as exc:
+        return {
+            "plan": m9_audio.default_audio_plan(),
+            "resolved": m9_audio.resolve_audio_plan(m9_audio.default_audio_plan(), timeline_meta=meta),
+            "warnings": [exc.message],
+            "audio_mode": "silent",
+            "error": {"code": exc.code, "message": exc.message},
+        }
 
 
 def _controls_from(comp: VideoComposition) -> dict:
@@ -203,6 +239,7 @@ def serialize_composition(comp: VideoComposition, *, include_detail: bool = Fals
         "timeline": meta,
         "duration": meta.get("duration", 0),
         "total_frames": meta.get("total_frames", 0),
+        "audio": _audio_state_safe(comp, meta),
         "dataset_fingerprint": m9_studio_data.dataset_fingerprint(comp.dataset or {}),
         "dataset_summary": _dataset_summary(comp),
         "control_options": options,
@@ -378,10 +415,12 @@ def _locked_violation(prev_scenes: list[dict], new_scenes: list[dict]) -> str | 
 
 
 def _validate_state(comp: VideoComposition, payload: dict) -> tuple[dict, dict, list[dict], dict]:
-    """Validate controls/scenes/dataset and return normalized state (no save)."""
+    """Validate controls/scenes/audio/dataset and return normalized state (no save)."""
     key = comp.template_key
     if m9_convert.is_stage_template_key(key):
-        return m9_convert.validate_converted_state(comp, payload)
+        controls, settings, scenes, copy_bundle = m9_convert.validate_converted_state(comp, payload)
+        settings, _state = _apply_audio_state(comp, payload, settings, scenes)
+        return controls, settings, scenes, copy_bundle
     dataset = comp.dataset or {}
     controls = m9_studio_data.normalize_controls(key, dataset, payload.get("controls", _controls_from(comp)))
     raw_scenes = payload.get("scenes", comp.scenes)
@@ -394,6 +433,7 @@ def _validate_state(comp: VideoComposition, payload: dict) -> tuple[dict, dict, 
     # Build the exact deterministic document to catch missing-data/overflow configs early.
     m9_studio_scenes.build_composition_document(key, dataset, controls, scenes, comp.snapshot_meta or {})
     settings = _editor_settings(payload.get("editor_settings", comp.editor_settings or {}), controls)
+    settings, _state = _apply_audio_state(comp, payload, settings, scenes)
     return controls, settings, scenes, copy_bundle
 
 
@@ -446,6 +486,12 @@ def restore_revision(comp: VideoComposition, revision: VideoCompositionRevision)
         # Validate the exact deterministic document before restoring.
         m9_convert._build_document(series, {}, source_meta, m9_convert._reconcile_converted_manual(comp, scenes), stage_data, template_key=key, title=source_meta.get("template_title") or source_meta.get("source_project_name"))
         settings = m9_convert._converted_editor_settings(payload.get("editor_settings") or {})
+        raw_audio = (payload.get("editor_settings") or {}).get("audio") if ("audio" in (payload.get("editor_settings") or {})) else payload.get("audio")
+        try:
+            audio_state = m9_audio.build_audio_state(raw_audio if raw_audio is not None else m9_audio.default_audio_plan(), timeline_meta=m9_studio_scenes.composition_meta(scenes))
+        except m9_audio.AudioError as exc:
+            raise StudioError(f"Revision #{revision.id} audio settings cannot be restored: {exc.message}", code="invalid_revision", status=422) from exc
+        settings["audio"] = audio_state["plan"]
         snap = DataSnapshot.objects.filter(pk=payload.get("snapshot_id")).first() if payload.get("snapshot_id") else None
         with transaction.atomic():
             comp.dataset = copy.deepcopy(dataset)
@@ -471,6 +517,12 @@ def restore_revision(comp: VideoComposition, revision: VideoCompositionRevision)
     scenes = m9_studio_scenes.compute_manual_fields(scenes, copy_bundle, snapshot_meta)
     m9_studio_scenes.build_composition_document(key, dataset, controls, scenes, snapshot_meta)
     settings = _editor_settings(payload.get("editor_settings") or {}, controls)
+    raw_audio = (payload.get("editor_settings") or {}).get("audio") if ("audio" in (payload.get("editor_settings") or {})) else payload.get("audio")
+    try:
+        audio_state = m9_audio.build_audio_state(raw_audio if raw_audio is not None else m9_audio.default_audio_plan(), timeline_meta=m9_studio_scenes.composition_meta(scenes))
+    except m9_audio.AudioError as exc:
+        raise StudioError(f"Revision #{revision.id} audio settings cannot be restored: {exc.message}", code="invalid_revision", status=422) from exc
+    settings["audio"] = audio_state["plan"]
     snap = DataSnapshot.objects.filter(pk=payload.get("snapshot_id")).first() if payload.get("snapshot_id") else None
     with transaction.atomic():
         comp.dataset = copy.deepcopy(dataset)
@@ -498,6 +550,8 @@ def preview_document(comp: VideoComposition, payload: dict | None = None, *, per
             violation = _locked_violation(comp.scenes or [], result["scenes"])
             if violation:
                 raise StudioError(violation, code="scene_locked", status=409)
+        audio_state = m9_audio.build_audio_state(_raw_audio_for(comp, payload), timeline_meta=result["meta"])
+        result.update({"audio_plan": audio_state["plan"], "audio_resolved": audio_state["resolved"], "audio_warnings": audio_state["warnings"], "audio_mode": audio_state["audio_mode"]})
         return result
     dataset = comp.dataset or {}
     controls = m9_studio_data.normalize_controls(key, dataset, payload.get("controls", _controls_from(comp)))
@@ -524,10 +578,13 @@ def preview_document(comp: VideoComposition, payload: dict | None = None, *, per
         control_options = m9_studio_data.control_options(key, dataset)
     except Exception:  # noqa: BLE001
         control_options = {}
+    audio_state = m9_audio.build_audio_state(_raw_audio_for(comp, payload), timeline_meta=meta)
     return {
         "html": doc, "meta": meta, "scenes": scenes, "controls": controls,
         "manual_fields": {sc["id"]: sc["manual_fields"] for sc in scenes},
         "scene_defaults": scene_defaults, "control_options": control_options,
+        "audio_plan": audio_state["plan"], "audio_resolved": audio_state["resolved"],
+        "audio_warnings": audio_state["warnings"], "audio_mode": audio_state["audio_mode"],
     }
 
 
@@ -683,11 +740,12 @@ def _recover_stale_renders() -> None:
     )
 
 
-def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: str) -> dict:
-    """Verify new MP4 spec, decode, exact frame count, duration within one frame and non-blank frames."""
+def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: str, *, audio_mode: str = "silent") -> dict:
+    """Verify MP4 video/audio spec, decode, exact frame count, duration within one frame and non-blank frames."""
     errors: list[str] = []
     fps = int(meta.get("fps", 30))
     expected_frames = int(meta.get("total_frames") or 0)
+    expected_duration = expected_frames / float(fps) if fps else 0.0
     try:
         probe = m9_validate.ffprobe_file(mp4_path)
     except Exception as exc:  # noqa: BLE001
@@ -701,7 +759,6 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
     decoded_frames = int(vs.get("nb_read_frames") or 0)
     checks = {
         "one_video_stream": len(vstreams) == 1,
-        "no_audio_stream": len(astreams) == 0,
         "codec_h264": vs.get("codec_name") == "h264",
         "profile_high": vs.get("profile") == "High",
         "width_1080": int(vs.get("width") or 0) == 1080,
@@ -714,9 +771,29 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
         "duration_matches_composition": abs(duration - float(meta.get("duration") or 0)) <= (1.0 / fps) + 1e-6,
         "size_nonzero": int(fmt.get("size") or 0) > 0,
     }
+    if audio_mode == "audio":
+        try:
+            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=True)
+            checks.update(audio_check.get("checks") or {})
+            errors.extend(audio_check.get("errors") or [])
+        except Exception as exc:  # noqa: BLE001
+            audio_check = {"ok": False, "errors": [f"audio validation error: {exc}"], "checks": {}}
+            checks["audio_validation"] = False
+            errors.append(f"audio validation error: {exc}")
+    else:
+        checks["no_audio_stream"] = len(astreams) == 0
+        try:
+            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=False)
+            checks.update(audio_check.get("checks") or {})
+            errors.extend(audio_check.get("errors") or [])
+        except Exception as exc:  # noqa: BLE001
+            checks["audio_stream_count_zero"] = len(astreams) == 0
+            audio_check = {"ok": len(astreams) == 0, "errors": [f"silent audio check error: {exc}"] if len(astreams) != 0 else [], "checks": {"no_audio_stream": len(astreams) == 0}}
     for name, ok in checks.items():
         if not ok:
-            errors.append(f"spec check failed: {name}")
+            msg = f"spec check failed: {name}"
+            if msg not in errors:
+                errors.append(msg)
     fast = m9_validate.faststart_check(mp4_path)
     if not fast.get("ok"):
         errors.append("faststart check failed (moov must precede mdat)")
@@ -755,6 +832,7 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
         },
         "faststart": fast,
         "decode": {"ok": decode.get("ok"), "errors": (decode.get("errors") or [])[:5]},
+        "audio_validation": audio_check,
         "sampled_frames": frames,
         "frame_urls": frame_urls,
         "duration_within_one_frame": checks["duration_within_one_frame"],
@@ -763,9 +841,15 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
     }
 
 
-def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: Path, mp4_url: str) -> None:
+def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: Path, mp4_url: str,
+                   audio_spec: dict | None = None, cancel_event: threading.Event | None = None) -> None:
     close_old_connections()
     last_update = [0.0]
+    audio_spec = audio_spec if isinstance(audio_spec, dict) else {"mode": "silent", "resolved": m9_audio.resolve_audio_plan(m9_audio.default_audio_plan(), timeline_meta=meta), "summary": m9_audio.audio_summary_for_metadata(m9_audio.resolve_audio_plan(m9_audio.default_audio_plan(), timeline_meta=meta)), "track_meta": []}
+    audio_mode = str(audio_spec.get("mode") or "silent")
+    audio_summary = audio_spec.get("summary") or {}
+    audio_tracks_meta = audio_spec.get("track_meta") or []
+    temp_video = out_dir / "video_silent.mp4"
     # Playwright's sync API runs an event loop in this thread; Django ORM calls
     # must not happen inside that loop. Progress callbacks only update shared
     # state and a plain reporter thread persists progress safely.
@@ -793,14 +877,20 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
         progress_state["stage"] = stage[:180]
         progress_state["progress"] = max(0, min(99, int(progress)))
 
+    def _cancelled() -> bool:
+        return bool(cancel_event is not None and cancel_event.is_set())
+
     def frame_progress(kind: str, done: int, total: int):
+        if _cancelled():
+            raise StudioError("Render cancelled by user. No output was published.", code="render_cancelled", status=409)
         now = time.time()
         if kind == "preflight":
             set_progress("Preflight layout & safe-zone check", 1)
         elif kind == "ready":
             set_progress("Starting deterministic Chromium frame render", 3)
         elif kind == "frame":
-            pct = 4 + int(88 * (done / max(1, total)))
+            span = 80 if audio_mode == "audio" else 88
+            pct = 4 + int(span * (done / max(1, total)))
             if now - last_update[0] >= 0.45 or done >= total:
                 last_update[0] = now
                 set_progress(f"Rendering frames {done}/{total} (1080x1920, 30 fps)", pct)
@@ -808,9 +898,27 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
             set_progress("Validating MP4 specs, decode, frame count and duration", 94)
 
     try:
-        result = m9_engine.render_composition(doc, meta, mp4_path, progress=frame_progress, frame_format="jpeg", jpeg_quality=96)
-        set_progress("Validating MP4 specs, decode, frame count, duration and sampled frames", 94)
-        validation = validate_rendered_video(mp4_path, meta, out_dir, mp4_url)
+        if audio_mode == "audio":
+            result_video = m9_engine.render_composition(doc, meta, temp_video, progress=frame_progress, frame_format="jpeg", jpeg_quality=96)
+            if _cancelled():
+                raise StudioError("Render cancelled by user. No output was published.", code="render_cancelled", status=409)
+            set_progress("Mixing timed audio track (FFmpeg AAC stereo 48 kHz)", 88)
+            mix = m9_audio.mix_audio_track(temp_video, mp4_path, audio_spec, cancel_event=cancel_event)
+            audio_mix_seconds = float(mix.get("audio_mix_seconds") or 0.0)
+            try:
+                temp_video.unlink()
+            except Exception:  # noqa: BLE001
+                pass
+            result = dict(result_video)
+            result["bytes"] = mp4_path.stat().st_size
+            result["audio_mix_seconds"] = round(audio_mix_seconds, 3)
+            result["total_seconds"] = round(float(result_video.get("total_seconds") or 0.0) + audio_mix_seconds, 3)
+            result["effective_render_fps"] = round(float(result_video.get("frames") or 0) / max(0.001, float(result_video.get("render_seconds") or 0.0) + audio_mix_seconds), 2)
+        else:
+            audio_mix_seconds = 0.0
+            result = m9_engine.render_composition(doc, meta, mp4_path, progress=frame_progress, frame_format="jpeg", jpeg_quality=96)
+        set_progress("Validating MP4/video and audio streams, decode, frames, duration and sampled frames", 94)
+        validation = validate_rendered_video(mp4_path, meta, out_dir, mp4_url, audio_mode=audio_mode)
         if not validation.get("ok"):
             raise m9_engine.M9RenderError("Export validation failed: " + "; ".join(validation.get("errors") or ["unknown validation error"]) + ". The MP4 was kept for diagnosis but is not offered as a completed export.")
         preserved_meta = VideoRenderVersion.objects.filter(pk=row_id).values_list("metadata", flat=True).first() or {}
@@ -824,6 +932,12 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
             "effective_render_fps": result["effective_render_fps"], "preflight": result.get("preflight"),
             "validation": validation, "frame_urls": validation.get("frame_urls") or {},
             "sample_times": validation.get("sample_times") or {},
+            "audio_mode": audio_mode, "audio_enabled": audio_mode == "audio",
+            "audio_summary": audio_summary, "audio_tracks": audio_tracks_meta,
+            "audio_tracks_count": len(audio_tracks_meta), "audio_mix_seconds": round(audio_mix_seconds, 3),
+            "audio_peak_protection": (audio_spec.get("resolved") or {}).get("peak_protection"),
+            "audio_validation": validation.get("audio_validation"),
+            "cancelled": False,
         }
         stop_reporter.set()
         reporter_thread.join(timeout=3)
@@ -832,16 +946,31 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
             mp4_url=mp4_url, metadata=completed_meta, completed_at=timezone.now(),
         )
     except Exception as exc:  # noqa: BLE001
-        message = str(exc) if isinstance(exc, (m9_engine.M9RenderError, StudioError)) else f"Renderer failed: {type(exc).__name__}: {exc}"
-        if not isinstance(exc, m9_engine.M9RenderError):
-            message += " Check the local FFmpeg/Chromium installation and disk space, then retry the export."
+        was_cancelled = (isinstance(exc, StudioError) and getattr(exc, "code", "") == "render_cancelled") or _cancelled()
+        if was_cancelled:
+            message = "Render cancelled by user. No output was published. Start a new export when ready."
+            for p in (mp4_path, temp_video):
+                try:
+                    if p.exists():
+                        p.unlink()
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            message = str(exc) if isinstance(exc, (m9_engine.M9RenderError, StudioError, m9_audio.AudioError)) else f"Renderer failed: {type(exc).__name__}: {exc}"
+            if not isinstance(exc, (m9_engine.M9RenderError, m9_audio.AudioError)):
+                message += " Check the local FFmpeg/Chromium installation and disk space, then retry the export."
         try:
             (out_dir / "error.txt").write_text(message + "\n", encoding="utf-8")
         except Exception:  # noqa: BLE001
             pass
         stop_reporter.set()
         reporter_thread.join(timeout=3)
-        VideoRenderVersion.objects.filter(pk=row_id).update(status="failed", stage="Failed", error=message[:4000], completed_at=timezone.now())
+        try:
+            existing_meta = VideoRenderVersion.objects.filter(pk=row_id).values_list("metadata", flat=True).first() or {}
+            fail_meta = {**(existing_meta if isinstance(existing_meta, dict) else {}), "cancelled": bool(was_cancelled), "audio_mode": audio_mode, "audio_summary": audio_summary}
+        except Exception:  # noqa: BLE001
+            fail_meta = {"cancelled": bool(was_cancelled), "audio_mode": audio_mode}
+        VideoRenderVersion.objects.filter(pk=row_id).update(status="failed", stage="Cancelled" if was_cancelled else "Failed", error=message[:4000], metadata=fail_meta, completed_at=timezone.now())
     finally:
         stop_reporter.set()
         try:
@@ -854,6 +983,7 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
                 RENDER_LOCK.release()
         except RuntimeError:
             pass
+        RENDER_CANCEL_EVENTS.pop(row_id, None)
         close_old_connections()
 
 
@@ -861,7 +991,8 @@ def create_render(comp: VideoComposition) -> VideoRenderVersion:
     key = comp.template_key
     try:
         doc, meta = saved_document(comp)
-    except StudioError:
+        audio_spec = m9_audio.build_audio_render_spec(comp, meta)
+    except (StudioError, m9_audio.AudioError):
         raise
     _recover_stale_renders()
     # Validate provider config before taking the lock so invalid data returns a clear 422.
@@ -893,11 +1024,14 @@ def create_render(comp: VideoComposition) -> VideoRenderVersion:
         mp4_path = out_dir / filename
         mp4_url = f"/studio-exports/m9/studio/{out_dir.name}/{filename}"
         latest_rev = comp.revisions.first()
+        audio_mode = str(audio_spec.get("mode") or "silent")
         row = VideoRenderVersion.objects.create(
             composition=comp, sequence_id=seq, status="rendering", progress=0, stage="Queued for bounded local render",
             revision_id=latest_rev.id if latest_rev else None, output_dir=str(out_dir.resolve()), mp4_path=str(mp4_path.resolve()),
-            mp4_url=mp4_url, metadata={"expected_frames": meta.get("total_frames"), "expected_duration": meta.get("duration"), "template": key, "composition_name": comp.name, "converted": key == m9_convert.CONVERT_TEMPLATE_KEY, "template_library": m9_video_templates.is_template_key(key), "template_id": key if m9_video_templates.is_template_key(key) else None, "idea_id": (comp.source_meta or {}).get("inspiration_idea_id"), "source_project_id": comp.source_project_id, "source_revision_id": comp.source_revision_id},
+            mp4_url=mp4_url, metadata={"expected_frames": meta.get("total_frames"), "expected_duration": meta.get("duration"), "template": key, "composition_name": comp.name, "converted": key == m9_convert.CONVERT_TEMPLATE_KEY, "template_library": m9_video_templates.is_template_key(key), "template_id": key if m9_video_templates.is_template_key(key) else None, "idea_id": (comp.source_meta or {}).get("inspiration_idea_id"), "source_project_id": comp.source_project_id, "source_revision_id": comp.source_revision_id, "audio_mode": audio_mode, "audio_enabled": audio_mode == "audio", "audio_summary": audio_spec.get("summary") or {}, "audio_tracks": audio_spec.get("track_meta") or [], "audio_tracks_count": len(audio_spec.get("track_meta") or []), "audio_peak_protection": (audio_spec.get("resolved") or {}).get("peak_protection"), "cancelled": False},
         )
+        cancel_event = threading.Event()
+        RENDER_CANCEL_EVENTS[row.id] = cancel_event
     except Exception:
         if RENDER_LOCK.locked():
             try:
@@ -905,9 +1039,22 @@ def create_render(comp: VideoComposition) -> VideoRenderVersion:
             except RuntimeError:
                 pass
         raise
-    thread = threading.Thread(target=_render_worker, args=(row.id, doc, meta, mp4_path, out_dir, mp4_url), daemon=True, name=f"m9-render-{row.id}")
+    thread = threading.Thread(target=_render_worker, args=(row.id, doc, meta, mp4_path, out_dir, mp4_url, audio_spec, cancel_event), daemon=True, name=f"m9-render-{row.id}")
     thread.start()
     return row
+
+
+def cancel_render(comp: VideoComposition, render_id: int) -> dict:
+    row = comp.renders.filter(pk=render_id).first()
+    if not row:
+        raise StudioError("Render version not found.", code="not_found", status=404)
+    if row.status != "rendering":
+        raise StudioError(f"Render #{row.id} is already {row.status}; only a rendering export can be cancelled.", code="render_not_cancellable", status=409)
+    event = RENDER_CANCEL_EVENTS.get(row.id)
+    if event is None:
+        raise StudioError("This render is not attached to the active local worker (it may belong to another process or be stale). Wait for it to finish or for stale-render recovery, then try again.", code="render_not_cancellable", status=409)
+    event.set()
+    return {"ok": True, "cancel_requested": True, "render_id": row.id, "message": "Cancel requested. The bounded render will stop and no output will be published."}
 
 
 def run_render_inline(comp: VideoComposition) -> VideoRenderVersion:

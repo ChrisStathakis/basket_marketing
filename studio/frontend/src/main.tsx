@@ -5,6 +5,7 @@ import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import { M7SundayPage, M7WednesdayPage } from './m7'
 import { M9VideoDashboardPage, M9VideoEditorPage } from './video'
 import { M9VideoTemplatesPage } from './video_templates'
+import { M9AudioLibraryPage } from './audio_library'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -423,6 +424,7 @@ const NAV = [
   ['/generate/sunday', 'Generate Sunday'],
   ['/video', 'Video Studio'],
   ['/video/templates', 'Video Templates'],
+  ['/video/audio', 'Audio Library'],
   ['/discover', 'Discover Insights'],
   ['/ideas', 'Ideas Library'],
   ['/matchups', 'Matchup Center'],
@@ -2728,6 +2730,7 @@ function App() {
       case '/': return <M5DashboardPage />
       case '/video': return <M9VideoDashboardPage />
       case '/video/templates': return <M9VideoTemplatesPage key={typeof window !== 'undefined' ? window.location.search : ''} />
+      case '/video/audio': return <M9AudioLibraryPage />
       case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />

@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_convert_api, m9_studio_api, m9_template_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_audio_api, m9_convert_api, m9_studio_api, m9_template_api
 from studio import views
 
 urlpatterns = [
@@ -97,6 +97,13 @@ urlpatterns = [
     path("studio-api/v1/m9/templates/for-idea/<int:idea_id>/", m9_template_api.for_idea_view),
     path("studio-api/v1/m9/templates/<str:template_id>/", m9_template_api.template_detail_view),
     path("studio-api/v1/m9/studio/templates/", m9_studio_api.templates_view),
+    # M9.7 local Audio Library and editor audio mix
+    path("studio-api/v1/m9/audio/assets/", m9_audio_api.assets_view),
+    path("studio-api/v1/m9/audio/assets/upload/", m9_audio_api.asset_upload_view),
+    path("studio-api/v1/m9/audio/assets/<int:asset_id>/", m9_audio_api.asset_detail_view),
+    path("studio-api/v1/m9/audio/assets/<int:asset_id>/file/", m9_audio_api.asset_file_view),
+    path("studio-api/v1/m9/audio/assets/<int:asset_id>/rename/", m9_audio_api.asset_rename_view),
+    path("studio-api/v1/m9/audio/assets/<int:asset_id>/delete/", m9_audio_api.asset_delete_view),
     path("studio-api/v1/m9/convert/coverage/", m9_convert_api.coverage_view),
     path("studio-api/v1/m9/convert/preview/", m9_convert_api.preview_view),
     path("studio-api/v1/m9/convert/create/", m9_convert_api.create_view),
@@ -114,6 +121,7 @@ urlpatterns = [
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/document/", m9_studio_api.composition_document_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/export/", m9_studio_api.composition_export_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/", m9_studio_api.composition_renders_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/cancel/", m9_studio_api.composition_render_cancel_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/", m9_studio_api.composition_render_detail_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/download/", m9_studio_api.composition_render_download_view),
     path("studio-api/", include("rest_framework.urls")),
