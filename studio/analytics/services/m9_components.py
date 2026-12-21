@@ -437,8 +437,10 @@ def build_head_to_head(data: dict, timing: dict) -> str:
     # tempo strip
     tempo = data.get("pace") or {}
     ty0 = 134
+    pace_focus = bool(tempo.get("focus"))
+    pace_style = 'fill="rgba(var(--m9-highlight-rgb),.08)" stroke="rgba(var(--m9-highlight-rgb),.48)" stroke-width="2"' if pace_focus else 'class="m9-panel"'
     parts.append(f'<g {fade_attrs(start + 0.25, 0.45)}>')
-    parts.append(f'<rect class="m9-panel" x="0" y="{ty0}" width="{VIEW_W}" height="104" rx="18"/>')
+    parts.append(f'<rect {pace_style} x="0" y="{ty0}" width="{VIEW_W}" height="104" rx="18"/>')
     parts.append(svg_text(18, ty0 + 32, tempo.get("label", "Pace") + " \u00b7 " + tempo.get("unit", ""), size=23, weight=700, fill="#CBD5E1"))
     tdomain = tempo.get("domain") or [0, 90]
     t0, t1 = float(tdomain[0]), float(tdomain[1])
@@ -467,8 +469,9 @@ def build_head_to_head(data: dict, timing: dict) -> str:
         bx0, bx1 = 142, 728
         decimals = int(row.get("decimals", 1))
         signed = bool(row.get("signed", False))
-        parts.append(f'<g data-metric="{esc(row["label"])}" data-home="{row["home"]}" data-away="{row["away"]}">')
-        parts.append(f'<rect class="m9-panel" x="0" y="{ry}" width="{VIEW_W}" height="{row_h - 8}" rx="18" {fade_attrs(rstart, 0.4)}/>')
+        parts.append(f'<g data-metric="{esc(row["label"])}" data-home="{row["home"]}" data-away="{row["away"]}" data-focus="{1 if row.get("focus") else 0}">')
+        row_style = 'fill="rgba(var(--m9-highlight-rgb),.07)" stroke="rgba(var(--m9-highlight-rgb),.46)" stroke-width="2"' if row.get("focus") else 'class="m9-panel"'
+        parts.append(f'<rect {row_style} x="0" y="{ry}" width="{VIEW_W}" height="{row_h - 8}" rx="18" {fade_attrs(rstart, 0.4)}/>')
         parts.append(svg_text(18, ry + 31, row["label"], size=26, weight=700, attrs=fade_attrs(rstart, 0.4)))
         if row.get("ref") is not None:
             rx = scale(row["ref"], d0, d1, bx0, bx1)
@@ -585,10 +588,11 @@ def build_last_five_lines(data: dict, timing: dict) -> str:
         parts.append(f'<rect class="m9-panel" x="0" y="{py}" width="{VIEW_W}" height="{panel_h}" rx="18" {fade_attrs(pstart, 0.45)}/>')
         parts.append(svg_text(18, py + 37, team["label"], size=33, weight=700, cls="m9-disp", attrs=fade_attrs(pstart, 0.4)))
         parts.append(svg_text(18, py + 62, team.get("subtitle", "Own last 5 completed games"), size=19, weight=500, fill="var(--m9-muted)", attrs=fade_attrs(pstart + 0.1, 0.4)))
-        # average card
+        # average card (separate from every individual game value)
         avg = team.get("average")
+        average_label = team.get("average_label") or "5-GAME AVG"
         parts.append(f'<rect x="620" y="{py + 12}" width="230" height="58" rx="12" fill="rgba(255,255,255,.055)" stroke="rgba(148,163,184,.22)" stroke-width="1.2" {fade_attrs(pstart + 0.25, 0.45)}/>')
-        parts.append(svg_text(636, py + 36, "5-GAME AVG", size=18, weight=800, fill=color, attrs=fade_attrs(pstart + 0.25, 0.4)))
+        parts.append(svg_text(636, py + 36, average_label, size=18, weight=800, fill=color, attrs=fade_attrs(pstart + 0.25, 0.4)))
         parts.append(
             f'<text x="834" y="{py + 57}" text-anchor="end" font-size="31" font-weight="700" fill="var(--m9-text)" class="m9-disp" '
             f'{count_attrs(avg, 1, pstart + 0.35, 1.2, signed=True)}>{esc(fmt_num(avg, 1, signed=True))}</text>'
@@ -606,19 +610,24 @@ def build_last_five_lines(data: dict, timing: dict) -> str:
             f'data-draw="1" data-start="{pstart + 0.2:.2f}" data-dur="0.7"/>'
         )
         games = team.get("games") or []
-        if len(games) != 5:
-            raise M9ComponentError("last-five lines requires exactly five games per team")
+        if not (3 <= len(games) <= 5):
+            raise M9ComponentError("last-five lines requires three to five observed games per team")
         n = len(games)
         xs = [plot_l + 30 + i * ((plot_r - plot_l - 66) / max(1, n - 1)) for i in range(n)]
         coords = [(xs[i], scale(game["value"], y0, y1, pbot, ptop)) for i, game in enumerate(games)]
         path = " ".join(("M" if i == 0 else "L") + f"{x:.2f} {y:.2f}" for i, (x, y) in enumerate(coords))
-        parts.append(
-            f'<path d="{path}" fill="none" stroke="{color}" stroke-width="5" stroke-linejoin="round" '
-            f'stroke-linecap="round" pathLength="1" data-anim="line-draw" data-start="{pstart + 0.35:.2f}" data-dur="{draw_dur:.2f}"/>'
-        )
+        if data.get("show_lines", True):
+            parts.append(
+                f'<path d="{path}" fill="none" stroke="{color}" stroke-width="5" stroke-linejoin="round" '
+                f'stroke-linecap="round" pathLength="1" data-anim="line-draw" data-start="{pstart + 0.35:.2f}" data-dur="{draw_dur:.2f}"/>'
+            )
+        highlight_index = team.get("highlight_index")
+        if highlight_index is None:
+            highlight_index = n - 1
+        highlight_index = max(0, min(n - 1, int(highlight_index)))
         for i, (game, (gx, gy)) in enumerate(zip(games, coords)):
             point_start = pstart + 0.55 + i * (draw_dur - 0.35) / max(1, n - 1)
-            is_final = i == n - 1
+            is_final = i == highlight_index
             radius = 8 if is_final else 5.8
             value = game["value"]
             value_text = fmt_num(value, 1, signed=True)

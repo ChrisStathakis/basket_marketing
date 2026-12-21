@@ -1,6 +1,31 @@
-# Test Report - M1 through M9
+# Test Report - M1 through M9.4
 
-## M9 final checks (latest)
+## M9.4 final checks (latest)
+
+Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.4 Video Studio & Timeline Editor.
+
+| Command / check | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest -q` | **123 passed** in 101.62s (111 prior + 12 M9.4) |
+| `.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_studio.py -q` | **12 passed** |
+| `npm.cmd run typecheck` / `npm.cmd run build` (in `studio\frontend`) | pass / pass |
+| `studio\manage.py check` | 0 issues |
+| `studio\manage.py makemigrations --check --dry-run` | No changes detected (M9.4 migration `content.0008` applied) |
+| `studio\manage.py migrate --check` | clean |
+| `studio\manage.py verify_workspace` | `ok:true`, `errors:[]`, DB integrity ok; only pre-existing R14 legacy asset gaps |
+| `studio\manage.py validate_m9_prototypes --dir data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2` | **6/6 passed**, 0 errors, 0 warnings; approved v2 MP4s/gallery/metadata untouched (its validation_report.json timestamp refreshed) |
+| Six browser-UI workflows (`m94_six_workflows.py`) | **6/6 OK**: create, rename, data controls, timing/transition edits, live preview, boundary check, manual save, reload/reopen, export, in-modal playback to ended, download 200 |
+| Independent post-QA (`m94_post_qa.py`) | media **6/6**, data parity **6/6**, full-res preview↔export **18/18** points (MAD 1.36–1.98, luma corr ≥0.99924) |
+| Browser supplement (`m94_browser_supplement.py`) | exact scene boundary UI **6/6**, UI preview iframe↔scaled MP4 **18/18** (MAD 6.56–7.70) |
+| Browser feature QA (`m94_browser_features.py`, comp #27) | **49/49 checks pass**: seeking/playback/zoom/scrub, drag+Alt-key reorder, add/duplicate/remove, lock enforcement+persistence, timing/style edits, undo/redo, save/reopen, revision restore, autosave failure + local draft recovery, invalid config blocked with exact reason, refresh Cancel/Apply + stale warnings + manual preservation, dashboard rename/duplicate/resume |
+| Renderer error UI (separate server, invalid `M9_FFMPEG`) | actionable error + Retry rendered in modal; failed output folder kept with `error.txt`; unit tests cover concurrent render rejection, no overwrite, lock release |
+| New gallery playback (`m9_validate.playback_check`) | **6/6 videos played to ended**, 6 cards, 0 errors, no external URLs |
+
+M9.4 deliverables: new versioned gallery `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html` (media copies, posters, screenshots, parity sheets/frames, reports, validation_report.json, metadata.json); six UI-exported MP4s with original absolute paths in `docs\M9.4_REVIEW.md`. All six: 1080×1920, CFR 30 fps, H.264 High/yuv420p, CRF 19, faststart, no audio, exact decoded frames (714/750/750/696/702/702), duration within 1 frame, full decode clean, Chrome playback ended, data parity against fresh snapshot #5 bundle, copy reconciliation verified (only V01 manual headline). Render worker 42.8–46.6 s per video; full browser workflow 71.6–76.3 s each.
+
+M9.4 defects fixed during QA: redo stack ref timing; unlock+edit same-save lock flow; renderer worker ORM-in-Playwright event loop (progress reporter thread); auto-derived copy/manual tracking across controls/fixture/threshold changes (all six workflows re-exported); new-scene preview seek; scene row readability/safe-zone label; export summary sample times; short-video validation sampling. Details: `docs\M9.4_REVIEW.md`.
+
+## M9.3 final checks (historical)
 
 Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.0-M9.3 Video & Reels Studio.
 

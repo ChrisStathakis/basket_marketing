@@ -9,6 +9,7 @@ bytes directly into FFmpeg stdin and encoded to H.264/yuv420p/CFR/faststart.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -514,3 +515,234 @@ def render_video(scene: dict, stage_html: str, out_path: Path, *, ffmpeg: str | 
         "effective_render_fps": round(total_frames / render_seconds, 2) if render_seconds else None,
         "layout_initial": layout,
     }
+
+
+# ---------------------------------------------------------------------------
+# M9.4 editable composition rendering (same deterministic frame engine)
+# ---------------------------------------------------------------------------
+
+def composition_sample_frames(meta: dict) -> list[int]:
+    """Pick settled in-scene frames for preflight layout checks (not mid-transition)."""
+    fps = int(meta.get("fps", CANVAS["fps"]))
+    picks: set[int] = set()
+    for sc in meta.get("scenes") or []:
+        start, end = int(sc["start_frame"]), int(sc["end_frame"])
+        frames = max(1, end - start)
+        # Wait for intro text/tiles/footer fades to settle so transforms do not
+        # create false outside-safe reports, while still checking every scene.
+        settle_in = max(float(sc.get("transition_duration") or 0.0), 1.80)
+        in_frames = max(1, int(math.ceil(settle_in * fps)) + 2)
+        out_frames = max(1, int(math.ceil(float(sc.get("exit_duration") or 0.0) * fps)) + 2)
+        settled_start = min(end - 1, start + min(frames - 1, in_frames))
+        settled_end = max(start, end - 1 - min(frames - 1, out_frames))
+        mid = (settled_start + settled_end) // 2
+        for f in (settled_start, mid, settled_end):
+            picks.add(max(start, min(end - 1, int(f))))
+    return sorted(picks)
+
+
+def _composition_preflight(page, meta: dict, layout_js: str) -> dict:
+    """Check active-scene DOM layout, safe box, guides and network at settled frames."""
+    issues: list[dict] = []
+    checks: dict[str, dict] = {}
+    scene_by_id = {sc["id"]: sc for sc in meta.get("scenes") or []}
+    for frame in composition_sample_frames(meta):
+        state = page.evaluate("(f) => window.M9.renderFrame(f)", frame)
+        sid = state.get("scene_id")
+        sc = scene_by_id.get(sid) or {}
+        result = page.evaluate(layout_js)
+        checks[str(frame)] = {
+            "scene_id": sid, "scene_kind": state.get("scene_kind"), "label": sc.get("label"),
+            "issue_count": result.get("issue_count", 0), "guides": result.get("guides", 0),
+        }
+        for issue in result.get("issues") or []:
+            issues.append({"frame": frame, "scene_id": sid, "scene_kind": state.get("scene_kind"), "scene_label": sc.get("label"), **issue})
+        if result.get("guides"):
+            issues.append({"frame": frame, "scene_id": sid, "kind": "guides-present", "scene_label": sc.get("label")})
+    return {"checked_frames": sorted(int(k) for k in checks), "checks": checks, "issues": issues, "issue_count": len(issues)}
+
+
+def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | None = None, progress=None,
+                       crf: int = FFMPEG_CRF, frame_format: str = "jpeg", jpeg_quality: int = 96,
+                       layout_js: str | None = None) -> dict:
+    """Render a full M9.4 composition document with the shared frame clock.
+
+    The exact same HTML document (``doc``) is used by the preview iframe. A
+    bounded single Chromium page streams native frames into one FFmpeg process.
+    Preflight layout validation rejects clipped/unreadable scenes with an
+    actionable error before encoding.
+    """
+    from playwright.sync_api import sync_playwright
+
+    if layout_js is None:
+        from analytics.services.m9_studio_scenes import COMPOSITION_LAYOUT_JS
+        layout_js = COMPOSITION_LAYOUT_JS
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fps = int(meta.get("fps", CANVAS["fps"]))
+    width = int(meta.get("width", CANVAS["width"]))
+    height = int(meta.get("height", CANVAS["height"]))
+    total_frames = int(meta.get("total_frames") or 0)
+    if total_frames <= 0:
+        raise M9RenderError("Composition has no frames to render.")
+    duration = total_frames / float(fps)
+    ffmpeg = ffmpeg or ffmpeg_binary()
+    frame_format = "jpeg" if frame_format == "jpeg" else "png"
+    input_codec = "mjpeg" if frame_format == "jpeg" else "png"
+    cmd = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-f", "image2pipe", "-vcodec", input_codec, "-framerate", str(fps), "-i", "-",
+        "-vf", f"scale={width}:{height}:flags=lanczos:in_range=full:out_range=tv,format=yuv420p",
+        "-c:v", "libx264", "-preset", "medium", "-crf", str(int(crf)),
+        "-profile:v", "high", "-level", "4.2",
+        "-r", str(fps), "-fps_mode", "cfr",
+        "-g", str(fps * 2), "-keyint_min", str(fps),
+        "-an", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-movflags", "+faststart", "-frames:v", str(total_frames),
+        str(out_path),
+    ]
+    t_start = time.time()
+    t_render_start = time.time()
+    render_seconds = 0.0
+    encode_seconds = 0.0
+    preflight = None
+    proc = None
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=["--font-render-hinting=none"])
+        context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, color_scheme="dark")
+        page = context.new_page()
+        page.set_default_timeout(60000)
+        requests: list[str] = []
+        page.on("request", lambda req: requests.append(req.url[:160]))
+        page.set_content(doc, wait_until="load")
+        _wait_ready(page)
+        if progress:
+            progress("preflight", 0, total_frames)
+        preflight = _composition_preflight(page, meta, layout_js)
+        if requests:
+            preflight["issues"].append({"kind": "network-request", "urls": requests[:3]})
+            preflight["issue_count"] += 1
+        if preflight["issues"]:
+            first = preflight["issues"][0]
+            detail = first.get("kind", "layout issue")
+            scene_label = first.get("scene_label") or first.get("scene_id") or "scene"
+            text = f" ({first.get('text')!r})" if first.get("text") else ""
+            extra = f" at frame {first.get('frame')}" if first.get("frame") is not None else ""
+            context.close()
+            browser.close()
+            raise M9RenderError(
+                f"Preflight layout check failed in scene '{scene_label}'{extra}: {detail}{text}. "
+                "The video was not rendered. Shorten the copy, lower font sizes or raise the scene duration, then export again."
+            )
+        if progress:
+            progress("ready", 0, total_frames)
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        except OSError as exc:
+            context.close()
+            browser.close()
+            raise M9RenderError(
+                f"Could not start FFmpeg ({ffmpeg}): {exc}. Verify FFmpeg is installed with libx264 support or set M9_FFMPEG, then retry the export."
+            ) from exc
+        try:
+            for frame in range(total_frames):
+                page.evaluate("(f) => window.M9.renderFrame(f)", frame)
+                if frame_format == "jpeg":
+                    frame_bytes = page.screenshot(type="jpeg", quality=int(jpeg_quality), full_page=False)
+                else:
+                    frame_bytes = page.screenshot(type="png", full_page=False)
+                try:
+                    proc.stdin.write(frame_bytes)
+                except (BrokenPipeError, OSError) as exc:
+                    stderr_pipe = ""
+                    try:
+                        if proc.stderr:
+                            stderr_pipe = proc.stderr.read().decode("utf-8", "replace")[-1200:]
+                    except Exception:  # noqa: BLE001
+                        pass
+                    raise M9RenderError(
+                        f"FFmpeg stopped while encoding {out_path.name}: {stderr_pipe or exc}. Check that FFmpeg supports libx264 and that the output disk is writable, then retry the export."
+                    ) from exc
+                if progress and (frame % max(1, fps // 2) == 0 or frame == total_frames - 1):
+                    progress("frame", frame + 1, total_frames)
+            proc.stdin.close()
+            stderr = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
+            rc = proc.wait()
+        except Exception:
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+            except Exception:
+                pass
+            raise
+        finally:
+            context.close()
+            browser.close()
+        render_seconds = time.time() - t_render_start
+        if rc != 0:
+            raise M9RenderError(f"FFmpeg failed for {out_path.name} (exit {rc}): {stderr[-1200:]}. Check that FFmpeg is installed with libx264 support and that the output disk has free space, then retry.")
+    encode_seconds = time.time() - t_start - render_seconds
+    if not out_path.exists() or out_path.stat().st_size == 0:
+        raise M9RenderError(f"FFmpeg produced no output for {out_path}. Check the encoder log and retry.")
+    return {
+        "path": str(out_path), "frames": total_frames, "fps": fps, "duration": round(duration, 6),
+        "width": width, "height": height, "crf": int(crf), "frame_format": frame_format,
+        "jpeg_quality": int(jpeg_quality) if frame_format == "jpeg" else None,
+        "bytes": out_path.stat().st_size, "render_seconds": round(render_seconds, 3),
+        "finalize_seconds": round(encode_seconds, 3), "total_seconds": round(time.time() - t_start, 3),
+        "effective_render_fps": round(total_frames / render_seconds, 2) if render_seconds else None,
+        "preflight": {"checked_frames": preflight["checked_frames"], "issue_count": 0},
+    }
+
+
+def inspect_composition_with_browser(doc: str, meta: dict, frames: list[int] | None = None, *, check_layout: bool = True) -> dict:
+    """Browser QA helper for composition documents (used by tests and parity checks)."""
+    from playwright.sync_api import sync_playwright
+    from analytics.services.m9_studio_scenes import COMPOSITION_LAYOUT_JS
+
+    width = int(meta.get("width", CANVAS["width"]))
+    height = int(meta.get("height", CANVAS["height"]))
+    out: dict = {"frames": {}, "layout": {}, "requests": []}
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=["--font-render-hinting=none"])
+        context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, color_scheme="dark")
+        page = context.new_page()
+        page.set_default_timeout(60000)
+        page.on("request", lambda req: out["requests"].append(req.url[:160]))
+        page.set_content(doc, wait_until="load")
+        _wait_ready(page)
+        for frame in frames if frames is not None else composition_sample_frames(meta):
+            state = page.evaluate("(f) => window.M9.renderFrame(f)", frame)
+            text = page.evaluate("() => (document.querySelector('.m9c-scene.m9c-active .m9-safe')?.innerText || '').replace(/\\s+/g, ' ').trim()")
+            out["frames"][str(frame)] = {"state": state, "text": text}
+            if check_layout:
+                out["layout"][str(frame)] = page.evaluate(COMPOSITION_LAYOUT_JS)
+        context.close()
+        browser.close()
+    return out
+
+
+def render_composition_stills(doc: str, meta: dict, frames: list[int], out_dir: Path | None = None, prefix: str = "frame") -> dict[int, bytes]:
+    """Render deterministic still PNGs from a composition document at frame indices."""
+    from playwright.sync_api import sync_playwright
+
+    width = int(meta.get("width", CANVAS["width"]))
+    height = int(meta.get("height", CANVAS["height"]))
+    results: dict[int, bytes] = {}
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=["--font-render-hinting=none"])
+        context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, color_scheme="dark")
+        page = context.new_page()
+        page.set_default_timeout(60000)
+        page.set_content(doc, wait_until="load")
+        _wait_ready(page)
+        for frame in frames:
+            page.evaluate("(f) => window.M9.renderFrame(f)", int(frame))
+            png = page.screenshot(type="png", full_page=False)
+            results[int(frame)] = png
+            if out_dir is not None:
+                out_dir.mkdir(parents=True, exist_ok=True)
+                (out_dir / f"{prefix}_{int(frame):05d}.png").write_bytes(png)
+        context.close()
+        browser.close()
+    return results

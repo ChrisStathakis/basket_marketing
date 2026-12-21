@@ -1,0 +1,1513 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+/* M9.4 Video Studio: editable compositions, live deterministic preview,
+   frame-accurate timeline, explicit data refresh, revisions and bounded export.
+   Local only: no publishing, uploads, audio, external calls or M9.5 scope. */
+
+type Json = Record<string, any>
+
+const API = '/studio-api/v1/m9/studio'
+const COPY_LIMITS: Record<string, number> = { kicker: 48, headline: 92, subhead: 190, takeaway: 210, question: 170, footer_source: 140, footer_meta: 170 }
+const COPY_LABELS: Record<string, string> = { kicker: 'Kicker', headline: 'Headline / title', subhead: 'Subtitle / context', takeaway: 'Takeaway', question: 'Closing question', footer_source: 'Footer source line', footer_meta: 'Footer sample / units line' }
+
+function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T }
+function go(path: string) { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')) }
+function getCookie(name: string): string {
+  const value = document.cookie.split('; ').find((row) => row.startsWith(name + '='))
+  return value ? decodeURIComponent(value.split('=').slice(1).join('=')) : ''
+}
+async function getJSON<T>(path: string): Promise<T> {
+  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store' })
+  const text = await response.text()
+  let data: any = null
+  try { data = text ? JSON.parse(text) : null } catch { data = { error: text } }
+  if (!response.ok) throw new Error(data?.error || data?.message || `HTTP ${response.status}`)
+  return data as T
+}
+async function postRaw(path: string, payload?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
+  const response = await fetch(path, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload ?? {}),
+  })
+  const text = await response.text()
+  let data: any = null
+  try { data = text ? JSON.parse(text) : null } catch { data = { error: text } }
+  return { ok: response.ok, status: response.status, data }
+}
+function uid(prefix: string): string { return `${prefix}-${Math.random().toString(36).slice(2, 10)}` }
+function fmtClock(seconds: number): string {
+  const s = Math.max(0, Number(seconds) || 0)
+  const mins = Math.floor(s / 60)
+  const rest = s - mins * 60
+  return `${mins}:${rest.toFixed(2).padStart(5, '0')}`
+}
+function fmtWhen(value: string | null | undefined): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+function fpOf(d: { scenes: Json[]; controls: Json }): string { return JSON.stringify({ scenes: d.scenes, controls: d.controls }) }
+const KIND_OPTIONS = [['hook', 'Hook'], ['data', 'Data Story'], ['close', 'Takeaway & Question'], ['text', 'Text Card']] as const
+const EASING_OPTIONS = [['ease-out-cubic', 'Ease out cubic (default)'], ['ease-in-out-cubic', 'Ease in-out cubic'], ['ease-out-quint', 'Ease out quint'], ['ease-in-out-quad', 'Ease in-out quad'], ['linear', 'Linear']] as const
+const TRANSITION_OPTIONS = [['cut', 'Cut'], ['fade', 'Fade'], ['slide-left', 'Slide from right'], ['slide-right', 'Slide from left'], ['slide-up', 'Slide up'], ['zoom', 'Zoom settle']] as const
+const COLOR_FIELDS: Array<[string, string]> = [
+  ['bg_color', 'Background'], ['surface_color', 'Surface'], ['primary_color', 'Primary'], ['highlight_color', 'Highlight'],
+  ['secondary_color', 'Secondary'], ['text_color', 'Text'], ['muted_color', 'Muted'], ['grid_color', 'Grid'],
+]
+
+/* -------------------------------------------------------------------------- */
+/* Dashboard                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export function M9VideoDashboardPage() {
+  const [templates, setTemplates] = useState<any[]>([])
+  const [compositions, setCompositions] = useState<any[]>([])
+  const [galleryUrl, setGalleryUrl] = useState('/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState('')
+  const [newTemplate, setNewTemplate] = useState('V01')
+  const [newName, setNewName] = useState('')
+  const [renameId, setRenameId] = useState<number | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [last, setLast] = useState<{ id: number; name: string } | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('')
+    try {
+      const [tpl, comps] = await Promise.all([getJSON<any>(`${API}/templates/`), getJSON<any>(`${API}/compositions/`)])
+      setTemplates(tpl.templates || [])
+      if (tpl.approved_gallery_url) setGalleryUrl(tpl.approved_gallery_url)
+      setCompositions(comps.compositions || [])
+    } catch (e: any) { setError(String(e?.message || e)) } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => {
+    void load()
+    try {
+      const raw = localStorage.getItem('m9studio:last')
+      if (raw) setLast(JSON.parse(raw))
+    } catch { /* ignore */ }
+  }, [load])
+
+  async function createComposition(templateKey: string, explicitName?: string) {
+    setBusy(`new-${templateKey}`); setError(''); setNotice('')
+    try {
+      const payload: Json = { template_key: templateKey }
+      const name = explicitName ?? (newTemplate === templateKey ? newName.trim() : '')
+      if (name) payload.name = name
+      const res = await postRaw(`${API}/compositions/`, payload)
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      const c = res.data.composition
+      try { localStorage.setItem('m9studio:last', JSON.stringify({ id: c.id, name: c.name })) } catch { /* ignore */ }
+      go(res.data.editor_url || `/video/${c.id}`)
+    } catch (e: any) { setError(String(e?.message || e)) } finally { setBusy('') }
+  }
+
+  async function renameComposition(id: number) {
+    const name = renameValue.trim()
+    if (!name) { setError('A composition name is required.'); return }
+    setBusy(`rename-${id}`); setError(''); setNotice('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/rename/`, { name })
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      setCompositions((prev) => prev.map((c) => c.id === id ? res.data.composition : c))
+      setRenameId(null); setNotice(`Renamed to “${name}”.`)
+    } catch (e: any) { setError(String(e?.message || e)) } finally { setBusy('') }
+  }
+
+  async function duplicateComposition(id: number) {
+    setBusy(`dup-${id}`); setError(''); setNotice('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/duplicate/`, {})
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      const c = res.data.composition
+      setCompositions((prev) => [c, ...prev])
+      if (!renameId) {
+        // keep the user on the dashboard and surface the new duplicate in the list
+        setRenameId(c.id); setRenameValue(c.name)
+      }
+      setNotice(`Duplicated as #${c.id} “${c.name}”.`)
+    } catch (e: any) { setError(String(e?.message || e)) } finally { setBusy('') }
+  }
+
+  const lastExists = useMemo(() => last && compositions.some((c) => c.id === last.id), [last, compositions])
+  const lastComp = useMemo(() => last ? compositions.find((c) => c.id === last.id) : null, [last, compositions])
+
+  return (
+    <div data-testid="video-dashboard">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">M9.4 Video Studio · Timeline Editor</div>
+          <h1>Video Studio &amp; Timeline Editor</h1>
+          <p>Editable vertical compositions for the six approved Wednesday and Sunday formats. Pin the validated snapshot, edit scenes and timing, preview the deterministic frame engine, refresh data explicitly, and export silent 1080×1920 H.264 MP4s locally. No publishing, audio or render queue.</p>
+        </div>
+        <div className="page-action">
+          <a className="button" href={galleryUrl} target="_blank" rel="noreferrer" data-testid="approved-gallery-link">Open approved M9.3 v2 gallery ↗</a>
+        </div>
+      </div>
+
+      {error && <div className="warning-stack"><div className="warning error" data-testid="dashboard-error">{error}</div></div>}
+      {notice && <div className="warning-stack"><div className="warning" data-testid="dashboard-notice">{notice}</div></div>}
+
+      <div className="panel m9v-new-panel">
+        <div className="panel-head"><h2>New editable composition</h2><span>Pinned snapshot · no external calls</span></div>
+        <div className="m9v-new-row">
+          <label>Template
+            <select value={newTemplate} onChange={(e) => setNewTemplate(e.target.value)} data-testid="new-template-select">
+              {templates.map((t) => <option key={t.key} value={t.key}>{t.key} · {t.short_title} ({t.series})</option>)}
+            </select>
+          </label>
+          <label className="m9v-grow">Name (optional)
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Wednesday preview — 22 Dec" maxLength={240} data-testid="new-name-input" />
+          </label>
+          <button className="button primary" onClick={() => void createComposition(newTemplate, newName.trim() || undefined)} disabled={busy === `new-${newTemplate}` || !templates.length} data-testid="create-composition" style={{ alignSelf: 'flex-end' }}>
+            {busy === `new-${newTemplate}` ? 'Creating…' : 'Create composition'}
+          </button>
+        </div>
+        {last && lastExists && lastComp && (
+          <div className="m9v-resume-row">
+            <span className="muted small">Last opened: <b>{lastComp.name}</b> · {lastComp.template_key} · saved {fmtWhen(lastComp.updated_at)}</span>
+            <a className="button" href={`/video/${lastComp.id}`} onClick={(e) => { e.preventDefault(); go(`/video/${lastComp.id}`) }} data-testid="resume-last">Resume editing #{lastComp.id} →</a>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head"><h2>My video compositions</h2><span>{compositions.length} saved locally</span></div>
+        {loading ? <div className="state-card">Loading compositions…</div> : compositions.length === 0 ? (
+          <div className="state-card" data-testid="compositions-empty"><strong>No editable video compositions yet.</strong>Use “New editable composition” or start from one of the six approved templates below. Compositions are saved in the local Studio database and pinned to the validated snapshot.</div>
+        ) : (
+          <div className="m9v-comp-list" data-testid="compositions-list">
+            {compositions.map((c) => (
+              <div className="m9v-comp-row" key={c.id} data-testid={`composition-row-${c.id}`}>
+                <div className="m9v-comp-badge">{c.template_key}</div>
+                <div className="m9v-comp-main">
+                  {renameId === c.id ? (
+                    <div className="m9v-inline-form">
+                      <input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} maxLength={240} autoFocus data-testid={`rename-input-${c.id}`} aria-label="Composition name" />
+                      <button className="button primary" onClick={() => void renameComposition(c.id)} disabled={busy === `rename-${c.id}`} data-testid={`rename-save-${c.id}`}>Save name</button>
+                      <button className="button" onClick={() => setRenameId(null)}>Cancel</button>
+                    </div>
+                  ) : (
+                    <strong>{c.name}</strong>
+                  )}
+                  <div className="m9v-comp-meta">
+                    <span>{c.template?.short_title || c.template_key}</span>
+                    <span>{c.duration?.toFixed?.(2) ?? c.duration}s · {c.total_frames} frames · {c.scenes?.length} scenes</span>
+                    <span>Snapshot #{c.snapshot_meta?.snapshot_id || c.snapshot_id || '—'} · {c.snapshot_meta?.data_date || 'date TBC'}</span>
+                    <span>Updated {fmtWhen(c.updated_at)}</span>
+                    {c.claims_stale && <span className="m9v-chip warn">Stale claims: {c.stale_warnings?.length || 0}</span>}
+                    {c.latest_render && <span className={`m9v-chip ${c.latest_render.status === 'completed' ? 'ok' : 'warn'}`}>Latest MP4: {c.latest_render.status}</span>}
+                  </div>
+                </div>
+                <div className="m9v-comp-actions">
+                  <a className="button primary" href={`/video/${c.id}`} onClick={(e) => { e.preventDefault(); go(`/video/${c.id}`) }} data-testid={`open-composition-${c.id}`}>Open</a>
+                  <button className="button" onClick={() => { setRenameId(c.id); setRenameValue(c.name) }} data-testid={`rename-composition-${c.id}`}>Rename</button>
+                  <button className="button" onClick={() => void duplicateComposition(c.id)} disabled={busy === `dup-${c.id}`} data-testid={`duplicate-composition-${c.id}`}>{busy === `dup-${c.id}` ? 'Duplicating…' : 'Duplicate'}</button>
+                  {c.latest_render?.status === 'completed' && <a className="button" href={c.latest_render.mp4_url} target="_blank" rel="noreferrer">Latest MP4 ↗</a>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head"><h2>Approved M9.3 v2 examples — retained for comparison</h2><span>Six approved compositions · untouched exports</span></div>
+        <p className="muted small" style={{ marginTop: -6, marginBottom: 14 }}>The approved v2 MP4s remain untouched under <code>data/exports/m9/prototypes/M9_2026-12-21_prototypes_v2/</code>. Each editable template below mirrors its approved visual direction and is pinned to the current validated snapshot on creation. Open the approved MP4 or storyboard to compare against your edits.</p>
+        {loading ? <div className="state-card">Loading templates…</div> : (
+          <div className="m9v-template-grid">
+            {templates.map((t) => (
+              <article className={`m9v-template-card ${t.series}`} key={t.key} data-testid={`template-card-${t.key}`}>
+                <a href={t.approved_example.thumbnail_url} target="_blank" rel="noreferrer" className="m9v-template-thumb">
+                  <img src={t.approved_example.thumbnail_url} alt={`${t.key} approved thumbnail`} loading="lazy" />
+                </a>
+                <div className="m9v-template-body">
+                  <div className="m9v-template-head"><span className={`m9v-series-tag ${t.series}`}>{t.series === 'wednesday' ? 'WEDNESDAY · STAT DROP' : 'SUNDAY · MATCHUP WATCH'}</span><b>{t.key}</b></div>
+                  <h3>{t.title}</h3>
+                  <div className="m9v-workflow">{t.workflow}</div>
+                  <p>{t.description}</p>
+                  <div className="m9v-template-actions">
+                    <button className="button primary" onClick={() => void createComposition(t.key)} disabled={busy === `new-${t.key}`} data-testid={`new-${t.key}`}>{busy === `new-${t.key}` ? 'Creating…' : 'Start editable composition'}</button>
+                    <a className="button" href={t.approved_example.mp4_url} target="_blank" rel="noreferrer">Approved MP4 ↗</a>
+                    <a className="button" href={t.approved_example.storyboard_url} target="_blank" rel="noreferrer">Storyboard ↗</a>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Editor                                                                     */
+/* -------------------------------------------------------------------------- */
+
+type PanelTab = 'copy' | 'data' | 'timing' | 'style' | 'history'
+
+export function M9VideoEditorPage({ id }: { id: number }) {
+  const [comp, setComp] = useState<any>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [draft, setDraftState] = useState<{ scenes: any[]; controls: Json }>({ scenes: [], controls: {} })
+  const draftRef = useRef<{ scenes: any[]; controls: Json }>({ scenes: [], controls: {} })
+  const [savedFp, setSavedFp] = useState('')
+  const savedFpRef = useRef('')
+  const [undoStack, setUndoStack] = useState<Array<{ scenes: any[]; controls: Json }>>([])
+  const [redoStack, setRedoStack] = useState<Array<{ scenes: any[]; controls: Json }>>([])
+  const [selectedSceneId, setSelectedSceneId] = useState('')
+  const [panelTab, setPanelTab] = useState<PanelTab>('copy')
+  const [timeline, setTimeline] = useState<any>({ fps: 30, total_frames: 0, duration: 0, scenes: [] })
+  const [playhead, setPlayhead] = useState(0)
+  const playheadRef = useRef(0)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [playbackMode, setPlaybackMode] = useState<'video' | 'scene'>('video')
+  const [zoom, setZoom] = useState(60)
+  const [safeZone, setSafeZone] = useState(true)
+  const [docHtml, setDocHtml] = useState('')
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const [iframeReady, setIframeReady] = useState(false)
+  const [previewError, setPreviewError] = useState<{ message: string; code?: string; field?: string } | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const previewSeqRef = useRef(0)
+  const [manualFieldsMap, setManualFieldsMap] = useState<Record<string, string[]>>({})
+  const [controlOptions, setControlOptions] = useState<Json>({})
+  const [sceneDefaults, setSceneDefaults] = useState<Json | null>(null)
+  const [revisions, setRevisions] = useState<any[]>([])
+  const [renders, setRenders] = useState<any[]>([])
+  const [latestRender, setLatestRender] = useState<any | null>(null)
+  const [activeRender, setActiveRender] = useState<any | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [autosaveError, setAutosaveError] = useState('')
+  const [banner, setBanner] = useState('')
+  const [statusLine, setStatusLine] = useState('')
+  const [recovery, setRecovery] = useState<{ scenes: any[]; controls: Json; savedAt?: number } | null>(null)
+  const [refreshOpen, setRefreshOpen] = useState(false)
+  const [refreshLoading, setRefreshLoading] = useState(false)
+  const [refreshApplying, setRefreshApplying] = useState(false)
+  const [refreshDiff, setRefreshDiff] = useState<any | null>(null)
+  const [refreshError, setRefreshError] = useState('')
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
+  const [restoringId, setRestoringId] = useState<number | null>(null)
+  const [dragSceneId, setDragSceneId] = useState<string | null>(null)
+  const timelineInnerRef = useRef<HTMLDivElement | null>(null)
+  const timelineScrollRef = useRef<HTMLDivElement | null>(null)
+  const previewIframeRef = useRef<HTMLIFrameElement | null>(null)
+  const pendingSelectSceneRef = useRef<string>('')
+
+  const setDraftDirect = useCallback((next: { scenes: any[]; controls: Json }) => {
+    draftRef.current = next
+    setDraftState(next)
+  }, [])
+  const markSaved = useCallback((fp: string) => {
+    savedFpRef.current = fp
+    setSavedFp(fp)
+  }, [])
+  const setPlay = useCallback((frame: number) => {
+    playheadRef.current = frame
+    setPlayhead(frame)
+  }, [])
+  const dirty = loaded && fpOf(draft) !== savedFp
+  const dirtyRef = useRef(false)
+  dirtyRef.current = dirty
+
+  const selectedScene = useMemo(() => draft.scenes.find((s) => s.id === selectedSceneId) || null, [draft.scenes, selectedSceneId])
+  const selectedMeta = useMemo(() => (timeline.scenes || []).find((s: any) => s.id === selectedSceneId) || null, [timeline, selectedSceneId])
+  const totalFrames = timeline.total_frames || comp?.total_frames || 0
+
+  /* ---- load ---- */
+  useEffect(() => {
+    let alive = true
+    setLoaded(false); setLoadError(''); setComp(null); setPreviewError(null); setBanner(''); setStatusLine('')
+    ;(async () => {
+      try {
+        const data = await getJSON<any>(`${API}/compositions/${id}/`)
+        if (!alive) return
+        const c = data.composition
+        const d = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
+        setComp(c)
+        setDraftDirect(d)
+        markSaved(fpOf(d))
+        setUndoStack([]); setRedoStack([])
+        setTimeline(c.timeline || { fps: 30, total_frames: 0, duration: 0, scenes: [] })
+        const settings = c.editor_settings || {}
+        setZoom(Math.max(24, Math.min(180, Number(settings.zoom) || 60)))
+        setPlaybackMode(settings.playback_mode === 'scene' ? 'scene' : 'video')
+        setSafeZone(settings.safe_zone === undefined ? true : Boolean(settings.safe_zone))
+        const validSelected = (c.scenes || []).find((s: any) => s.id === settings.selected_scene_id)?.id || c.scenes?.[0]?.id || ''
+        setSelectedSceneId(validSelected)
+        const selMeta = (c.timeline?.scenes || []).find((s: any) => s.id === validSelected)
+        setPlay(Math.min(c.timeline?.total_frames ? c.timeline.total_frames - 1 : 0, selMeta ? selMeta.start_frame + Math.min(60, Math.max(0, selMeta.frames - 1)) : 0))
+        setControlOptions(c.control_options || {})
+        setSceneDefaults(c.scene_defaults || null)
+        setRevisions(c.revisions || [])
+        setRenders(c.renders || [])
+        setLatestRender(c.latest_render || null)
+        const running = (c.renders || []).find((r: any) => r.status === 'rendering')
+        if (running) { setActiveRender(running); setExportOpen(true) } else setActiveRender(null)
+        setDocHtml(''); setIframeReady(false)
+        setRecovery(null)
+        try {
+          localStorage.setItem('m9studio:last', JSON.stringify({ id: c.id, name: c.name }))
+          const raw = localStorage.getItem(`m9studio:draft:${id}`)
+          if (raw) {
+            const rec = JSON.parse(raw)
+            if (rec && Array.isArray(rec.scenes) && rec.controls && fpOf({ scenes: rec.scenes, controls: rec.controls }) !== fpOf(d)) {
+              setRecovery({ scenes: rec.scenes, controls: rec.controls, savedAt: rec.savedAt })
+            } else {
+              localStorage.removeItem(`m9studio:draft:${id}`)
+            }
+          }
+        } catch { /* localStorage unavailable */ }
+        setLoaded(true)
+      } catch (e: any) {
+        if (alive) setLoadError(String(e?.message || e))
+      }
+    })()
+    return () => { alive = false }
+  }, [id, markSaved, setDraftDirect, setPlay])
+
+  /* ---- draft mutations + undo/redo ---- */
+  const applyDraft = useCallback((mutator: (prev: { scenes: any[]; controls: Json }) => { scenes: any[]; controls: Json }, recordHistory = true) => {
+    const prev = draftRef.current
+    const next = mutator(clone(prev))
+    if (JSON.stringify(prev) === JSON.stringify(next)) return
+    if (recordHistory) {
+      setUndoStack((u) => [...u.slice(-59), clone(prev)])
+      setRedoStack([])
+    }
+    if (recordHistory) setBanner('')
+    draftRef.current = next
+    setDraftState(next)
+  }, [])
+
+  const undo = useCallback(() => {
+    if (!undoStack.length) return
+    const prev = undoStack[undoStack.length - 1]
+    const current = clone(draftRef.current)
+    setUndoStack((u) => u.slice(0, -1))
+    setRedoStack((r) => [current, ...r.slice(0, 59)])
+    draftRef.current = prev; setDraftState(prev)
+    setStatusLine('Undid last edit.')
+  }, [undoStack])
+
+  const redo = useCallback(() => {
+    if (!redoStack.length) return
+    const next = redoStack[0]
+    const current = clone(draftRef.current)
+    setRedoStack((r) => r.slice(1))
+    setUndoStack((u) => [...u.slice(-59), current])
+    draftRef.current = next; setDraftState(next)
+    setStatusLine('Redid edit.')
+  }, [redoStack])
+
+  function editorSettingsPayload(overrides: Json = {}) {
+    return { zoom, playback_mode: playbackMode, safe_zone: safeZone, selected_scene_id: selectedSceneId, ...overrides }
+  }
+
+  /* ---- preview document (same deterministic document used by export) ---- */
+  useEffect(() => {
+    if (!loaded) return
+    const seq = ++previewSeqRef.current
+    const timer = window.setTimeout(async () => {
+      setPreviewLoading(true)
+      const res = await postRaw(`${API}/compositions/${id}/preview/`, { scenes: draft.scenes, controls: draft.controls, track_manual_fields: true })
+      if (seq !== previewSeqRef.current) return
+      if (res.ok && res.data?.ok) {
+        setPreviewError(null)
+        setManualFieldsMap(res.data.manual_fields || {})
+        if (res.data.scene_defaults) setSceneDefaults(res.data.scene_defaults)
+        if (res.data.control_options) setControlOptions(res.data.control_options)
+        // Merge server-reconciled auto-derived copy (e.g. after a fixture/threshold
+        // control change) into the local draft without touching manual text edits.
+        const currentDraft = draftRef.current
+        const merged = { scenes: clone(res.data.scenes || currentDraft.scenes), controls: clone(res.data.controls || currentDraft.controls) }
+        if (fpOf(merged) !== fpOf(currentDraft)) {
+          draftRef.current = merged
+          setDraftState(merged)
+        }
+        setIframeReady(false)
+        setDocHtml(res.data.html)
+        setTimeline(res.data.meta)
+        const maxFrame = Math.max(0, (res.data.meta?.total_frames || 1) - 1)
+        const pending = pendingSelectSceneRef.current
+        if (pending) {
+          pendingSelectSceneRef.current = ''
+          const pm = (res.data.meta?.scenes || []).find((s: any) => s.id === pending)
+          if (pm) setPlay(Math.min(pm.end_frame - 1, pm.start_frame + Math.min(60, Math.max(0, pm.frames - 1))))
+          else if (playheadRef.current > maxFrame) setPlay(maxFrame)
+        } else if (playheadRef.current > maxFrame) {
+          setPlay(maxFrame)
+        }
+      } else {
+        setPreviewError({ message: res.data?.error || `Preview failed (HTTP ${res.status})`, code: res.data?.code, field: res.data?.field })
+        setIsPlaying(false)
+      }
+      setPreviewLoading(false)
+    }, 260)
+    return () => window.clearTimeout(timer)
+  }, [draft, loaded, id, setPlay])
+
+  /* ---- send frame commands to preview iframe ---- */
+  useEffect(() => { setIframeReady(false) }, [docHtml])
+  useEffect(() => {
+    if (!iframeReady || !docHtml) return
+    const win = previewIframeRef.current?.contentWindow
+    if (win) win.postMessage({ type: 'm9-frame', frame: playhead }, '*')
+  }, [playhead, iframeReady, docHtml])
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data || {}
+      if (data.type === 'm9-ready') setIframeReady(true)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  /* ---- local recovery + debounced server autosave ---- */
+  async function doAutosave() {
+    if (savingRef.current) return
+    const sent = clone(draftRef.current)
+    const sentFp = fpOf(sent)
+    savingRef.current = true
+    setAutosaveState('saving'); setAutosaveError('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/autosave/`, { scenes: sent.scenes, controls: sent.controls, track_manual_fields: true, editor_settings: editorSettingsPayload() })
+      if (res.ok && res.data?.ok) {
+        const c = res.data.composition
+        setComp(c)
+        setRevisions(c.revisions || [])
+        setRenders(c.renders || [])
+        setLatestRender(c.latest_render || null)
+        setControlOptions(c.control_options || {})
+        setSceneDefaults(c.scene_defaults || null)
+        markSaved(sentFp)
+        if (fpOf(draftRef.current) === sentFp) {
+          try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
+          setAutosaveState('saved')
+        } else {
+          setAutosaveState('idle')
+        }
+        setStatusLine(`Autosaved ${fmtWhen(res.data.saved_at)}`)
+      } else {
+        const msg = res.data?.error || `Autosave failed (HTTP ${res.status})`
+        setAutosaveState('error'); setAutosaveError(msg)
+      }
+    } catch (e: any) {
+      setAutosaveState('error'); setAutosaveError(String(e?.message || e))
+    } finally { savingRef.current = false }
+  }
+
+  useEffect(() => {
+    if (!loaded) return
+    const fp = fpOf(draft)
+    if (fp === savedFp) return
+    try { localStorage.setItem(`m9studio:draft:${id}`, JSON.stringify({ scenes: draft.scenes, controls: draft.controls, savedAt: Date.now() })) } catch { /* ignore */ }
+    if (previewError) return
+    const timer = window.setTimeout(() => { void doAutosave() }, 1700)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, savedFp, loaded, id, previewError])
+
+  function recoverLocalDraft() {
+    if (!recovery) return
+    const prev = clone(draftRef.current)
+    setUndoStack((u) => [...u.slice(-59), prev]); setRedoStack([])
+    setDraftDirect({ scenes: clone(recovery.scenes), controls: clone(recovery.controls) })
+    setRecovery(null)
+    setBanner('')
+    setStatusLine('Recovered unsaved local draft. It will autosave to the server shortly.')
+  }
+  function discardLocalDraft() {
+    try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
+    setRecovery(null)
+    setBanner('')
+  }
+
+  /* ---- manual save / restore / refresh / rename ---- */
+  async function handleSave(note = 'Manual save'): Promise<boolean> {
+    if (!loaded || savingRef.current) return false
+    if (previewError) {
+      setBanner(`Cannot save while the composition has a configuration error: ${previewError.message}`)
+      return false
+    }
+    savingRef.current = true; setSaving(true); setBanner('')
+    const sent = clone(draftRef.current)
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/save/`, { scenes: sent.scenes, controls: sent.controls, track_manual_fields: true, editor_settings: editorSettingsPayload(), note })
+      if (res.ok && res.data?.ok) {
+        const c = res.data.composition
+        const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
+        setComp(c)
+        setDraftDirect(nd); markSaved(fpOf(nd))
+        setRevisions(c.revisions || []); setRenders(c.renders || []); setLatestRender(c.latest_render || null)
+        setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
+        setAutosaveError(''); setAutosaveState('saved')
+        try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
+        setStatusLine(`Saved ${fmtWhen(res.data.saved_at)}`)
+        return true
+      }
+      const msg = res.data?.error || `Save failed (HTTP ${res.status})`
+      setBanner(msg); setAutosaveError(msg); setAutosaveState('error')
+      return false
+    } catch (e: any) {
+      const msg = String(e?.message || e)
+      setBanner(msg); setAutosaveError(msg); setAutosaveState('error')
+      return false
+    } finally { savingRef.current = false; setSaving(false) }
+  }
+
+  async function restoreRevision(revId: number) {
+    setRestoringId(revId); setBanner(''); setStatusLine('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/revisions/${revId}/restore/`, {})
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      const c = res.data.composition
+      const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
+      setComp(c); setDraftDirect(nd); markSaved(fpOf(nd))
+      setUndoStack([]); setRedoStack([]); setRevisions(c.revisions || []); setRenders(c.renders || [])
+      setLatestRender(c.latest_render || null); setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
+      setManualFieldsMap({}); setRecovery(null)
+      try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
+      const first = (c.timeline?.scenes || [])[0]
+      const sel = first?.id || ''
+      setSelectedSceneId(sel); setPlay(first ? Math.min(first.start_frame + Math.min(60, Math.max(0, first.frames - 1)), Math.max(0, (c.timeline?.total_frames || 1) - 1)) : 0)
+      setPlayhead(0); playheadRef.current = 0
+      setStatusLine(`Restored revision #${revId}; current state saved as a new revision.`)
+    } catch (e: any) { setBanner(String(e?.message || e)) } finally { setRestoringId(null) }
+  }
+
+  async function openRefresh() {
+    setRefreshOpen(true); setRefreshLoading(true); setRefreshError(''); setRefreshDiff(null)
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/refresh/diff/`, {})
+      if (res.ok && res.data?.ok) setRefreshDiff(res.data)
+      else setRefreshError(res.data?.error || `HTTP ${res.status}`)
+    } catch (e: any) { setRefreshError(String(e?.message || e)) } finally { setRefreshLoading(false) }
+  }
+
+  async function applyRefresh() {
+    if (!refreshDiff) return
+    setRefreshApplying(true); setRefreshError('')
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/refresh/apply/`, { expected_fingerprint: refreshDiff.after_fingerprint })
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      const c = res.data.composition
+      const nd = { scenes: clone(c.scenes || []), controls: clone(c.controls || {}) }
+      setComp(c); setDraftDirect(nd); markSaved(fpOf(nd)); setUndoStack([]); setRedoStack([])
+      setRevisions(c.revisions || []); setRenders(c.renders || []); setLatestRender(c.latest_render || null)
+      setControlOptions(c.control_options || {}); setSceneDefaults(c.scene_defaults || null)
+      setManualFieldsMap({}); setRecovery(null)
+      try { localStorage.removeItem(`m9studio:draft:${id}`) } catch { /* ignore */ }
+      setRefreshOpen(false); setRefreshDiff(null)
+      setStatusLine(res.data.message || 'Data refreshed.')
+    } catch (e: any) { setRefreshError(String(e?.message || e)) } finally { setRefreshApplying(false) }
+  }
+
+  async function renameComposition() {
+    const name = renameValue.trim()
+    if (!name) { setBanner('A composition name is required.'); return }
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/rename/`, { name })
+      if (!res.ok || !res.data?.ok) throw new Error(res.data?.error || `HTTP ${res.status}`)
+      const c = res.data.composition
+      setComp(c); setRevisions(c.revisions || []); setRenameOpen(false)
+      try { localStorage.setItem('m9studio:last', JSON.stringify({ id: c.id, name: c.name })) } catch { /* ignore */ }
+      setStatusLine(`Renamed to “${c.name}”.`)
+    } catch (e: any) { setBanner(String(e?.message || e)) }
+  }
+
+  /* ---- export ---- */
+  async function startExport() {
+    setExportError(''); setBanner('')
+    if (previewError) { setExportError(`Fix the configuration error before exporting: ${previewError.message}`); return }
+    const saved = await handleSave('Saved automatically before export')
+    if (!saved) { setExportError('Export needs a valid saved composition. Fix the save error shown above and try again.'); return }
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/export/`, {})
+      if (res.ok && res.data?.render) {
+        const r = res.data.render
+        setActiveRender(r)
+        setRenders((prev) => [r, ...prev.filter((x) => x.id !== r.id)])
+        setStatusLine(`Export started: ${r.sequence_id}`)
+      } else {
+        setExportError(res.data?.error || `Export failed (HTTP ${res.status})`)
+      }
+    } catch (e: any) { setExportError(String(e?.message || e)) }
+  }
+
+  function openExportModal() {
+    setExportOpen(true)
+    if (!activeRender) void startExport()
+  }
+
+  const activeRenderId = activeRender?.id
+  const activeRenderStatus = activeRender?.status
+  useEffect(() => {
+    if (!activeRenderId || activeRenderStatus !== 'rendering') return
+    let cancelled = false
+    let timer = 0
+    const poll = async () => {
+      try {
+        const res = await getJSON<any>(`${API}/compositions/${id}/renders/${activeRenderId}/`)
+        if (cancelled) return
+        const r = res.render
+        setActiveRender(r)
+        setRenders((prev) => prev.map((x) => x.id === r.id ? r : x))
+        if (r.status === 'rendering') {
+          timer = window.setTimeout(poll, 650)
+        } else if (r.status === 'completed') {
+          setLatestRender(r)
+          setStatusLine(`Export completed: ${r.frames} frames, ${Number(r.duration).toFixed(2)}s, ${(Number(r.bytes) / 1048576).toFixed(2)} MiB.`)
+          try {
+            const detail = await getJSON<any>(`${API}/compositions/${id}/`)
+            if (!cancelled) {
+              setComp(detail.composition)
+              setRenders(detail.composition.renders || [])
+              setRevisions(detail.composition.revisions || [])
+              setLatestRender(detail.composition.latest_render || r)
+            }
+          } catch { /* keep current metadata */ }
+        } else if (r.status === 'failed') {
+          setStatusLine('Export failed. See the export panel for the actionable error.')
+        }
+      } catch {
+        if (!cancelled) timer = window.setTimeout(poll, 1500)
+      }
+    }
+    timer = window.setTimeout(poll, 450)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [activeRenderId, activeRenderStatus, id])
+
+  /* ---- timeline / transport ---- */
+  const timelineMeta = timeline?.scenes?.length ? timeline : (comp?.timeline || { fps: 30, total_frames: 0, duration: 0, scenes: [] })
+  const total = timelineMeta.total_frames || 0
+  const ppf = zoom / 30
+
+  const userSeek = useCallback((frame: number) => {
+    setIsPlaying(false)
+    const clamped = Math.max(0, Math.min(Math.max(0, total - 1), Math.round(Number(frame) || 0)))
+    playheadRef.current = clamped; setPlayhead(clamped)
+  }, [total])
+
+  function seekWithoutPause(frame: number) {
+    playheadRef.current = frame; setPlayhead(frame)
+  }
+
+  function selectScene(sceneId: string, seekToScene = true) {
+    setSelectedSceneId(sceneId)
+    if (!seekToScene) return
+    const meta = (timelineMeta.scenes || []).find((s: any) => s.id === sceneId)
+    if (meta) {
+      const target = Math.min(meta.end_frame - 1, meta.start_frame + Math.min(60, Math.max(0, meta.frames - 1)))
+      userSeek(target)
+    }
+  }
+
+  function togglePlay() {
+    if (!total) return
+    setIsPlaying((p) => {
+      const next = !p
+      if (next) {
+        const sel = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
+        const end = playbackMode === 'scene' && sel ? sel.end_frame - 1 : total - 1
+        if (playheadRef.current >= end || (playbackMode === 'scene' && sel && playheadRef.current < sel.start_frame)) {
+          const start = playbackMode === 'scene' && sel ? sel.start_frame : 0
+          playheadRef.current = start; setPlayhead(start)
+        }
+      }
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!isPlaying) return
+    let raf = 0
+    const sel = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
+    const end = playbackMode === 'scene' && sel ? sel.end_frame - 1 : total - 1
+    const startFrame = playheadRef.current
+    if (startFrame >= end) { setIsPlaying(false); return }
+    const started = performance.now()
+    const tick = (now: number) => {
+      const frame = Math.min(end, startFrame + Math.floor(((now - started) / 1000) * 30))
+      if (frame !== playheadRef.current) { playheadRef.current = frame; setPlayhead(frame) }
+      if (frame >= end) { setIsPlaying(false); return }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, playbackMode, selectedSceneId, timelineMeta])
+
+  function seekFromClientX(clientX: number) {
+    const el = timelineInnerRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const frame = Math.round((clientX - rect.left) / ppf)
+    userSeek(frame)
+  }
+
+  /* ---- scene ops ---- */
+  function updateCopy(field: string, value: string) {
+    applyDraft((prev) => {
+      const sc = prev.scenes.find((s) => s.id === selectedSceneId)
+      if (!sc || sc.locked) return prev
+      sc.copy[field] = value
+      sc.manual_fields = Array.from(new Set([...(sc.manual_fields || []), field]))
+      return prev
+    })
+  }
+  function updateSceneField(mutator: (scene: any) => void, opts: { allowLocked?: boolean } = {}) {
+    applyDraft((prev) => {
+      const sc = prev.scenes.find((s) => s.id === selectedSceneId)
+      if (!sc) return prev
+      if (sc.locked && !opts.allowLocked) return prev
+      mutator(sc)
+      return prev
+    })
+  }
+  function updateTiming(field: string, value: any) {
+    updateSceneField((sc) => { sc.timing[field] = value })
+  }
+  function updateTransition(field: string, value: any) {
+    updateSceneField((sc) => {
+      sc[field] = value
+      if (field === 'transition' && value === 'cut') sc.transition_duration = 0
+      if (field === 'transition' && value !== 'cut' && !(sc.transition_duration > 0)) sc.transition_duration = 0.4
+      if (field === 'exit' && value === 'cut') sc.exit_duration = 0
+      if (field === 'exit' && value !== 'cut' && !(sc.exit_duration > 0)) sc.exit_duration = 0.3
+    })
+  }
+  function updateStyle(field: string, value: any) {
+    updateSceneField((sc) => { sc.style[field] = value })
+  }
+  function updateControl(key: string, value: any) {
+    applyDraft((prev) => { prev.controls[key] = value; return prev })
+  }
+  function toggleLock(sceneId: string) {
+    applyDraft((prev) => {
+      const sc = prev.scenes.find((s) => s.id === sceneId)
+      if (sc) sc.locked = !sc.locked
+      return prev
+    })
+  }
+  function addScene(kind: string) {
+    const defaults = sceneDefaults || comp?.scene_defaults
+    if (!defaults || !defaults[kind]) { setBanner('Scene defaults are not available yet. Wait for the preview to load and try again.'); return }
+    const sc = clone(defaults[kind])
+    sc.id = uid(`sc-${kind}`)
+    sc.locked = false
+    const base = String(sc.label || kind).replace(/\s+\d+$/, '')
+    let label = base
+    let n = 2
+    while (draftRef.current.scenes.some((s) => s.label === label)) { label = `${base} ${n}`; n += 1 }
+    sc.label = label
+    applyDraft((prev) => { prev.scenes.push(sc); return prev })
+    pendingSelectSceneRef.current = sc.id
+    setSelectedSceneId(sc.id)
+    setStatusLine(`Added scene “${label}”.`)
+  }
+  function duplicateSelectedScene() {
+    const sc = draftRef.current.scenes.find((s) => s.id === selectedSceneId)
+    if (!sc) return
+    const copy = clone(sc)
+    copy.id = uid(`sc-${sc.kind}`)
+    copy.locked = false
+    let label = `${sc.label} copy`
+    let n = 2
+    while (draftRef.current.scenes.some((s) => s.label === label)) { label = `${sc.label} copy ${n}`; n += 1 }
+    copy.label = label
+    applyDraft((prev) => {
+      const idx = prev.scenes.findIndex((s) => s.id === selectedSceneId)
+      prev.scenes.splice(idx + 1, 0, copy)
+      return prev
+    })
+    pendingSelectSceneRef.current = copy.id
+    setSelectedSceneId(copy.id)
+    setStatusLine(`Duplicated scene as “${label}”.`)
+  }
+  function removeSelectedScene() {
+    const sc = draftRef.current.scenes.find((s) => s.id === selectedSceneId)
+    if (!sc) return
+    if (sc.locked) { setBanner(`Scene “${sc.label}” is locked. Unlock it before removing.`); return }
+    if (draftRef.current.scenes.length <= 1) { setBanner('A composition needs at least one scene.'); return }
+    const remaining = draftRef.current.scenes.filter((s) => s.id !== sc.id)
+    const frames = remaining.reduce((sum, s) => sum + Math.max(1, Math.round(Number(s.duration) * 30)), 0)
+    if (frames / 30 < 5) { setBanner('Removing this scene would make the video shorter than the 5 second minimum. Increase another scene duration instead.'); return }
+    const oldIndex = draftRef.current.scenes.findIndex((s) => s.id === sc.id)
+    const nextSel = remaining[Math.max(0, oldIndex - 1)]?.id || remaining[0]?.id || ''
+    applyDraft((prev) => { prev.scenes = prev.scenes.filter((s) => s.id !== sc.id); return prev })
+    setSelectedSceneId(nextSel)
+    setStatusLine(`Removed scene “${sc.label}”.`)
+  }
+  function reorderScene(from: number, to: number) {
+    const scenes = draftRef.current.scenes
+    if (from === to || from < 0 || to < 0 || from >= scenes.length || to >= scenes.length) return
+    const next = scenes.slice()
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    const lockedViolation = scenes.some((s, i) => s.locked && next.findIndex((x) => x.id === s.id) !== i)
+    if (lockedViolation) { setBanner('Locked scenes cannot be moved or crossed. Unlock the locked scene first.'); return }
+    applyDraft((prev) => { prev.scenes = next; return prev })
+    setStatusLine(`Moved “${moved.label}” to position ${to + 1}.`)
+  }
+  function moveSelectedScene(delta: number) {
+    const idx = draftRef.current.scenes.findIndex((s) => s.id === selectedSceneId)
+    if (idx < 0) return
+    const target = idx + delta
+    if (target < 0 || target >= draftRef.current.scenes.length) return
+    reorderScene(idx, target)
+  }
+
+  /* ---- keyboard shortcuts ---- */
+  useEffect(() => {
+    if (!loaded) return
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return
+      const key = e.key.toLowerCase()
+      if (e.ctrlKey || e.metaKey) {
+        if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
+        if (key === 'y') { e.preventDefault(); redo(); return }
+        if (key === 's') { e.preventDefault(); void handleSave(); return }
+        return
+      }
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(); return }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); userSeek(playheadRef.current - (e.shiftKey ? 30 : 1)); return }
+      if (e.key === 'ArrowRight') { e.preventDefault(); userSeek(playheadRef.current + (e.shiftKey ? 30 : 1)); return }
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveSelectedScene(e.key === 'ArrowUp' ? -1 : 1); return }
+      if (e.key === 'Delete') { e.preventDefault(); removeSelectedScene(); return }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, undo, redo, userSeek, selectedSceneId, playbackMode, timelineMeta, previewError])
+
+  function colorHex(value: any, fallback = '#0B1120'): string { return /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? String(value) : fallback }
+
+  const templateControls: any[] = comp?.template?.controls || []
+  const options = controlOptions || comp?.control_options || {}
+  const manualFields = manualFieldsMap[selectedSceneId] || selectedScene?.manual_fields || []
+  const selectedLocked = Boolean(selectedScene?.locked)
+  const activeSceneMeta = (timelineMeta.scenes || []).find((s: any) => s.id === selectedSceneId)
+
+  if (loadError) {
+    return (
+      <div data-testid="video-editor-error">
+        <div className="page-head"><div><div className="eyebrow">M9.4 Video Studio</div><h1>Composition unavailable</h1></div></div>
+        <div className="state-card error"><strong>Could not open this composition.</strong>{loadError}<div style={{ marginTop: 12 }}><a className="button" href="/video" onClick={(e) => { e.preventDefault(); go('/video') }}>Back to Video Studio</a></div></div>
+      </div>
+    )
+  }
+  if (!loaded || !comp) {
+    return <div data-testid="video-editor-loading"><div className="page-head"><div><div className="eyebrow">M9.4 Video Studio</div><h1>Opening composition…</h1></div></div><div className="state-card">Loading pinned snapshot, scenes and revision history…</div></div>
+  }
+
+  const saveStatusText = saving ? 'Saving…' : previewError ? 'Configuration error — not saved' : dirty ? (autosaveState === 'saving' ? 'Autosaving…' : autosaveState === 'error' ? 'Autosave failed — local draft kept' : 'Unsaved changes') : autosaveState === 'saved' ? `Saved ${fmtWhen(comp.updated_at)}` : `Saved ${fmtWhen(comp.updated_at)}`
+
+  return (
+    <div data-testid="video-editor" data-composition-id={comp.id}>
+      <div className="m9v-topbar" data-testid="editor-topbar">
+        <div className="m9v-top-left">
+          <a className="button m9v-back" href="/video" onClick={(e) => { e.preventDefault(); go('/video') }} data-testid="back-to-videos">← Video Studio</a>
+          <div className="m9v-title-block">
+            <div className="m9v-title-row">
+              {renameOpen ? (
+                <div className="m9v-inline-form">
+                  <input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} maxLength={240} autoFocus data-testid="editor-rename-input" aria-label="Composition name" />
+                  <button className="button primary" onClick={() => void renameComposition()} data-testid="editor-rename-save">Save name</button>
+                  <button className="button" onClick={() => setRenameOpen(false)}>Cancel</button>
+                </div>
+              ) : (
+                <>
+                  <h1 data-testid="composition-name">{comp.name}</h1>
+                  <button className="button m9v-small-btn" onClick={() => { setRenameValue(comp.name); setRenameOpen(true) }} data-testid="editor-rename">Rename</button>
+                </>
+              )}
+            </div>
+            <div className="m9v-title-meta">
+              <span className={`m9v-series-tag ${comp.series}`}>{comp.template_key} · {comp.template?.short_title}</span>
+              <span>Snapshot #{comp.snapshot_meta?.snapshot_id || comp.snapshot_id} · {comp.snapshot_meta?.data_date} · {String(comp.snapshot_meta?.season_label || '').replace('\u2013', '-')}</span>
+              <span data-testid="timeline-total">{Number(timelineMeta.duration || 0).toFixed(2)}s · {totalFrames} frames · {draft.scenes.length} scenes</span>
+            </div>
+          </div>
+        </div>
+        <div className="m9v-top-actions">
+          <button className="button" onClick={undo} disabled={!undoStack.length} title="Undo (Ctrl+Z)" data-testid="undo-button">↶ Undo</button>
+          <button className="button" onClick={redo} disabled={!redoStack.length} title="Redo (Ctrl+Shift+Z / Ctrl+Y)" data-testid="redo-button">Redo ↷</button>
+          <button className="button" onClick={() => void openRefresh()} data-testid="refresh-data-button">Refresh data</button>
+          <button className="button" onClick={() => void handleSave()} disabled={saving || !dirty} data-testid="save-button">{saving ? 'Saving…' : 'Save'}</button>
+          <button className="button primary" onClick={openExportModal} data-testid="export-button">{activeRender?.status === 'rendering' ? `Exporting ${activeRender.progress}%…` : 'Export MP4'}</button>
+        </div>
+        <div className="m9v-top-status">
+          <span className={`m9v-save-state ${dirty ? 'dirty' : 'saved'}`} data-testid="save-status" data-dirty={dirty ? 'true' : 'false'}>{saveStatusText}</span>
+          <span className="m9v-top-hint">Space play/pause · ←/→ frame · Shift+←/→ 1s · Alt+↑/↓ reorder scene · Ctrl+Z/Y undo/redo</span>
+        </div>
+      </div>
+
+      <div className="m9v-banners">
+        {banner && <div className="warning error" data-testid="editor-banner">{banner}<button className="m9v-x" onClick={() => setBanner('')} aria-label="Dismiss">×</button></div>}
+        {previewError && <div className="warning error" data-testid="preview-error"><b>Configuration / data error — {previewError.code || 'invalid'}:</b> {previewError.message}{previewError.field ? <span> (field: {previewError.field})</span> : null} <span className="muted">Preview, save and export are blocked until this is fixed.</span></div>}
+        {autosaveError && !previewError && <div className="warning error" data-testid="autosave-error"><b>Autosave failed:</b> {autosaveError} <span className="muted">Your local draft is kept; fix the issue and autosave will retry.</span></div>}
+        {recovery && (
+          <div className="warning" data-testid="recovery-banner">
+            <b>Unsaved local draft recovered</b> from {recovery.savedAt ? fmtWhen(new Date(recovery.savedAt).toISOString()) : 'an earlier session'} (browser localStorage). It differs from the saved composition on the server.
+            <div className="m9v-banner-actions"><button className="button primary" onClick={recoverLocalDraft} data-testid="recover-draft">Restore local draft</button><button className="button" onClick={discardLocalDraft} data-testid="discard-draft">Discard local draft</button></div>
+          </div>
+        )}
+        {comp.claims_stale && (comp.stale_warnings || []).length > 0 && (
+          <div className="warning" data-testid="stale-warning-banner">
+            <b>Stale-claim review needed ({comp.stale_warnings.length})</b> — manual edits were preserved during the last data refresh. Review these claims:
+            <ul className="m9v-warning-list">{comp.stale_warnings.map((w: any, i: number) => <li key={i}>{w.message || JSON.stringify(w)}</li>)}</ul>
+          </div>
+        )}
+        {statusLine && <div className="m9v-status-line" data-testid="status-line">{statusLine}</div>}
+      </div>
+
+      <div className="m9v-editor-grid">
+        {/* LEFT: scene list */}
+        <aside className="panel m9v-left" data-testid="scene-panel">
+          <div className="panel-head"><h2>Scenes</h2><span>{draft.scenes.length} in timeline</span></div>
+          <div className="m9v-scene-list" data-testid="scene-list">
+            {draft.scenes.map((sc, index) => {
+              const meta = (timelineMeta.scenes || []).find((m: any) => m.id === sc.id)
+              const selected = sc.id === selectedSceneId
+              return (
+                <div
+                  key={sc.id}
+                  className={`m9v-scene-row ${selected ? 'selected' : ''} ${sc.locked ? 'locked' : ''}`}
+                  data-testid={`scene-row-${sc.id}`}
+                  data-scene-id={sc.id}
+                  data-locked={sc.locked ? 'true' : 'false'}
+                  data-kind={sc.kind}
+                  draggable={!sc.locked}
+                  onDragStart={(e) => { if (sc.locked) { e.preventDefault(); return } e.dataTransfer.setData('text/plain', sc.id); e.dataTransfer.effectAllowed = 'move'; setDragSceneId(sc.id) }}
+                  onDragOver={(e) => { if (dragSceneId) e.preventDefault() }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const fromId = e.dataTransfer.getData('text/plain') || dragSceneId
+                    setDragSceneId(null)
+                    if (!fromId || fromId === sc.id) return
+                    const scenes = draftRef.current.scenes
+                    reorderScene(scenes.findIndex((s) => s.id === fromId), scenes.findIndex((s) => s.id === sc.id))
+                  }}
+                  onDragEnd={() => setDragSceneId(null)}
+                  onClick={() => selectScene(sc.id)}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { selectScene(sc.id) }
+                    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); selectScene(sc.id, false); moveSelectedScene(e.key === 'ArrowUp' ? -1 : 1) }
+                  }}
+                >
+                  <div className="m9v-scene-handle" title={sc.locked ? 'Locked scene' : 'Drag to reorder'} aria-hidden="true">{sc.locked ? 'LOCK' : '⋮⋮'}</div>
+                  <div className="m9v-scene-info">
+                    <div className="m9v-scene-title"><b>{sc.label}</b><span className={`m9v-kind ${sc.kind}`}>{sc.kind}</span></div>
+                    <div className="m9v-scene-meta">{Number(sc.duration).toFixed(2)}s · {meta ? `f${meta.start_frame}–${meta.end_frame - 1}` : '—'} {sc.locked ? '· locked' : ''}</div>
+                    <div className="m9v-scene-btns">
+                      <button className="m9v-icon-btn" title="Move scene up (Alt+↑)" aria-label={`Move ${sc.label} up`} disabled={index === 0} onClick={(e) => { e.stopPropagation(); reorderScene(index, index - 1) }} data-testid={`scene-up-${sc.id}`}>↑</button>
+                      <button className="m9v-icon-btn" title="Move scene down (Alt+↓)" aria-label={`Move ${sc.label} down`} disabled={index === draft.scenes.length - 1} onClick={(e) => { e.stopPropagation(); reorderScene(index, index + 1) }} data-testid={`scene-down-${sc.id}`}>↓</button>
+                      <button className={`m9v-icon-btn ${sc.locked ? 'locked' : ''}`} title={sc.locked ? 'Unlock scene' : 'Lock approved scene'} aria-label={sc.locked ? `Unlock ${sc.label}` : `Lock ${sc.label}`} onClick={(e) => { e.stopPropagation(); toggleLock(sc.id) }} data-testid={`lock-scene-${sc.id}`} data-locked={sc.locked ? 'true' : 'false'}>{sc.locked ? '🔒' : '🔓'}</button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          <div className="m9v-scene-actions">
+            <button className="button" onClick={duplicateSelectedScene} disabled={!selectedScene} data-testid="duplicate-scene">Duplicate scene</button>
+            <button className="button danger" onClick={removeSelectedScene} disabled={!selectedScene || selectedLocked} data-testid="remove-scene">Remove scene</button>
+          </div>
+          <div className="m9v-add-scenes">
+            <div className="m9v-subhead">Add compatible scene</div>
+            <div className="m9v-add-grid">
+              {KIND_OPTIONS.map(([kind, label]) => (
+                <button key={kind} className="button" onClick={() => addScene(kind)} data-testid={`add-scene-${kind}`}>+ {label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="m9v-locked-note">{selectedLocked ? 'This scene is locked. Unlock it to edit copy, timing, style or position. Lock/unlock is saved in revisions.' : 'Lock a scene to protect its copy, timing, style, transitions and timeline position.'}</div>
+          <div className="m9v-approved-box">
+            <div className="m9v-subhead">Approved M9.3 v2 reference</div>
+            <div className="m9v-approved-links">
+              <a href={comp.approved_example?.mp4_url} target="_blank" rel="noreferrer">Approved MP4 ↗</a>
+              <a href={comp.approved_example?.storyboard_url} target="_blank" rel="noreferrer">Storyboard ↗</a>
+              <a href={comp.approved_example?.gallery_url} target="_blank" rel="noreferrer">Gallery ↗</a>
+            </div>
+            <div className="muted small" style={{ marginTop: 6 }}>Approved exports are never overwritten. Editable exports use a new versioned folder each time.</div>
+          </div>
+        </aside>
+
+        {/* CENTER: live preview + transport + timeline */}
+        <section className="panel m9v-center" data-testid="preview-panel">
+          <div className="m9v-preview-top">
+            <div><h2>Live portrait preview</h2><span className="muted small">Same deterministic frame document as MP4 export · 1080×1920 · 30 fps</span></div>
+            <label className="m9v-check"><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} data-testid="safe-zone-toggle" /> Safe-zone overlay <em>preview only</em></label>
+          </div>
+          <div className="m9v-preview-stage">
+            <div className="m9v-phone" data-testid="video-preview">
+              {docHtml ? (
+                <iframe
+                  ref={node => { previewIframeRef.current = node; iframeRef.current = node }}
+                  title="M9.4 live portrait preview"
+                  srcDoc={docHtml}
+                  sandbox="allow-scripts"
+                  onLoad={() => setIframeReady(true)}
+                  data-testid="preview-iframe"
+                />
+              ) : <div className="m9v-preview-empty">{previewLoading ? 'Building deterministic preview…' : 'Preview unavailable'}</div>}
+              {safeZone && (
+                <div className="m9v-safe-overlay" data-testid="safe-zone-overlay" aria-hidden="true">
+                  <div className="m9v-safe-window"><span>SAFE AREA · overlay not exported</span></div>
+                </div>
+              )}
+              {previewLoading && <div className="m9v-preview-badge">Updating…</div>}
+            </div>
+            <div className="m9v-preview-aside">
+              <div className="m9v-preview-scene" data-testid="selected-scene-label"><span>Selected scene</span><b>{selectedScene?.label || '—'}</b><em>{selectedScene?.kind || ''}{selectedLocked ? ' · locked' : ''}</em></div>
+              <div className="m9v-preview-info">
+                <div><span>Frame</span><b data-testid="frame-display">{playhead} / {Math.max(0, total - 1)}</b></div>
+                <div><span>Time</span><b data-testid="time-display">{fmtClock(playhead / 30)}</b></div>
+                <div><span>Scene range</span><b>{activeSceneMeta ? `f${activeSceneMeta.start_frame}–${activeSceneMeta.end_frame - 1}` : '—'}</b></div>
+                <div><span>Scene boundary</span><b>{activeSceneMeta ? `${fmtClock(activeSceneMeta.start_frame / 30)} → ${fmtClock(activeSceneMeta.end_frame / 30)}` : '—'}</b></div>
+              </div>
+              <div className="m9v-preview-note">Preview overlay is drawn outside the iframe and is never present in the exported scene document. Export uses the same HTML/SVG/JS runtime and explicit frame clock, not screen recording.</div>
+            </div>
+          </div>
+          {previewError && <div className="warning error m9v-preview-inline-error" data-testid="preview-error-inline">{previewError.message}</div>}
+
+          <div className="m9v-transport" data-testid="transport">
+            <div className="m9v-transport-btns">
+              <button className="button" onClick={() => userSeek(playheadRef.current - 1)} disabled={!total} title="Previous frame (←)" data-testid="prev-frame">◀ Frame</button>
+              <button className="button primary" onClick={togglePlay} disabled={!total || !docHtml} title="Play / pause (Space)" data-testid="play-pause">{isPlaying ? '⏸ Pause' : '▶ Play'}</button>
+              <button className="button" onClick={() => userSeek(playheadRef.current + 1)} disabled={!total} title="Next frame (→)" data-testid="next-frame">Frame ▶</button>
+              <button className="button" onClick={() => userSeek((activeSceneMeta?.start_frame ?? 0))} disabled={!activeSceneMeta} data-testid="scene-start">Scene start</button>
+              <button className="button" onClick={() => userSeek((activeSceneMeta?.end_frame ?? 1) - 1)} disabled={!activeSceneMeta} data-testid="scene-end">Scene end</button>
+            </div>
+            <div className="m9v-mode-toggle" role="group" aria-label="Playback range">
+              <button className={playbackMode === 'video' ? 'active' : ''} onClick={() => setPlaybackMode('video')} data-testid="mode-video">Whole video</button>
+              <button className={playbackMode === 'scene' ? 'active' : ''} onClick={() => setPlaybackMode('scene')} data-testid="mode-scene">Selected scene</button>
+            </div>
+          </div>
+
+          <div className="m9v-timeline-head">
+            <div><b>Frame-accurate timeline</b><span className="muted small"> · click or drag to scrub any frame</span></div>
+            <div className="m9v-zoom-controls">
+              <button className="m9v-icon-btn" onClick={() => setZoom((z) => Math.max(24, z - 8))} aria-label="Zoom out" data-testid="zoom-out">−</button>
+              <input type="range" min={24} max={180} step={4} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Timeline zoom" data-testid="timeline-zoom" />
+              <button className="m9v-icon-btn" onClick={() => setZoom((z) => Math.min(180, z + 8))} aria-label="Zoom in" data-testid="zoom-in">+</button>
+              <span className="muted small" data-testid="zoom-label">{zoom} px/s</span>
+            </div>
+          </div>
+          <div className="m9v-timeline-scroll" ref={timelineScrollRef}>
+            <div
+              className="m9v-timeline-inner"
+              ref={timelineInnerRef}
+              data-testid="timeline-track"
+              style={{ width: Math.max(480, total * ppf) }}
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement).closest('button')) return
+                const el = e.currentTarget
+                try { el.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+                ;(el as any)._m9vDragging = true
+                seekFromClientX(e.clientX)
+              }}
+              onPointerMove={(e) => {
+                const el = e.currentTarget as any
+                if (el._m9vDragging) seekFromClientX(e.clientX)
+              }}
+              onPointerUp={(e) => {
+                const el = e.currentTarget as any
+                el._m9vDragging = false
+                try { el.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
+              }}
+              onPointerCancel={(e) => { (e.currentTarget as any)._m9vDragging = false }}
+            >
+              <div className="m9v-ruler">
+                {Array.from({ length: Math.floor(total / 30) + 1 }).map((_, sec) => {
+                  const frame = sec * 30
+                  if (frame > total) return null
+                  return <div key={sec} className="m9v-tick" style={{ left: frame * ppf }}><span>{sec}s</span></div>
+                })}
+              </div>
+              <div className="m9v-track-row">
+                {(timelineMeta.scenes || []).map((m: any) => {
+                  const sc = draft.scenes.find((s) => s.id === m.id)
+                  const selected = m.id === selectedSceneId
+                  return (
+                    <div
+                      key={m.id}
+                      className={`m9v-clip ${m.kind} ${selected ? 'selected' : ''} ${sc?.locked ? 'locked' : ''}`}
+                      style={{ left: m.start_frame * ppf, width: Math.max(18, m.frames * ppf) }}
+                      data-testid={`timeline-clip-${m.id}`}
+                      data-start-frame={m.start_frame}
+                      data-end-frame={m.end_frame}
+                      data-scene-id={m.id}
+                      draggable={!sc?.locked}
+                      onDragStart={(e) => { if (sc?.locked) { e.preventDefault(); return } e.dataTransfer.setData('text/plain', m.id); setDragSceneId(m.id) }}
+                      onDragOver={(e) => { if (dragSceneId) e.preventDefault() }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        const fromId = e.dataTransfer.getData('text/plain') || dragSceneId
+                        setDragSceneId(null)
+                        if (!fromId || fromId === m.id) return
+                        const scenes = draftRef.current.scenes
+                        reorderScene(scenes.findIndex((s) => s.id === fromId), scenes.findIndex((s) => s.id === m.id))
+                      }}
+                      onDragEnd={() => setDragSceneId(null)}
+                      onClick={(e) => { e.stopPropagation(); setSelectedSceneId(m.id) }}
+                      title={`${sc?.label || m.label} · ${m.duration.toFixed(2)}s · frames ${m.start_frame}–${m.end_frame - 1}${sc?.locked ? ' · locked' : ''}`}
+                    >
+                      <b>{sc?.label || m.label}</b>
+                      <span>{m.duration.toFixed(2)}s · f{m.start_frame}–{m.end_frame - 1}{sc?.locked ? ' · LOCKED' : ''}</span>
+                    </div>
+                  )
+                })}
+                <div className="m9v-playhead" style={{ left: playhead * ppf }} data-testid="timeline-playhead" data-frame={playhead}><i /></div>
+              </div>
+            </div>
+          </div>
+          <div className="m9v-timeline-foot">
+            <span>Scene boundary mode: {(timelineMeta.scenes || []).map((m: any) => `${m.label || m.kind}: f${m.start_frame}–${m.end_frame - 1}`).join('  |  ')}</span>
+          </div>
+        </section>
+
+        {/* RIGHT: properties */}
+        <aside className="panel m9v-right" data-testid="properties-panel">
+          <div className="m9v-tabs" role="tablist">
+            {([['copy', 'Scene copy'], ['data', 'Data controls'], ['timing', 'Timing & motion'], ['style', 'Style'], ['history', 'History']] as Array<[PanelTab, string]>).map(([key, label]) => (
+              <button key={key} role="tab" aria-selected={panelTab === key} className={panelTab === key ? 'active' : ''} onClick={() => setPanelTab(key)} data-testid={`tab-${key}`}>{label}</button>
+            ))}
+          </div>
+
+          {panelTab === 'copy' && (!selectedScene ? <div className="state-card">Select a scene to edit its properties.</div> : (
+            <div className="m9v-props" data-testid="copy-props">
+              <div className="m9v-prop-head"><b>{selectedScene.label}</b><span className="muted small">{selectedScene.kind} scene{selectedLocked ? ' · locked' : ''}</span></div>
+              <label className="m9v-field">Scene label
+                <input value={selectedScene.label} maxLength={64} disabled={selectedLocked} onChange={(e) => updateSceneField((sc) => { sc.label = e.target.value })} data-testid="scene-label" />
+              </label>
+              {Object.keys(COPY_LIMITS).map((field) => {
+                const long = ['subhead', 'takeaway', 'question'].includes(field)
+                const isManual = manualFields.includes(field)
+                return (
+                  <label className="m9v-field" key={field}>
+                    <span className="m9v-field-label">{COPY_LABELS[field]} {isManual && <em className="m9v-manual-tag" title="Manually edited text is preserved on data refresh; stale claims are flagged.">manual edit</em>}<span className="m9v-counter">{String(selectedScene.copy?.[field] || '').length}/{COPY_LIMITS[field]}</span></span>
+                    {long ? (
+                      <textarea value={selectedScene.copy?.[field] || ''} maxLength={COPY_LIMITS[field]} disabled={selectedLocked} rows={field === 'subhead' ? 3 : 2} onChange={(e) => updateCopy(field, e.target.value)} data-testid={`copy-${field}`} />
+                    ) : (
+                      <input value={selectedScene.copy?.[field] || ''} maxLength={COPY_LIMITS[field]} disabled={selectedLocked} onChange={(e) => updateCopy(field, e.target.value)} data-testid={`copy-${field}`} />
+                    )}
+                  </label>
+                )
+              })}
+              <div className="m9v-help">Manual text edits are tracked per scene. An explicit data refresh updates only non-manual derived copy, preserves your text, and warns when refreshed evidence would change a claim you edited. Keep labels, endpoints, units, sample and source consistent with the pinned data.</div>
+              {selectedLocked && <div className="m9v-locked-inline">Locked scene — unlock in the scene list to edit copy.</div>}
+            </div>
+          ))}
+
+          {panelTab === 'data' && (
+            <div className="m9v-props" data-testid="data-props">
+              <div className="m9v-prop-head"><b>Template data controls · {comp.template_key}</b><span className="muted small">Applies to the whole composition</span></div>
+              <div className="m9v-data-summary" data-testid="data-summary">
+                <span>Snapshot #{comp.snapshot_meta?.snapshot_id} · {comp.snapshot_meta?.data_date}</span>
+                {comp.dataset_summary?.teams != null && <span>{comp.dataset_summary.teams} teams in pinned data</span>}
+                {comp.dataset_summary?.players != null && <span>{comp.dataset_summary.players} qualified players in pinned data</span>}
+                {comp.dataset_summary?.fixtures != null && <span>{comp.dataset_summary.fixtures} verified fixtures · {comp.dataset_summary.week_label || `${comp.dataset_summary.week_start} to ${comp.dataset_summary.week_end}`}</span>}
+              </div>
+              {templateControls.map((ctrl) => {
+                const val = draft.controls[ctrl.key]
+                const testId = `control-${ctrl.key}`
+                if (ctrl.type === 'select') {
+                  return (
+                    <label className="m9v-field" key={ctrl.key}><span className="m9v-field-label">{ctrl.label}</span>
+                      <select value={String(val ?? ctrl.default)} onChange={(e) => updateControl(ctrl.key, e.target.value)} data-testid={testId}>
+                        {ctrl.options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </label>
+                  )
+                }
+                if (ctrl.type === 'team_select' || ctrl.type === 'player_select' || ctrl.type === 'fixture_select') {
+                  const listKey = ctrl.type === 'team_select' ? 'teams' : ctrl.type === 'player_select' ? 'players' : 'fixtures'
+                  const list = options[listKey] || []
+                  return (
+                    <label className="m9v-field" key={ctrl.key}><span className="m9v-field-label">{ctrl.label}</span>
+                      <select value={String(val ?? 'auto')} onChange={(e) => updateControl(ctrl.key, e.target.value)} data-testid={testId}>
+                        {list.length === 0 && <option value="auto">Auto</option>}
+                        {list.map((o: any) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
+                      </select>
+                    </label>
+                  )
+                }
+                return (
+                  <label className="m9v-field" key={ctrl.key}><span className="m9v-field-label">{ctrl.label} <span className="m9v-range">{ctrl.min}–{ctrl.max}</span></span>
+                    <input
+                      type="number" min={ctrl.min} max={ctrl.max} step={ctrl.step || 1} value={val ?? ctrl.default}
+                      onChange={(e) => { const v = e.target.value === '' ? NaN : Number(e.target.value); if (!Number.isNaN(v)) updateControl(ctrl.key, v) }}
+                      data-testid={testId}
+                    />
+                  </label>
+                )
+              })}
+              <div className="m9v-help">Invalid values (out-of-range thresholds, missing subjects or insufficient pools) are rejected by the server with the exact reason shown above the preview. No values are invented; every chart derives endpoints, units and sample counts from the pinned dataset.</div>
+              <div className="m9v-data-source"><b>Pinned source:</b> {comp.snapshot_meta?.source || 'Catch &amp; Stats'} · {comp.snapshot_meta?.data_date} · season {comp.snapshot_meta?.season_label}. Explicit “Refresh data” compares a newer validated snapshot before you apply it.</div>
+            </div>
+          )}
+
+          {panelTab === 'timing' && (!selectedScene ? <div className="state-card">Select a scene to edit timing.</div> : (
+            <div className="m9v-props" data-testid="timing-props">
+              <div className="m9v-prop-head"><b>Timing &amp; motion · {selectedScene.label}</b><span className="muted small">{selectedMeta ? `f${selectedMeta.start_frame}–${selectedMeta.end_frame - 1} · ${selectedMeta.frames} frames` : ''}</span></div>
+              <label className="m9v-field">Scene duration (seconds)
+                <input type="number" min={2} max={20} step={0.1} value={selectedScene.duration} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateSceneField((sc) => { sc.duration = v }) }} data-testid="scene-duration" />
+                <span className="m9v-range">2.0–20.0s · total 5–60s</span>
+              </label>
+              <div className="m9v-two-col">
+                <label className="m9v-field">Text delay (s)
+                  <input type="number" min={0} max={3} step={0.05} value={selectedScene.timing.text_delay} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateTiming('text_delay', v) }} data-testid="scene-text_delay" />
+                </label>
+                <label className="m9v-field">Visual delay (s)
+                  <input type="number" min={0} max={3} step={0.05} value={selectedScene.timing.visual_delay} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateTiming('visual_delay', v) }} data-testid="scene-visual_delay" />
+                </label>
+              </div>
+              <div className="m9v-help">Text and visual delays are independent: copy animates from text delay while tiles/chart animation starts from visual delay. Opening hook text delay is capped at 0.55s so the hook completes within 2 seconds.</div>
+              <div className="m9v-two-col">
+                <label className="m9v-field">Speed ({Number(selectedScene.timing.speed).toFixed(2)}×)
+                  <input type="range" min={0.5} max={2} step={0.05} value={selectedScene.timing.speed} disabled={selectedLocked} onChange={(e) => updateTiming('speed', Number(e.target.value))} data-testid="scene-speed" />
+                </label>
+                <label className="m9v-field">Easing
+                  <select value={selectedScene.timing.easing} disabled={selectedLocked} onChange={(e) => updateTiming('easing', e.target.value)} data-testid="scene-easing">
+                    {EASING_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="m9v-field">Animation style
+                <select value={selectedScene.timing.animation} disabled={selectedLocked} onChange={(e) => updateTiming('animation', e.target.value)} data-testid="scene-animation">
+                  <option value="stagger">Staggered reveal (default)</option>
+                  <option value="together">Together / compact</option>
+                </select>
+              </label>
+              <div className="m9v-two-col">
+                <label className="m9v-field">Entry transition
+                  <select value={selectedScene.transition} disabled={selectedLocked} onChange={(e) => updateTransition('transition', e.target.value)} data-testid="scene-transition">
+                    {TRANSITION_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+                <label className="m9v-field">Transition duration (s)
+                  <input type="number" min={0} max={1.2} step={0.05} value={selectedScene.transition_duration} disabled={selectedLocked || selectedScene.transition === 'cut'} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateSceneField((sc) => { sc.transition_duration = v }) }} data-testid="scene-transition_duration" />
+                </label>
+              </div>
+              <div className="m9v-two-col">
+                <label className="m9v-field">Exit animation
+                  <select value={selectedScene.exit} disabled={selectedLocked} onChange={(e) => updateTransition('exit', e.target.value)} data-testid="scene-exit">
+                    {TRANSITION_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+                <label className="m9v-field">Exit duration (s)
+                  <input type="number" min={0} max={1.2} step={0.05} value={selectedScene.exit_duration} disabled={selectedLocked || selectedScene.exit === 'cut'} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateSceneField((sc) => { sc.exit_duration = v }) }} data-testid="scene-exit_duration" />
+                </label>
+              </div>
+              <div className="m9v-help">Scene boundaries are exact frame ranges at 30 fps: each frame belongs to exactly one scene ([start, end)). Entry/exit transitions and easing render within the scene window; chart calculations and endpoints never change with easing or speed. Transition/exit duration is capped at half the scene duration.</div>
+              {selectedLocked && <div className="m9v-locked-inline">Locked scene — unlock in the scene list to edit timing or transitions.</div>}
+            </div>
+          ))}
+
+          {panelTab === 'style' && (!selectedScene ? <div className="state-card">Select a scene to edit style.</div> : (
+            <div className="m9v-props" data-testid="style-props">
+              <div className="m9v-prop-head"><b>Style · {selectedScene.label}</b><span className="muted small">{comp.series === 'wednesday' ? 'Orange Wednesday system' : 'Blue Sunday system'} (editable tokens)</span></div>
+              <div className="m9v-color-grid">
+                {COLOR_FIELDS.map(([field, label]) => (
+                  <label className="m9v-color-field" key={field}>
+                    <input type="color" value={colorHex(selectedScene.style[field])} disabled={selectedLocked} onChange={(e) => updateStyle(field, e.target.value.toUpperCase())} data-testid={`style-${field}`} aria-label={label} />
+                    <span>{label}<code>{selectedScene.style[field]}</code></span>
+                  </label>
+                ))}
+              </div>
+              <div className="m9v-two-col">
+                <label className="m9v-field">Background
+                  <select value={selectedScene.style.background} disabled={selectedLocked} onChange={(e) => updateStyle('background', e.target.value)} data-testid="style-background">
+                    <option value="gradient">Approved dark gradient</option>
+                    <option value="grid">Grid / deep gradient</option>
+                    <option value="solid">Solid background color</option>
+                  </select>
+                </label>
+                <label className="m9v-check m9v-check-inline"><input type="checkbox" checked={Boolean(selectedScene.style.logo_enabled)} disabled={selectedLocked} onChange={(e) => updateStyle('logo_enabled', e.target.checked)} data-testid="style-logo_enabled" /> Official C&amp;S logo</label>
+              </div>
+              <label className="m9v-field">Font scale ({Math.round(Number(selectedScene.style.font_scale) * 100)}%)
+                <input type="range" min={0.8} max={1.2} step={0.01} value={selectedScene.style.font_scale} disabled={selectedLocked} onChange={(e) => updateStyle('font_scale', Number(e.target.value))} data-testid="style-font_scale" />
+              </label>
+              <div className="m9v-three-col">
+                <label className="m9v-field">Headline px
+                  <input type="number" min={40} max={100} step={1} value={selectedScene.style.headline_size} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateStyle('headline_size', v) }} data-testid="style-headline_size" />
+                </label>
+                <label className="m9v-field">Subtitle px
+                  <input type="number" min={20} max={40} step={1} value={selectedScene.style.subtitle_size} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateStyle('subtitle_size', v) }} data-testid="style-subtitle_size" />
+                </label>
+                <label className="m9v-field">Body px
+                  <input type="number" min={22} max={38} step={1} value={selectedScene.style.body_size} disabled={selectedLocked} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && e.target.value !== '') updateStyle('body_size', v) }} data-testid="style-body_size" />
+                </label>
+              </div>
+              <label className="m9v-check"><input type="checkbox" checked={safeZone} onChange={(e) => setSafeZone(e.target.checked)} data-testid="style-safe-zone-toggle" /> Safe-zone overlay in preview <em>never exported</em></label>
+              <div className="m9v-help">Palette edits are scene-local and saved with the composition; approved examples and previous exports stay untouched. Font sizes multiply by font scale and are validated so essential content remains inside the 1080×1920 safe box (top 180, bottom 320, left 72, right 140 px). Export preflight blocks clipped or unreadable layouts with an actionable error.</div>
+              {selectedLocked && <div className="m9v-locked-inline">Locked scene — unlock in the scene list to edit style.</div>}
+            </div>
+          ))}
+
+          {panelTab === 'history' && (
+            <div className="m9v-props" data-testid="history-props">
+              <div className="m9v-prop-head"><b>Revision history</b><span className="muted small">{revisions.length} saved revisions</span></div>
+              <div className="m9v-history-list" data-testid="revisions-list">
+                {revisions.length === 0 && <div className="state-card">No revisions recorded yet.</div>}
+                {revisions.map((rev: any) => (
+                  <div className="m9v-history-row" key={rev.id} data-testid={`revision-row-${rev.id}`}>
+                    <div><b>#{rev.id} · {rev.kind_label || rev.kind}</b><span>{fmtWhen(rev.created_at)} · {rev.scene_count} scenes · {Number(rev.duration || 0).toFixed(2)}s · snapshot #{rev.snapshot_id || '—'}</span>{rev.note && <em>{rev.note}</em>}{rev.claims_stale && <span className="m9v-chip warn">stale warnings: {rev.stale_warning_count}</span>}</div>
+                    <button className="button m9v-small-btn" onClick={() => void restoreRevision(rev.id)} disabled={restoringId === rev.id} data-testid={`restore-revision-${rev.id}`}>{restoringId === rev.id ? 'Restoring…' : 'Restore'}</button>
+                  </div>
+                ))}
+              </div>
+              <div className="m9v-prop-head" style={{ marginTop: 18 }}><b>MP4 exports</b><span className="muted small">{renders.length} version(s) · never overwritten</span></div>
+              <div className="m9v-history-list" data-testid="renders-list">
+                {renders.length === 0 && <div className="state-card">No exports yet. Use “Export MP4” to render this composition locally.</div>}
+                {renders.map((r: any) => (
+                  <div className="m9v-history-row" key={r.id} data-testid={`render-row-${r.id}`}>
+                    <div><b>#{r.id} · {r.status} {r.status === 'rendering' ? `· ${r.progress}%` : ''}</b><span>{fmtWhen(r.created_at)}{r.duration ? ` · ${Number(r.duration).toFixed(2)}s · ${r.frames} frames · ${(Number(r.bytes || 0) / 1048576).toFixed(2)} MiB` : ''}</span>{r.error && <em className="m9v-error-text">{r.error}</em>}{r.mp4_path && <code className="m9v-path">{r.mp4_path}</code>}</div>
+                    {r.status === 'completed' && <a className="button m9v-small-btn" href={r.download_url} data-testid={`history-download-${r.id}`}>Download MP4</a>}
+                  </div>
+                ))}
+              </div>
+              <div className="m9v-help">Autosaves create revisions after edits settle; manual saves create named revisions. Restoring a revision is explicit and creates a new “restore” revision, so no history is lost. Data refresh adds “pre-refresh” and “data-refresh” revisions.</div>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {/* Refresh data modal */}
+      {refreshOpen && (
+        <div className="m9v-modal-backdrop" role="dialog" aria-modal="true" aria-label="Refresh data" data-testid="refresh-modal">
+          <div className="m9v-modal m9v-modal-wide">
+            <div className="m9v-modal-head"><div><div className="eyebrow">Explicit data refresh</div><h2>Review before / after — nothing changes until Apply</h2></div><button className="m9v-x" onClick={() => { if (!refreshApplying) { setRefreshOpen(false); setRefreshDiff(null); setRefreshError('') } }} aria-label="Close" data-testid="refresh-cancel-x">×</button></div>
+            {refreshLoading && <div className="state-card">Comparing pinned dataset against the current validated snapshot…</div>}
+            {refreshError && <div className="warning error" data-testid="refresh-error">{refreshError}</div>}
+            {refreshDiff && (
+              <div className="m9v-refresh-body" data-testid="refresh-diff">
+                <div className="m9v-refresh-summary">
+                  <div><span>Snapshot before</span><b>#{refreshDiff.snapshot_before?.snapshot_id} · {refreshDiff.snapshot_before?.data_date}</b><em>{refreshDiff.snapshot_before?.season_label} · created {fmtWhen(refreshDiff.snapshot_before?.snapshot_created_at)}</em></div>
+                  <div className="m9v-arrow">→</div>
+                  <div><span>Snapshot after</span><b>#{refreshDiff.snapshot_after?.snapshot_id} · {refreshDiff.snapshot_after?.data_date}</b><em>{refreshDiff.snapshot_after?.season_label} · created {fmtWhen(refreshDiff.snapshot_after?.snapshot_created_at)}</em></div>
+                </div>
+                <div className="m9v-refresh-message" data-testid="refresh-message"><b>{refreshDiff.changed ? 'Changes found' : 'Already up to date'}:</b> {refreshDiff.message}</div>
+                {refreshDiff.stale_warnings?.length > 0 && (
+                  <div className="warning" data-testid="refresh-stale-warnings">
+                    <b>Manual edits would become stale ({refreshDiff.stale_warnings.length})</b> — your text will be preserved, not overwritten:
+                    <ul className="m9v-warning-list">{refreshDiff.stale_warnings.map((w: any, i: number) => <li key={i}><b>{w.scene_label} · {w.field}</b>: manual “{w.manual_value}” · refreshed evidence would read “{w.new_derived}”</li>)}</ul>
+                  </div>
+                )}
+                {refreshDiff.dataset_diff?.changes?.length > 0 && (
+                  <div>
+                    <h3 className="m9v-modal-sub">Evidence changes ({refreshDiff.dataset_diff.change_count}{refreshDiff.dataset_diff.truncated ? ', first 80 shown' : ''})</h3>
+                    <div className="m9v-diff-table-wrap">
+                      <table className="m9v-diff-table" data-testid="refresh-dataset-diff">
+                        <thead><tr><th>Entity</th><th>Subject</th><th>Field</th><th>Before</th><th>After</th></tr></thead>
+                        <tbody>
+                          {refreshDiff.dataset_diff.changes.map((ch: any, i: number) => (
+                            <tr key={i}><td>{ch.entity}</td><td>{ch.label}</td><td>{ch.field}</td><td className="before">{ch.before == null ? '—' : String(ch.before)}</td><td className="after">{ch.after == null ? '—' : String(ch.after)}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+                {refreshDiff.copy_changes?.length > 0 && (
+                  <div>
+                    <h3 className="m9v-modal-sub">Derived copy changes ({refreshDiff.copy_changes.length})</h3>
+                    <div className="m9v-diff-table-wrap">
+                      <table className="m9v-diff-table" data-testid="refresh-copy-diff">
+                        <thead><tr><th>Scene</th><th>Field</th><th>Before</th><th>After</th><th>Mode</th></tr></thead>
+                        <tbody>
+                          {refreshDiff.copy_changes.map((ch: any, i: number) => (
+                            <tr key={i}><td>{ch.scene_label}</td><td>{ch.field}</td><td className="before">{ch.before}</td><td className="after">{ch.after}</td><td>{ch.manual ? <span className="m9v-chip warn">manual preserved</span> : <span className="m9v-chip">updated automatically</span>}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+                {!refreshDiff.changed && <div className="state-card">The pinned dataset, snapshot and derived copy already match the current validated data. Nothing needs to be applied.</div>}
+                <div className="m9v-help">Manual copy edits are preserved. Non-manual derived copy updates automatically. Applying updates the pinned snapshot and dataset, saves “pre-refresh” and “data-refresh” revisions, and keeps the approved M9.3 v2 exports untouched.</div>
+              </div>
+            )}
+            <div className="m9v-modal-actions">
+              <button className="button" onClick={() => { setRefreshOpen(false); setRefreshDiff(null); setRefreshError('') }} disabled={refreshApplying} data-testid="refresh-cancel">Cancel</button>
+              {refreshDiff?.changed && <button className="button primary" onClick={() => void applyRefresh()} disabled={refreshApplying || refreshLoading} data-testid="refresh-apply">{refreshApplying ? 'Applying refresh…' : 'Apply refresh to composition'}</button>}
+              {refreshDiff && !refreshDiff.changed && <button className="button" onClick={() => void openRefresh()} disabled={refreshLoading}>Re-check data</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Export modal */}
+      {exportOpen && (
+        <div className="m9v-modal-backdrop" role="dialog" aria-modal="true" aria-label="Export MP4" data-testid="export-modal">
+          <div className="m9v-modal">
+            <div className="m9v-modal-head"><div><div className="eyebrow">Local silent vertical MP4</div><h2>Export &amp; download</h2></div><button className="m9v-x" onClick={() => setExportOpen(false)} aria-label="Close" data-testid="export-close">×</button></div>
+            <div className="m9v-export-spec">1080×1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · no audio · bounded single render · new output folder (never overwrites)</div>
+            {exportError && <div className="warning error" data-testid="export-error">{exportError}</div>}
+            {activeRender && (
+              <div className="m9v-export-body" data-testid="export-body">
+                <div className="m9v-export-head"><div><b>{activeRender.status === 'completed' ? 'Export complete' : activeRender.status === 'failed' ? 'Export failed' : 'Rendering locally…'}</b><span>{activeRender.sequence_id}</span></div><span className={`m9v-chip ${activeRender.status === 'completed' ? 'ok' : activeRender.status === 'failed' ? 'bad' : 'warn'}`} data-testid="render-status">{activeRender.status}</span></div>
+                <div className="m9v-progress" aria-label="Render progress"><div className={`m9v-progress-bar ${activeRender.status}`} style={{ width: `${Math.max(activeRender.status === 'completed' ? 100 : activeRender.progress || 0, activeRender.status === 'rendering' ? 2 : 0)}%` }} /></div>
+                <div className="m9v-export-stage" data-testid="render-stage"><span>{activeRender.progress || 0}%</span> {activeRender.stage || 'Preparing…'}</div>
+                {activeRender.status === 'failed' && <div className="warning error" data-testid="render-error"><b>Renderer error:</b> {activeRender.error || 'Unknown renderer error.'}<div className="m9v-banner-actions"><button className="button primary" onClick={() => { setActiveRender(null); void startExport() }} data-testid="export-retry">Retry export</button></div></div>}
+                {activeRender.status === 'completed' && (
+                  <>
+                    <div className="m9v-export-result" data-testid="export-result">
+                      <div className="m9v-export-video-wrap"><video controls muted playsInline preload="metadata" src={activeRender.mp4_url} poster={activeRender.frame_urls?.start || undefined} data-testid="export-video" /></div>
+                      <div className="m9v-export-details">
+                        <div className="m9v-export-stats">
+                          <div><span>Duration</span><b>{Number(activeRender.duration || 0).toFixed(2)}s</b></div>
+                          <div><span>Frames</span><b>{activeRender.frames}</b></div>
+                          <div><span>Size</span><b>{(Number(activeRender.bytes || 0) / 1048576).toFixed(2)} MiB</b></div>
+                          <div><span>Render time</span><b>{Number(activeRender.render_seconds || 0).toFixed(1)}s</b></div>
+                        </div>
+                        <div className="m9v-export-checks">
+                          {Object.entries(activeRender.validation?.checks || {}).filter(([, v]) => v).length}/{Object.keys(activeRender.validation?.checks || {}).length} spec checks passed · faststart {activeRender.validation?.faststart?.ok ? 'OK' : 'FAIL'} · full decode {activeRender.validation?.decode?.ok ? 'OK' : 'FAIL'} · duration within 1 frame {activeRender.validation?.duration_within_one_frame ? 'OK' : 'FAIL'}
+                        </div>
+                        <div className="m9v-download-row">
+                          <a className="button primary" href={activeRender.download_url} data-testid="download-render">Download MP4</a>
+                          <a className="button" href={activeRender.mp4_url} target="_blank" rel="noreferrer" data-testid="open-render-mp4">Open MP4 in new tab ↗</a>
+                          <a className="button" href={activeRender.mp4_url} download data-testid="direct-mp4-link">Direct file link</a>
+                        </div>
+                        <code className="m9v-path" data-testid="render-mp4-path">{activeRender.mp4_path}</code>
+                      </div>
+                    </div>
+                    <div className="m9v-export-frames">
+                      {(['start', 'mid', 'end'] as const).map((label) => activeRender.frame_urls?.[label] ? (
+                        <figure key={label}><img src={activeRender.frame_urls[label]} alt={`Exported ${label} frame`} /><figcaption>{label} · t={Number(activeRender.sample_times?.[label] || 0).toFixed(2)}s</figcaption></figure>
+                      ) : null)}
+                    </div>
+                  </>
+                )}
+                {activeRender.status === 'rendering' && <div className="m9v-help">Bounded local render: one background render at a time. You can close this panel and keep editing; progress remains available from “Export MP4”. The preview and export share the same deterministic frame document.</div>}
+              </div>
+            )}
+            <div className="m9v-modal-actions">
+              {activeRender?.status !== 'rendering' && <button className="button" onClick={() => { setActiveRender(null); void startExport() }} disabled={saving} data-testid="export-render-again">{activeRender?.status === 'completed' ? 'Render new version' : 'Start export'}</button>}
+              <button className="button" onClick={() => setExportOpen(false)} data-testid="export-close-bottom">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

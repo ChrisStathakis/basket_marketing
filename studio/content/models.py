@@ -164,6 +164,90 @@ class GenerationJob(models.Model):
         return f"{self.id} {self.series} {self.status}"
 
 
+class VideoComposition(models.Model):
+    """M9.4 editable video composition pinned to one validated snapshot.
+
+    ``dataset`` is a compact, template-specific frozen evidence payload (not a
+    pointer to live data). ``scenes`` holds the editable timeline. Manual text
+    fields are tracked per scene so explicit data refreshes can preserve edits
+    while flagging stale claims.
+    """
+
+    SERIES = [("wednesday", "Wednesday"), ("sunday", "Sunday")]
+    name = models.CharField(max_length=240)
+    template_key = models.CharField(max_length=10, db_index=True)
+    series = models.CharField(max_length=20, choices=SERIES)
+    snapshot = models.ForeignKey("analytics.DataSnapshot", null=True, blank=True, on_delete=models.SET_NULL, related_name="video_compositions")
+    snapshot_meta = models.JSONField(default=dict, blank=True)
+    dataset = models.JSONField(default=dict, blank=True)
+    scenes = models.JSONField(default=list, blank=True)
+    editor_settings = models.JSONField(default=dict, blank=True)
+    claims_stale = models.BooleanField(default=False)
+    stale_warnings = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+
+    def __str__(self):
+        return self.name
+
+
+class VideoCompositionRevision(models.Model):
+    KINDS = [
+        ("create", "Created"),
+        ("save", "Manual save"),
+        ("autosave", "Autosave"),
+        ("rename", "Renamed"),
+        ("duplicate", "Duplicated"),
+        ("restore", "Restored"),
+        ("pre-refresh", "Pre-refresh snapshot"),
+        ("data-refresh", "Data refresh"),
+        ("lock", "Lock change"),
+    ]
+    composition = models.ForeignKey(VideoComposition, on_delete=models.CASCADE, related_name="revisions")
+    kind = models.CharField(max_length=24, choices=KINDS, default="save")
+    payload = models.JSONField(default=dict, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["composition", "created_at"])]
+
+    def __str__(self):
+        return f"Video {self.composition_id} {self.kind} {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class VideoRenderVersion(models.Model):
+    STATUSES = [
+        ("rendering", "Rendering"),
+        ("completed", "Completed"),
+        ("failed", "Failed"),
+    ]
+    composition = models.ForeignKey(VideoComposition, on_delete=models.CASCADE, related_name="renders")
+    sequence_id = models.CharField(max_length=80, unique=True)
+    status = models.CharField(max_length=20, choices=STATUSES, default="rendering", db_index=True)
+    progress = models.IntegerField(default=0)
+    stage = models.CharField(max_length=180, blank=True)
+    error = models.TextField(blank=True)
+    revision_id = models.IntegerField(null=True, blank=True)
+    output_dir = models.CharField(max_length=500, blank=True)
+    mp4_path = models.CharField(max_length=500, blank=True)
+    mp4_url = models.CharField(max_length=500, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["composition", "status", "created_at"])]
+
+    def __str__(self):
+        return f"{self.sequence_id} {self.status}"
+
+
 class ProjectRevision(models.Model):
     """Recoverable save/autosave/restore snapshot for a project.
 

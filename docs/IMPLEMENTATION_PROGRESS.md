@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
 Last updated: 2026-12-21 (Europe/Athens)
-Current milestone: **M9 - Video & Reels Studio (M9.0-M9.3) - complete, awaiting explicit visual approval**
-Current phase: **Six deterministic silent portrait MP4 prototypes (V01-V06), M9.1 design storyboards, animation engine validation, Windows-safe local render commands and written M9 reviews**
-Next action: **User visual approval of the six M9.3 MP4 prototypes and gallery (see `docs/M9_REVIEW.md`). HARD STOP: do not start M9.4 or later work until explicitly approved.**
+Current milestone: **M9.4 - Video Studio and Timeline Editor - complete, awaiting review**
+Current phase: **Integrated Django/React editable studio (`/video`), six browser-validated workflows, bounded local MP4 export worker, explicit refresh/revisions/autosave recovery, new versioned UI-export gallery, 123 passing tests and written M9.4 review**
+Next action: **Review `docs/M9.4_REVIEW.md` and the new gallery (`data/exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`). HARD STOP: do not start M9.5 or later work until explicitly authorized.**
 
 ## Completion summary
 
@@ -19,10 +19,45 @@ Next action: **User visual approval of the six M9.3 MP4 prototypes and gallery (
 | M6 - Phases 10-12 | Complete | Copy studio/validation, Export Center with native/square/story ZIP packages, local workflow/Athens calendar, 5 validation projects, 12 packages / 45 slides |
 | M7 - Phase 13 | Complete at `e6f9c95` | On-demand Wednesday/Sunday generation, 60/30 concept evaluation, repeat suppression, fixture/angle workflows, 2 validation drafts, 6 packages / 30 slides |
 | M8 - Phases 14-15 | Complete at `c3cbdc4`; preserved | 90/90 ideas available/rendered, independent metric audit, browser/ZIP/launcher QA, Windows install/start launchers, documentation refresh |
-| M9 - Video & Reels Studio (M9.0-M9.3) | Complete; awaiting explicit visual approval | 6 silent MP4 prototypes (25/26/26/24/24/24 s), deterministic 19-component engine, M9.1 storyboards, validation 6/6, 111 tests; local commit on top of `c3cbdc4`; nothing pushed |
-| Full roadmap M1-M9 | 9 / 9 milestones built | M8 baseline `c3cbdc4`; M9 local commit on top; awaiting user visual approval; no M9.4+ started |
+| M9 - Video & Reels Studio (M9.0-M9.3) | Complete and approved by user at `04c8382` | 6 silent MP4 prototypes, deterministic 19-component engine, M9.1 storyboards, validation 6/6; approved v2 retained untouched | 
+| M9.4 - Video Studio & Timeline Editor | Complete; awaiting review | Integrated `/video` dashboard/editor, pinned datasets, revisions, explicit refresh, autosave recovery, six browser-created/edited/exported MP4s, new versioned gallery, 49/49 feature checks, 123 tests; uncommitted on top of `04c8382`; nothing pushed |
+| Full roadmap M1-M9.4 | 9 milestones + M9.4 complete | M9.3 approved at `04c8382`; M9.4 local changes staged for review; no M9.5 started |
 
-## M9 exact state
+## M9.4 exact state
+
+| Check | Count / result |
+|---|---:|
+| Video Studio UI | `/video` dashboard + `/video/<id>` editor integrated in existing React app/nav; approved examples retained for comparison |
+| Persistence | `VideoComposition`, `VideoCompositionRevision`, `VideoRenderVersion`; migration `content.0008` applied; compact pinned datasets; 8 validation compositions kept (final six + refresh/renderer-error + editor features) |
+| Six browser workflows | V01 comp #16, V02 #17, V03 #19, V04 #15, V05 #20, V06 #21 — each created from template card, renamed, data controls + timing + close transition edited, previewed, manually saved, reloaded/reopened, exported via Export modal, downloaded and played in-modal |
+| Six new UI-exported MP4s | 23.80s/714f/2,903,177 B; 25.00s/750f/3,079,806 B; 25.00s/750f/3,002,199 B; 23.20s/696f/2,621,570 B; 23.40s/702f/2,725,570 B; 23.40s/702f/2,628,914 B — total 4,314 frames / 16,961,236 B (~16.18 MiB); 1080×1920, CFR 30 fps, H.264 High, yuv420p, CRF 19, faststart, no audio |
+| Render timings | Worker render 45.003 / 45.771 / 46.623 / 43.766 / 43.148 / 42.843 s (15.87–16.39 fps effective); full browser workflow 74.56 / 75.13 / 76.31 / 73.51 / 72.23 / 71.56 s |
+| Independent media validation | 6/6 all ffprobe spec checks, exact decoded frame counts, duration within 1 frame, faststart `ftyp,moov,free,mdat`, full decode error-free, 0 audio streams; gallery Chrome playback 6/6 ended |
+| Data parity | 6/6 pinned dataset equals fresh snapshot #5 bundle dataset; derived copy reconciliation passes; only V01 data.headline is manual (“Scored vs allowed, every possession”); fixture/threshold/window changes auto-update copy |
+| Preview/export parity | Full-res preview↔MP4 mean abs RGB diff 1.356–1.425 start, 1.578–1.807 mid, 1.850–1.975 end; luma correlation 0.99924–0.99974; UI preview iframe↔scaled MP4 diff 6.56–7.70 |
+| Scene boundaries | Browser UI checks 6/6 exact frame boundaries (V01 f527→f528, V02/V03 f569→f570, V04 f515→f516, V05/V06 f521→f522), data→close scene switch; selected-scene playback stops at end |
+| Browser feature QA | 49/49 checks on composition #27: frame seek/step/keyboard, play/pause, zoom, timeline scrub, drag/Alt-key reorder, add/duplicate/remove scene, lock enforcement + persistence, timing/style/copy edits, undo/redo, manual save/reopen, revision restore, autosave failure + local draft recovery, invalid config block, refresh cancel/apply + stale warning + manual preservation, dashboard rename/duplicate/resume |
+| Renderer error QA | Separate local server with invalid `M9_FFMPEG` produced actionable error UI + Retry (`Could not start FFmpeg… Verify FFmpeg is installed with libx264 support or set M9_FFMPEG…`); failed outputs kept in unique folders with `error.txt`; concurrent render rejected (409) |
+| New gallery | `data/exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`; local URL `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`; 113 files / 51,016,090 bytes (~48.65 MiB) incl. media copies, posters, screenshots, parity sheets/frames, JSON reports, validation/metadata |
+| Tests | `studio/tests/test_m9_studio.py`: **12 passed**; full suite **123 passed** (111 prior + 12 M9.4) |
+| Django / frontend / workspace | check 0 issues; makemigrations no changes; migrate --check clean; `verify_workspace` ok/errors [] (only pre-existing R14 gaps); frontend typecheck/build pass |
+| Approved M9.3 v2 | Six MP4s/gallery/metadata/thumbnails/storyboards/source_data untouched; independent `validate_m9_prototypes` recheck 6/6 passed 0 errors 0 warnings (its validation_report timestamp refreshed) |
+| Preservation | Projects count 25 / max id 165, validation projects 94–98/149/150/165, 18 export versions, jobs 18/19/31, snapshot #5 current; M1–M8 workflows preserved; nothing pushed/published/deployed |
+
+### M9.4 changes
+
+- **Models/persistence:** `VideoComposition` pinned snapshot + compact dataset + editable scenes/editor settings + stale flags; `VideoCompositionRevision` full state payloads for create/save/autosave/rename/duplicate/restore/pre-refresh/data-refresh/lock; `VideoRenderVersion` progress/status/error/unique output/validation metadata.
+- **Data/scenes:** `m9_studio_data.py` (compact datasets, strict controls, exact insufficient-data messages, dataset diff); `m9_studio_scenes.py` (copy derivation, manual-edit reconciliation, refresh sync/stale warnings, style/timing validation, deterministic multi-scene composition document + runtime + preflight layout JS).
+- **Engine:** `m9_engine.py` composition preflight/render/stills/inspection using the same streaming JPEG→FFmpeg pipeline; actionable FFmpeg startup/pipe errors; M9.3 API preserved.
+- **Service/API:** `m9_studio.py` + `m9_studio_api.py` + URLs: CRUD, rename/duplicate, save/autosave, revisions/restore, preview/document, refresh diff/apply, bounded single background render worker with progress reporter thread and post-encode validation, download/download guards, CSRF; `/studio-exports/m9/` static serving.
+- **Frontend:** `video.tsx` dashboard/editor + timeline + properties tabs + preview iframe + safe-zone overlay + undo/redo + autosave/local recovery + revision restore + refresh diff modal + export modal with progress, playback, download, validation frames; NAV/routes `/video` and `/video/<id>`; styles.
+- **Docs/review:** added `docs/M9.4_REVIEW.md` with per-template acceptance matrix, paths, timings, defects, limitations; updated architecture/progress/test report/README.
+
+### M9.3 historical state (approved, preserved)
+
+M9.3 was explicitly approved by the user as the visual direction and remains at local commit `04c8382`. Its canonical gallery is `data/exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html`; earlier M9.0–M9.3 details below are retained as historical record. M9.4 did not modify any approved v2 video/gallery/metadata/thumbnail/storyboard/source_data file.
+
+## M9.3 historical exact state
 
 | Check | Count / result |
 |---|---:|

@@ -1,12 +1,13 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats. M1 through M8 are complete; **M9 (Video & Reels Studio, M9.0-M9.3) is complete and awaiting explicit user visual approval of the six silent portrait MP4 prototypes.**
+Local EuroLeague content production Studio for Catch & Stats. M1 through M8 and approved M9.3 v2 are complete; **M9.4 (Video Studio & Timeline Editor) is complete and awaiting review.**
 
 - 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the validated workspace.
 - On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
 - Evidence-backed editor, deterministic English copy studio with validation, responsive native/square/story exports and ZIP history, and a local Europe/Athens content calendar.
 - Windows one-click install and start launchers in the workspace root.
-- **M9.3 delivered six silent 1080x1920 30 fps H.264 prototypes** (V01-V06) with deterministic native component animation, gallery, thumbnails, storyboards, source_data and validation under `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\`. Start with `gallery.html` or see `docs/M9_REVIEW.md` for exact MP4 paths. M9.4+ has not started; hard stop for visual approval.
+- **M9.3 approved examples:** six silent 1080×1920 30 fps H.264 prototypes (V01–V06) with deterministic native component animation, gallery, thumbnails, storyboards, source_data and validation under `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (retained untouched).
+- **M9.4 Video Studio:** integrated dashboard/editor at `/video` and `/video/<id>` — all six templates as editable snapshot-pinned compositions, scene list, live deterministic portrait preview, frame-accurate zoomable timeline, properties (copy, data controls, chart/animation/easing/speed/delay, transitions, colors/fonts/background/logo, safe-zone preview overlay), drag+keyboard reorder, duplicate/remove/add compatible scenes, scene lock, undo/redo, autosave + local draft recovery, revision restore, explicit before/after data refresh with cancel/apply + stale-claim warnings, and bounded local silent MP4 export/download with progress, validation and actionable errors. New validation gallery: `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html`. M9.5+ has not started.
 
 ## Quick start on Windows
 
@@ -87,7 +88,24 @@ npm.cmd run build
 
 Existing validation projects remain at `/projects/94` through `/projects/98` (M6) and `/projects/149`, `/projects/150` (M7). Generated media, databases, backups, runtime files, credentials and exports are local/gitignored and are not committed.
 
-## M9 Video & Reels Studio commands
+## M9.4 Video Studio commands, URLs and gallery
+
+```powershell
+# from the workspace root (local server for the browser UI)
+.\.venv\Scripts\python.exe studio\manage.py runserver 127.0.0.1:8000 --noreload
+.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_studio.py -q
+.\.venv\Scripts\python.exe -m pytest -q
+# frontend
+cd studio\frontend; npm.cmd run typecheck; npm.cmd run build
+```
+
+- Dashboard: `http://127.0.0.1:8000/video` (approved example cards retained for comparison; new/open/resume/rename/duplicate).
+- Editor: `http://127.0.0.1:8000/video/<id>` (six final validation compositions #15, #16, #17, #19, #20, #21; refresh/renderer-error validation #7; editor features QA #27).
+- New versioned M9.4 gallery: `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html` → `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`.
+- Approved M9.3 v2 gallery (untouched): `http://127.0.0.1:8000/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html`.
+- M9.4 exports are silent 1080×1920, CFR 30 fps, H.264 High/yuv420p/CRF 19/faststart with no audio, one bounded background render at a time, unique output folder per export, validation before completion. Full paths/evidence/limitations: `docs\M9.4_REVIEW.md`; architecture: section 3 of `docs\M9_ARCHITECTURE.md`.
+
+## M9.0–M9.3 Video & Reels Studio commands (approved/historical)
 
 ```powershell
 # from the workspace root
@@ -97,11 +115,12 @@ Existing validation projects remain at `/projects/94` through `/projects/98` (M6
 .\.venv\Scripts\python.exe -m pytest studio\tests\test_m9.py -q
 ```
 
-M9.3 output: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (gallery.html, 6 MP4s, thumbnails, storyboards, source_data, metadata, validation_report). M9.1 design storyboards: `data\exports\m9\design_system\M9_2026-12-21_storyboards\`. See `docs/M9_ARCHITECTURE.md` and `docs/M9_REVIEW.md`.
+M9.3 output: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (gallery.html, 6 MP4s, thumbnails, storyboards, source_data, metadata, validation_report). M9.1 design storyboards: `data\exports\m9\design_system\M9_2026-12-21_storyboards\`. See `docs/M9_REVIEW.md` and section 2 of `docs/M9_ARCHITECTURE.md`.
 
 ## Documentation
 
-- [docs/M9_REVIEW.md](docs/M9_REVIEW.md) - M9.0-M9.3 phase reviews, six MP4 absolute paths, validation evidence, performance, limitations and hard stop
+- [docs/M9.4_REVIEW.md](docs/M9.4_REVIEW.md) - M9.4 Video Studio review, per-template browser acceptance matrix, absolute MP4 paths, gallery, timings, defects and limitations
+- [docs/M9_REVIEW.md](docs/M9_REVIEW.md) - M9.0-M9.3 phase reviews, six approved MP4 absolute paths, validation evidence, performance and limitations
 - [docs/M9_ARCHITECTURE.md](docs/M9_ARCHITECTURE.md) - M9 audit, deterministic engine architecture, component coverage and reproducible render commands
 - [docs/M8_REVIEW.md](docs/M8_REVIEW.md) - M1-M8 acceptance review, evidence and readiness verdict
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) - Windows installer/startup, prerequisites and troubleshooting

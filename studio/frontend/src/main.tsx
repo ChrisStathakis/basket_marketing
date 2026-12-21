@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import { M7SundayPage, M7WednesdayPage } from './m7'
+import { M9VideoDashboardPage, M9VideoEditorPage } from './video'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -419,6 +420,7 @@ const NAV = [
   ['/create', 'Create Content'],
   ['/generate/wednesday', 'Generate Wednesday'],
   ['/generate/sunday', 'Generate Sunday'],
+  ['/video', 'Video Studio'],
   ['/discover', 'Discover Insights'],
   ['/ideas', 'Ideas Library'],
   ['/matchups', 'Matchup Center'],
@@ -2714,10 +2716,13 @@ function App() {
   const page = useMemo(() => {
     const projectMatch = path.match(/^\/projects\/(\d+)$/)
     if (projectMatch) return <M5ProjectEditorPage id={Number(projectMatch[1])} key={projectMatch[1]} />
+    const videoMatch = path.match(/^\/video\/(\d+)$/)
+    if (videoMatch) return <M9VideoEditorPage id={Number(videoMatch[1])} key={videoMatch[1]} />
     const ideaMatch = path.match(/^\/ideas\/(\d+)$/)
     if (ideaMatch) return <M4IdeaDetailPage id={Number(ideaMatch[1])} key={ideaMatch[1]} />
     switch (path) {
       case '/': return <M5DashboardPage />
+      case '/video': return <M9VideoDashboardPage />
       case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />

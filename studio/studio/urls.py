@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_studio_api
 from studio import views
 
 urlpatterns = [
@@ -90,6 +90,24 @@ urlpatterns = [
     path("studio-api/v1/m7/jobs/<int:job_id>/run/", m7_api.job_run),
     path("studio-api/v1/m7/jobs/<int:job_id>/cancel/", m7_api.job_cancel),
     path("studio-api/v1/m7/jobs/<int:job_id>/retry/", m7_api.job_retry),
+    # M9.4 Video Studio (local editable compositions, revisions, refresh and bounded MP4 export)
+    path("studio-api/v1/m9/studio/templates/", m9_studio_api.templates_view),
+    path("studio-api/v1/m9/studio/compositions/", m9_studio_api.compositions_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/", m9_studio_api.composition_detail_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/rename/", m9_studio_api.composition_rename_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/duplicate/", m9_studio_api.composition_duplicate_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/save/", m9_studio_api.composition_save_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/autosave/", m9_studio_api.composition_autosave_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/revisions/", m9_studio_api.composition_revisions_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/revisions/<int:revision_id>/restore/", m9_studio_api.composition_restore_revision_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/refresh/diff/", m9_studio_api.composition_refresh_diff_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/refresh/apply/", m9_studio_api.composition_refresh_apply_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/preview/", m9_studio_api.composition_preview_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/document/", m9_studio_api.composition_document_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/export/", m9_studio_api.composition_export_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/", m9_studio_api.composition_renders_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/", m9_studio_api.composition_render_detail_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/download/", m9_studio_api.composition_render_download_view),
     path("studio-api/", include("rest_framework.urls")),
     path("studio/render/<int:project_id>/", m3_api.render_page),
 
@@ -111,6 +129,7 @@ urlpatterns = [
     path("studio-exports/m6/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m6"}),
     path("studio-exports/m7/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m7"}),
     path("studio-exports/m8/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m8"}),
+    path("studio-exports/m9/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "m9"}),
     path("studio-exports/<path:path>", serve, {"document_root": settings.DATA_ROOT / "exports" / "prototypes"}),
 
     re_path(

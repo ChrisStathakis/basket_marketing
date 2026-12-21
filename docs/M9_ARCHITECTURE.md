@@ -1,7 +1,7 @@
 # M9 Video & Reels Studio - Architecture and Technical Audit
 
-Status: **M9.0-M9.3 complete; awaiting explicit visual approval of the six silent MP4 prototypes.**
-Baseline: M8 local commit `c3cbdc4` on top of M7 `e6f9c95`. M9 is local only; no publishing, deployment, pushes, credential access, paid services, real AI/music calls or external backend edits. Hard stop after M9.3: no timeline editor, mass template UI, render farm or M9.4+ work.
+Status: **M9.0-M9.3 complete and approved at local commit `04c8382`; M9.4 Video Studio and Timeline Editor complete and awaiting review.**  
+Baseline: M8 local commit `c3cbdc4` on top of M7 `e6f9c95`; M9.0-M9.3 at `04c8382`; M9.4 changes on top. Local only: no publishing, deployment, pushes, credential access, paid services, real AI/music calls or external backend edits. Scope guard: **M9.4 only; hard stop before M9.5** (no render queue, audio, carousel conversion or mass template expansion). Sections 1-2 below remain the M9.0-M9.3 audit/architecture record; section 3 documents M9.4.
 
 ## 1. Technical audit (M9.0)
 
@@ -166,3 +166,56 @@ M9.1 design-system storyboards:
 ```
 
 `export_m9_prototypes` creates a new versioned directory (never overwrites prior runs), loads the validated bundle with zero external calls, builds evidence/scenes/source_data, runs a pre-render layout/hook gate, renders/streams six MP4s, extracts thumbnails/storyboards, writes gallery/metadata, runs validation and writes `validation_report.json`. `validate_m9_prototypes` re-runs validation independently on an existing output directory.
+
+## 3. M9.4 Video Studio and Timeline Editor architecture
+
+Status: **implemented, browser-validated and reviewed in `docs/M9.4_REVIEW.md`; uncommitted on top of `04c8382`.**
+
+### 3.1 New modules and models
+
+- `studio/content/models.py` (+ migration `content/0008_videocomposition_videocompositionrevision_and_more.py`):
+  - `VideoComposition` — name, template V01–V06, series, pinned `DataSnapshot` FK, `snapshot_meta`, compact frozen `dataset`, editable `scenes`, `editor_settings` (validated controls + UI preferences), stale flags/warnings, timestamps.
+  - `VideoCompositionRevision` — kind + full editable payload (`dataset`, snapshot metadata, controls/scenes/editor settings, stale flags) for create/save/autosave/rename/duplicate/restore/pre-refresh/data-refresh/lock.
+  - `VideoRenderVersion` — unique `sequence_id`, status rendering/completed/failed, progress, stage, actionable error, revision id, unique output dir, absolute MP4 path, URL, spec/render/validation metadata, timestamps.
+- `studio/analytics/services/m9_studio_data.py` — compact template datasets built only from the validated bundle (V01 team rows; V02/V03 qualified player pools; V04/V05 fixture metrics + positional data; V06 verified fixtures + each team's recent game logs), strict controls normalization, exact insufficient-data errors, canonical dataset hashing, refresh diff flattening.
+- `studio/analytics/services/m9_studio_scenes.py` — derived copy and hero tiles; default scene records and scene defaults for adding compatible scenes; validation of scene ids/kinds/durations/timing/easing/transitions/copy limits/styles; `reconcile_copy_fields` (auto-derived copy follows controls/fixtures; manual fields tracked; locked scenes untouched); refresh sync + stale-claim warnings; V01 paired-bars and V05 gap-bars alternate stage builders; composition metadata, CSS, document builder and deterministic composition runtime (`window.M9.COMPOSITION`, `window.M9.renderFrame(frame)`, active-scene `[start_frame,end_frame)` windows, per-scene easing/transition/exit, postMessage bridge); `COMPOSITION_LAYOUT_JS`.
+- `studio/analytics/services/m9_engine.py` — M9.4 additions: `composition_sample_frames`, preflight layout/safe-box/guide/network checks at settled frames per scene, `render_composition` (same Playwright JPEG q96 → FFmpeg libx264 stream, unique output, actionable FFmpeg startup/pipe errors), `inspect_composition_with_browser`, `render_composition_stills`. Existing M9.3 `render_video` API/tests preserved.
+- `studio/analytics/services/m9_components.py` — small optional extensions for V04 optional focused-row styling and V06 3–5 game windows / `show_lines` / highlighted observed game / dynamic average label; default M9.3 output unchanged.
+- `studio/analytics/services/m9_studio.py` — service layer: CRUD/rename/duplicate; save/autosave with lock enforcement and revision dedupe; revision restore; preview document + scene/default/options; refresh diff/apply with fingerprint check, atomic pre-refresh/data-refresh revisions and stale warnings; bounded render creation/worker; post-encode independent validation (`validate_rendered_video`).
+- `studio/analytics/m9_studio_api.py` + `studio/studio/urls.py` — JSON endpoints under `/studio-api/v1/m9/studio/` and `/studio-exports/m9/` static route.
+- `studio/frontend/src/video.tsx` (+ `main.tsx` NAV/routes and `styles.css`) — dashboard `/video` and editor `/video/<id>` with scene list, live preview iframe, safe-zone overlay wrapper, transport, zoomable frame timeline, properties tabs, refresh/export modals, autosave/local recovery, revision restore, undo/redo.
+- `studio/tests/test_m9_studio.py` — 12 tests covering datasets/controls/missing data, diff/refresh/stale/manual reconciliation, defaults/determinism/layout, CRUD/locks/revisions/restore, tracked preview merges, API lifecycle/CSRF/error guards, renderer failure/no-overwrite/concurrency guard, tiny composition MP4 validation.
+
+### 3.2 Shared deterministic document and frame windows
+
+- Composition metadata quantizes each scene to `frames = round(duration * 30)` and cumulative `[start_frame, end_frame)` windows; `total_frames = sum(scene frames)`; export duration = `total_frames / 30`.
+- Scene layers are absolute 1080×1920 `.m9-root.m9c-scene` elements with scene-local CSS token values (`--m9-*` colors/rgb, title/subtitle/body sizes, logo enabled, background variant). Only the active scene is displayed.
+- `window.M9.renderFrame(frame)` selects the active scene via frame ranges, computes local time = `(frame - start_frame)/30`, applies deterministic animations to `[data-anim]` nodes under per-scene easing (`ease-out-cubic`, `ease-in-out-cubic`, `ease-out-quint`, `ease-in-out-quad`, `linear`), and applies entry/exit transition transform/opacity (`cut`, `fade`, `slide-left/right/up`, `zoom`) to the scene wrapper. No CSS transitions, timers, randomness or real-time playback affect frames.
+- Text and visual timing are independent: shell copy nodes start from `text_delay`; hero tiles/chart stages start from `visual_delay`; stage builders scale animation durations by `speed`, and “staggered” vs “together” animation style changes stagger/timing only — never data endpoints. Hook text delay is capped at 0.55s; transition/exit durations are capped at half the scene duration; total runtime 5–60s.
+- The preview iframe receives `srcDoc` of the exact saved/draft document; parent sends `{type:'m9-frame', frame}` via postMessage and the runtime updates. Safe-zone overlay is DOM in the parent preview wrapper only, never in the scene document. Export calls `render_composition(doc, meta, out)` with the same document.
+
+### 3.3 Data refresh, manual edits and revisions
+
+- Derived copy vs manual edit reconciliation: the UI marks a copy field as manually edited the moment the user changes it; preview/save requests include `track_manual_fields: true`. Server `reconcile_copy_fields` updates non-manual fields to the newest derived copy for the active controls/dataset (even if previous previews merged intermediate derived copy), preserves manual fields, and removes the manual flag if the text matches the new derived copy. Non-UI/API callers without the flag use the previous-DB-derived-copy comparison heuristic. Locked scenes unchanged in the same save.
+- Refresh `diff` is read-only: compares pinned dataset vs current bundle dataset (`build_dataset`), builds snapshot before/after, flattened value changes (max 80 displayed), derived copy changes with manual flags, stale-claim warnings for manual fields whose refreshed derived equivalent changed, and refreshed document metadata. `apply` recomputes the plan, optionally verifies `expected_fingerprint`, saves a `pre-refresh` revision, updates dataset/snapshot/scenes/controls/stale flags, and adds a `data-refresh` revision. Invalid controls in the current data (e.g. removed selected player) raise a 422 `StudioDataError` with exact remediation.
+- Autosave: frontend writes local draft immediately on change and debounces `POST /autosave/` (1.7s after preview is valid). Identical autosave states do not add duplicate revisions. Failed autosave or reload leaves the local draft in `localStorage` with a recovery banner (Restore/Discard); restored drafts autosave. Manual save adds `save`; rename/duplicate/restore add respective revisions; restore creates a new `restore` revision.
+
+### 3.4 Bounded export worker and validation
+
+- `POST /export/` checks for active renders and acquires a non-blocking process-level `threading.Lock`; an active `VideoRenderVersion(status=rendering)` returns 409 with the active composition/progress. Rows older than 15 minutes are marked failed as interrupted.
+- Unique output directory `data/exports/m9/studio/<composition_id>_<timestamp>_<random8>/` and filename `<filename_base>_<timestamp>_<random8>.mp4` are reserved with `exist_ok=False`; no prior output is overwritten.
+- Worker thread: Playwright sync API runs an event loop in the worker thread, so progress callbacks only update shared state; a plain reporter thread persists `stage`/`progress` to `VideoRenderVersion` safely every ~0.35s. Worker calls `render_composition` with preflight layout checks, then `validate_rendered_video` (ffprobe `-count_frames`, spec checks H.264 High/1080×1920/yuv420p/30 CFR/single video/no audio/exact frame count/duration within 1 frame/MP4, faststart boxes, full `ffmpeg -f null` decode, extracted start/mid/end non-blank frames saved under `validation_frames/`). Failure writes `error.txt` and sets actionable error; completed stores metadata and download URL `/studio-api/v1/m9/studio/compositions/<cid>/renders/<rid>/download/`.
+- `GET /renders/<rid>/` is polled by the React export modal; completed modal plays the MP4 in-page, offers download/open, shows spec checks and start/mid/end frames. Render versions are listed in History tab.
+
+### 3.5 Commands and local URLs
+
+```powershell
+# run Studio (local only)
+.\.venv\Scripts\python.exe studio\manage.py runserver 127.0.0.1:8000 --noreload
+# checks
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_studio.py -q
+cd studio\frontend; npm.cmd run typecheck; npm.cmd run build
+```
+
+Local URLs: `/video` (dashboard), `/video/<id>` (editor), `/studio-exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html` (versioned M9.4 gallery), `/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html` (approved M9.3 v2 reference). See `docs/M9.4_REVIEW.md` for full per-template acceptance evidence, measured performance, defect history and honest limitations.
