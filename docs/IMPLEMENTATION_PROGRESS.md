@@ -1,9 +1,9 @@
 # Catch & Stats Studio - Implementation Progress
 
 Last updated: 2026-12-21 (Europe/Athens)
-Current milestone: **M9.4 - Video Studio and Timeline Editor - complete, awaiting review**
-Current phase: **Integrated Django/React editable studio (`/video`), six browser-validated workflows, bounded local MP4 export worker, explicit refresh/revisions/autosave recovery, new versioned UI-export gallery, 123 passing tests and written M9.4 review**
-Next action: **Review `docs/M9.4_REVIEW.md` and the new gallery (`data/exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`). HARD STOP: do not start M9.5 or later work until explicitly authorized.**
+Current milestone: **M9.5 - Convert Post or Carousel to Reel - complete, awaiting review**
+Current phase: **Integrated Django/React conversion modal in single/carousel editors and My Projects, native animated chart/text compilation from frozen evidence, pinned source/revision/snapshot provenance, editable storyboard + live preview, eight browser-validated conversion/export workflows, new versioned gallery, 132 passing tests and written M9.5 review**
+Next action: **Review `docs/M9.5_REVIEW.md` and the new gallery (`data/exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html`). HARD STOP: do not start M9.6 or later work until explicitly authorized.**
 
 ## Completion summary
 
@@ -20,10 +20,39 @@ Next action: **Review `docs/M9.4_REVIEW.md` and the new gallery (`data/exports/m
 | M7 - Phase 13 | Complete at `e6f9c95` | On-demand Wednesday/Sunday generation, 60/30 concept evaluation, repeat suppression, fixture/angle workflows, 2 validation drafts, 6 packages / 30 slides |
 | M8 - Phases 14-15 | Complete at `c3cbdc4`; preserved | 90/90 ideas available/rendered, independent metric audit, browser/ZIP/launcher QA, Windows install/start launchers, documentation refresh |
 | M9 - Video & Reels Studio (M9.0-M9.3) | Complete and approved by user at `04c8382` | 6 silent MP4 prototypes, deterministic 19-component engine, M9.1 storyboards, validation 6/6; approved v2 retained untouched | 
-| M9.4 - Video Studio & Timeline Editor | Complete; awaiting review | Integrated `/video` dashboard/editor, pinned datasets, revisions, explicit refresh, autosave recovery, six browser-created/edited/exported MP4s, new versioned gallery, 49/49 feature checks, 123 tests; uncommitted on top of `04c8382`; nothing pushed |
-| Full roadmap M1-M9.4 | 9 milestones + M9.4 complete | M9.3 approved at `04c8382`; M9.4 local changes staged for review; no M9.5 started |
+| M9.4 - Video Studio & Timeline Editor | Complete, reviewed at `d748d4c` | Integrated `/video` dashboard/editor, pinned datasets, revisions, explicit refresh, autosave recovery, six browser-created/edited/exported MP4s, versioned gallery, 49/49 feature checks, 12 tests; preserved |
+| M9.5 - Convert Post or Carousel to Reel | Complete; awaiting review | Convert actions in single/carousel editors + My Projects, editable storyboard + live preview, 15/30/45/60 presets, 3 styles, unsaved prompt, native chart/text scenes, pinned provenance, 8 browser-created/edited/exported MP4s (all four presets/styles covered), new versioned gallery, 9 new tests (132 total); uncommitted on top of `d748d4c`; nothing pushed |
+| Full roadmap M1-M9.5 | 9 milestones + M9.4/M9.5 complete | M9.4 reviewed at `d748d4c`; M9.5 local changes staged for review; no M9.6 started |
 
-## M9.4 exact state
+## M9.5 exact state
+
+| Check | Count / result |
+|---|---:|
+| Convert UI | Shared `ConvertToReelModal` (`convert.tsx`) wired into SingleEditor/CarouselEditor (`m5.tsx`) and My Projects cards (`m6.tsx`); live deterministic preview iframe, editable storyboard (scene inclusion, locked enforcement, quiz/reveal pair toggle, headline overrides), explicit Create/Cancel, unsaved Save-or-saved-revision prompt |
+| Presets / styles | 15s Quick Stat, 30s Standard Reel (default), 45s Extended Reel, 60s Weekly Preview; Editorial Classic (default), Punchy Social, Cinematic Calm. All four presets and all three styles exercised in every browser scenario sweep; final exports 15s #31, 30s #34/#30/#32/#33/#35, 45s #29, 60s #28 |
+| Validation sources | 8 isolated real validation projects kept: #166 single stat graphic (idea:3 fresh snapshot #5), #167 five-slide Wednesday carousel (project 23 clone, stale snapshot #3), #168 three-game Sunday carousel (project 165 subset with locked slide 2 and explicit fixture order, snapshot #5), #169 player comparison (idea:31 configured, snapshot #5), #170 historical analysis (idea:10 timeline, snapshot #5), #171 quiz + separate reveal (project 96 clone, snapshot #3), #172 missing imagery (idea:3 + 2 missing asset refs, snapshot #5), #173 manually edited copy (M3 pace_vs_ppp with manual headline/subtitle/annotation, snapshot #5). Disposable #174 tested Save project & continue only (+1 save revision, no video) |
+| Converted compositions | 8 new CV compositions: #34 (30s/900f/editorial, source 166), #28 (60s/1800f/editorial, 167), #29 (45s/1350f/punchy, 168), #30 (30s/900f/cinematic, 169), #31 (15s/450f/editorial, 170), #32 (30s/900f/cinematic, 171), #33 (30s/900f/editorial, 172), #35 (30s/900f/editorial, 173). Each edited (closing headline), saved, reopened with persistence verified, exported via UI |
+| Eight new UI-exported MP4s | 4,248,372 B / 7,341,860 B / 5,440,302 B / 3,014,826 B / 1,866,955 B / 3,125,589 B / 4,291,366 B / 3,330,364 B (total 8,100 frames / 32,659,634 B = 31.15 MiB); silent 1080x1920 CFR 30/1 H.264 High yuv420p CRF 19 faststart; original absolute paths in `docs/M9.5_REVIEW.md` |
+| Render timings | Worker render 27.019 / 50.738 / 51.083 / 53.264 / 57.265 / 57.747 / 86.38 / 112.0 s (15.59-17.74 fps effective); browser export modal waits include polling; create responses 0.19-0.29 s; no overwrites |
+| Independent media validation | 8/8 ffprobe spec checks, exact decoded frame counts (900/1800/1350/900/450/900/900/900), duration within 1 frame, faststart moov-before-mdat, full ffmpeg decode clean, 0 audio streams. Real installed Google Chrome decoded 1080x1920, played from start, seeked to final second and reached ended=True for 8/8 MP4s (bundled Playwright Chromium lacks H.264 decode; logged honestly) |
+| Frozen-evidence numeric parity | 8/8 PASS: paired 20-row source values (cases 1/7), 20 paired + 20 ranked rows and snapshot #3 values (case 2), split-bar + 3 scatter + paired rows with locked scene preserved (case 3), 22-point player scatter + callout values (case 4), 10-season timeline series/x labels/band/final 72.8-74.9 values (case 5), 3 clue texts + answer absent from quiz scene/slice and present only in reveal (case 6), storyboard override + manual subtitle/annotation preserved (case 8) |
+| Preview/export parity | Full-res deterministic preview vs decoded MP4 RGB MAD 1.3077-1.9835 across start/mid/end; luma correlation 0.99901-0.99971; 24/24 sampled frames within thresholds; parity/mobile sheets in gallery |
+| Safe box / mobile text | Browser preflight layout check 0 issues on every settled frame across all 8 reels; 0 network requests in documents; smallest visible essential text 16-18 px @1080 (brand micro-labels excluded; ~5.3-6.0 CSS px at 360w); phone-scale exported frames saved under `parity/` |
+| Cross-cutting browser checks | 15s conflict + suggested 30s (case 1), 45/30/15 conflicts + 60 fits (case 2), 30 conflict + 45 fits + locked disabled/checked row (case 3), 15 conflict + 30 fits (case 6), scene deselect/Include all (case 1), quiz/reveal pair auto-toggle (case 6), stale snapshot warnings (cases 2/6), missing imagery fallback tile (case 7), storyboard headline overrides (cases 1/8), unsaved prompt Cancel + Use saved revision #292 without mutation (case 8 source), Save project & continue (disposable #174), UI idempotency reopened existing #34 (HTTP 200 created:false same id), invalid-config browser probes 9/9 expected statuses/codes, source/revision/export preservation audit pass |
+| New gallery | `data/exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html` (108 files / 63,867,363 B = 60.91 MiB): gallery, 8 UI-downloaded MP4 copies, start/mid/end posters, source-to-Reel comparison composites, source/modal/converted/reopened/export screenshots, parity & phone-frame sheets, reports. Local URL `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html`. M9.4 gallery preserved |
+| Preservation | All eight validation sources #166-#173 state hashes, revision lists, updated_at and names unchanged; original projects (25 <= id 165 incl. 23/24/25/95/96/97/165) unchanged; non-CV compositions/render rows unchanged; 18 export versions before/after; renders 9 -> 17 (+8, duplicate QA renders cleaned); CV comps 0 -> 8; snapshot #5 current; disposable #174 only gained its prompt-save revision |
+| Tests / checks | `studio/tests/test_m9_convert.py`: **9 passed**; full suite **132 passed** (113.98s); Django check 0 issues; `makemigrations --check --dry-run` no changes; `migrate --check` clean (migration `content.0009` applied); frontend typecheck/build pass; real browser QA 8/8 + post-QA OVERALL True; real Chrome playback 8/8 |
+| Scope guard | M9.5 only; M9.6 mass expansion, audio, automatic generation, queue, publishing, deployment, pushes, credentials, paid services, real AI/music calls and external backend edits were not started; nothing pushed |
+
+### M9.5 changes
+
+- **Models/provenance:** `VideoComposition.source_project/source_revision/source_meta/conversion_key` + migration `content.0009_videocomposition_conversion_source`; converted reels reuse M9.4 composition/revision/render lifecycle, pinned refresh returns 409 `converted_pinned`, duplicates clear `conversion_key`.
+- **Compiler/stages:** new `m9_convert.py` (presets/styles, source/revision loading, missing imagery, copy cleaning/validation, native scene compilation, chart chunking, minimum-duration exact frame allocation, conflict/suggestion reasons, selection/locked/quiz-pair validation, idempotency, converted document builder, state helpers) and `m9_convert_charts.py` (native animated SVG/HTML stages for 19 chart types + M3 templates); `m9_components.py` optional quadrant labels; `m9_studio_scenes.py` `source_key` + CV explicit series.
+- **Service/API:** CV branches in `m9_studio.py` (serialize, dataset summary, validate/save, preview/document, restore, duplicate, refresh refusal, render filename/metadata); new `m9_convert_api.py` + URLs (`coverage/`, `preview/`, `create/`), CSRF protected, structured errors.
+- **UI:** new `convert.tsx` modal wired into single/carousel editors + My Projects; `video.tsx` converted provenance banner/source box, disabled Refresh, converted data summary/notice; `video.tsx` export auto-start guard prevents duplicate export requests from double clicks; `styles.css` conversion modal styling.
+- **Evidence/docs:** new M9.5 gallery (`M9_2026-12-21_convert_v1`) with 8 MP4s/comparisons/parity/reports; `docs/M9.5_REVIEW.md`; updated progress/architecture/test report/README. M9.4 gallery, six M9.4 compositions/exports, approved M9.3 v2 and M1-M8 preserved.
+
+## M9.4 historical exact state (preserved)
 
 | Check | Count / result |
 |---|---:|
@@ -472,15 +501,15 @@ Full current list with per-ID residual limitations is maintained in `docs/KNOWN_
 
 ## Resume protocol
 
-Read `docs/M8_REVIEW.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/M7_REVIEW.md`, `docs/M6_REVIEW.md`, `docs/M5.1_REVIEW.md`, `docs/M5_REVIEW.md`, `docs/M4.1_REVIEW.md`, `docs/M4.1_CHART_AUDIT.md`, this file and the M3/M4 reviews. Run:
+Read `docs/M9.5_REVIEW.md`, `docs/M9.4_REVIEW.md`, `docs/M9_ARCHITECTURE.md` (sections 3-4), `docs/KNOWN_LIMITATIONS.md`, `docs/M8_REVIEW.md` and prior milestone reviews, this file. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe studio\manage.py check
 .\.venv\Scripts\python.exe studio\manage.py makemigrations --check --dry-run
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe studio\manage.py export_m8_audit
+.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_convert.py -q
 npm.cmd --prefix studio\frontend run typecheck
 npm.cmd --prefix studio\frontend run build
 ```
 
-Inspect `data/exports/m8/M8_2026-12-15_audit/gallery.html`, `matrix.json`, `summary.json`, `data/exports/m8/M8_2026-12-14_qa/browser_validation.json`, `zip_audit.json`, `launcher_verification.json` and `screens/`, then open the local Studio `/generate/wednesday`, `/generate/sunday`, `/create`, `/projects/149`, `/projects/150`, `/data`, `/exports`, `/calendar` and `/studio-exports/m8/M8_2026-12-15_audit/gallery.html`. M3/M4/M5/M5.1/M6/M7 examples remain projects 2-7, 9, 23-26, 72-77, 94-98 and 149-150. If data caches are missing, run `manage.py sync_history` and `manage.py sync_game_logs` (bounded, cached), and use Data Manager/CLL `sync_data` for a fresh snapshot. M8 is the final milestone and a hard stop; do not start new scope or external actions without a new explicit instruction.
+Inspect the M9.5 gallery (`data/exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html`, local URL `/studio-exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html`), `docs/M9.5_REVIEW.md`, and the preserved M9.4 gallery (`data/exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`). Open local Studio `/projects` (Convert to Reel), validation source projects `/projects/166`-`/projects/173`, converted editors `/video/28`-`/video/35` (CV ids 28/29/30/31/32/33/34/35), `/video`, and `/studio-api/v1/m9/convert/coverage/`. M3/M4/M5/M5.1/M6/M7/M9.4 examples remain projects 2-7, 9, 23-26, 72-77, 94-98, 149-150, 165 and 166-173. If data caches are missing, run `manage.py sync_history` and `manage.py sync_game_logs` (bounded, cached), and use Data Manager `sync_data` for a fresh snapshot. **M9.5 is the current hard stop; M9.6+ must not start without a new explicit instruction.** Nothing pushed/published/deployed.

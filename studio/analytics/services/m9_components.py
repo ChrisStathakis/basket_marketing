@@ -323,6 +323,15 @@ def build_scatter(data: dict, timing: dict) -> str:
             f'stroke="var(--m9-text)" stroke-width="2" stroke-opacity=".88" stroke-dasharray="4 5" '
             f'data-anim="tracker" data-steps="{steps_json}" data-trans="0.35" opacity="0"/>'
         )
+    for qlab in data.get("quadrant_labels") or []:
+        qtext = str(qlab.get("text") or "").strip()
+        if not qtext:
+            continue
+        q_side = qlab.get("side", "left")
+        q_corner = qlab.get("corner", "top")
+        qx = (plot_r - 10) if q_side == "right" else (plot_l + 10)
+        qy = (plot_t + 28) if q_corner == "top" else (plot_b - 14)
+        parts.append(svg_text(qx, qy, qtext[:34], size=17, weight=700, fill="var(--m9-muted)", anchor=("end" if q_side == "right" else "start"), cls="m9-halo", attrs=fade_attrs(ref_start + 1.05, 0.4)))
     if callouts:
         gap = 10
         card_w = (VIEW_W - gap * (len(callouts) - 1)) / len(callouts)

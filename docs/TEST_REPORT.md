@@ -1,6 +1,28 @@
-# Test Report - M1 through M9.4
+# Test Report - M1 through M9.5
 
-## M9.4 final checks (latest)
+## M9.5 final checks (latest)
+
+Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.5 Convert Post or Carousel to Reel.
+
+| Command / check | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest -q` | **132 passed** in 113.98s (123 prior M1-M9.4 + 9 M9.5) |
+| `.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_convert.py -q` | **9 passed** (all 20 native stage builders, conversion, conflicts/selection, quiz secrecy/pairing, locked content, copy/config, unsupported/blocked/missing evidence, missing imagery/stale/manual copy, idempotency, pinned refresh, revisions/duplicate, API/CSRF) |
+| `npm.cmd run typecheck` / `npm.cmd run build` (in `studio\frontend`) | pass / pass (`app.js` ~520 kB, `app.css` ~130 kB) |
+| `studio\manage.py check` | 0 issues |
+| `studio\manage.py makemigrations --check --dry-run` | No changes detected (M9.5 migration `content.0009_videocomposition_conversion_source` applied) |
+| `studio\manage.py migrate --check` | clean |
+| Browser UI QA (`m95_browser_qa.py`) | **8/8 scenarios OK**: single editor (cases 1/7/8), carousel editor (cases 2/3/6), My Projects list (cases 4/5); preset sweep 15/30/45/60 + style sweep editorial/punchy/cinematic per case; unsaved prompt Save & continue (#174) + Cancel/Use saved revision (#173); UI idempotency (#34 existing, created:false); invalid-config probes 9/9 expected; edit/save/reopen/export/download per case |
+| Independent post-QA (`m95_post_qa.py`) | **OVERALL True**: media 8/8, frozen-evidence numeric parity 8/8, preview/export 24/24 (MAD 1.3077-1.9835, luma corr 0.99901-0.99971), layout issues 0, preservation True |
+| Real Google Chrome playback (`m95_chrome_playback.py`) | **8/8**: decoded 1080x1920, played from start, seeked to final second, reached ended=True at exact duration; zero errors |
+| Preservation | Sources #166-#173 unchanged; original projects/counts/export versions/non-CV compositions unchanged; renders +8; CV comps 0 -> 8; disposable #174 +1 prompt-save revision only |
+| New gallery (`M9_2026-12-21_convert_v1`) | 108 files / 63,867,363 bytes (60.91 MiB); 8 playable MP4 copies, source-to-Reel comparisons, posters, screenshots, parity/mobile sheets, reports |
+
+M9.5 deliverables: working Convert to Reel in single/carousel editors and My Projects; four duration presets (30s default), three animation styles, editable storyboard scene inclusion/headline overrides, live preview, unsaved Save-or-saved-revision prompt, cancel without mutation, idempotent create, pinned source/revision/snapshot provenance, locked-content and quiz/reveal pair enforcement, missing imagery fallback marks, conflict explanations + explicit scene selection, native animated chart/text scenes, independent edit/save/reopen/export through M9.4 video editor. New versioned gallery: `data\exports\m9\studio\M9_2026-12-21_convert_v1\gallery.html`; local URL `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html`. Original absolute MP4 paths: see `docs\M9.5_REVIEW.md`. M9.4 gallery and exports untouched; no M9.6 started.
+
+M9.5 defects fixed during QA: missing `esc` import; quiz question required empty answer before reveal; quiz/reveal M5 mutual `pair_id` canonical pair key; scatter axis ticks/callout overflow outside safe box; line chart unresolved CSS theme token + final x-label collision + duplicate season subhead; missing-imagery fallback tile dropped by 4-tile hook cap; boilerplate/repeated cover/takeaway/quiz/closing copy de-duplicated; locked-vs-quiz conflict reason precedence; M3 synthetic scatter subhead `... vs`; export auto-start duplicate-request guard. Details: `docs\M9.5_REVIEW.md`.
+
+## M9.4 final checks (historical)
 
 Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.4 Video Studio & Timeline Editor.
 

@@ -1,13 +1,14 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats. M1 through M8 and approved M9.3 v2 are complete; **M9.4 (Video Studio & Timeline Editor) is complete and awaiting review.**
+Local EuroLeague content production Studio for Catch & Stats. M1 through M8, approved M9.3 v2 and M9.4 are complete; **M9.5 (Convert Post or Carousel to Reel) is complete and awaiting review.**
 
 - 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the validated workspace.
 - On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
 - Evidence-backed editor, deterministic English copy studio with validation, responsive native/square/story exports and ZIP history, and a local Europe/Athens content calendar.
 - Windows one-click install and start launchers in the workspace root.
 - **M9.3 approved examples:** six silent 1080×1920 30 fps H.264 prototypes (V01–V06) with deterministic native component animation, gallery, thumbnails, storyboards, source_data and validation under `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (retained untouched).
-- **M9.4 Video Studio:** integrated dashboard/editor at `/video` and `/video/<id>` — all six templates as editable snapshot-pinned compositions, scene list, live deterministic portrait preview, frame-accurate zoomable timeline, properties (copy, data controls, chart/animation/easing/speed/delay, transitions, colors/fonts/background/logo, safe-zone preview overlay), drag+keyboard reorder, duplicate/remove/add compatible scenes, scene lock, undo/redo, autosave + local draft recovery, revision restore, explicit before/after data refresh with cancel/apply + stale-claim warnings, and bounded local silent MP4 export/download with progress, validation and actionable errors. New validation gallery: `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html`. M9.5+ has not started.
+- **M9.4 Video Studio:** integrated dashboard/editor at `/video` and `/video/<id>` — all six templates as editable snapshot-pinned compositions, scene list, live deterministic portrait preview, frame-accurate zoomable timeline, properties (copy, data controls, chart/animation/easing/speed/delay, transitions, colors/fonts/background/logo, safe-zone preview overlay), drag+keyboard reorder, duplicate/remove/add compatible scenes, scene lock, undo/redo, autosave + local draft recovery, revision restore, explicit before/after data refresh with cancel/apply + stale-claim warnings, and bounded local silent MP4 export/download with progress, validation and actionable errors. New validation gallery: `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html`.
+- **M9.5 Convert to Reel:** `Convert to Reel` actions in the single-post editor, carousel editor and My Projects list open a shared modal with 15s Quick Stat / 30s Standard Reel default / 45s Extended Reel / 60s Weekly Preview presets, three animation styles, editable storyboard (scene inclusion, locked-content enforcement, quiz/reveal pairing, headline overrides), honest duration/readability conflict explanations, live deterministic preview, unsaved-edit Save-or-saved-revision prompt, cancellation without source mutation, idempotent creation and pinned source/revision/snapshot provenance. Underlying evidence and ordered slides compile to native animated chart/text scenes (not screenshot pans) with M9.4 editing, revisions, preview and silent MP4 export; converted reels are independent and refresh-disabled. New versioned gallery: `data\exports\m9\studio\M9_2026-12-21_convert_v1\gallery.html`. M9.6+ has not started.
 
 ## Quick start on Windows
 
@@ -105,6 +106,22 @@ cd studio\frontend; npm.cmd run typecheck; npm.cmd run build
 - Approved M9.3 v2 gallery (untouched): `http://127.0.0.1:8000/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html`.
 - M9.4 exports are silent 1080×1920, CFR 30 fps, H.264 High/yuv420p/CRF 19/faststart with no audio, one bounded background render at a time, unique output folder per export, validation before completion. Full paths/evidence/limitations: `docs\M9.4_REVIEW.md`; architecture: section 3 of `docs\M9_ARCHITECTURE.md`.
 
+## M9.5 Convert to Reel commands, URLs and gallery
+
+```powershell
+# from the workspace root (local server for the browser UI)
+.\.venv\Scripts\python.exe studio\manage.py runserver 127.0.0.1:8000 --noreload
+.\.venv\Scripts\python.exe -m pytest studio\tests\test_m9_convert.py -q
+.\.venv\Scripts\python.exe -m pytest -q
+# frontend
+cd studio\frontend; npm.cmd run typecheck; npm.cmd run build
+```
+
+- Convert actions: open any validation source at `http://127.0.0.1:8000/projects/166` ... `/projects/173` and use **Convert to Reel**, or use the **Convert to Reel** button on each project card at `/projects`.
+- New versioned M9.5 gallery: `data\exports\m9\studio\M9_2026-12-21_convert_v1\gallery.html` -> `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html` (8 UI-exported MP4s, source-to-Reel comparisons, screenshots, parity/mobile sheets, reports).
+- Coverage endpoint: `http://127.0.0.1:8000/studio-api/v1/m9/convert/coverage/`; preview/create APIs under `/studio-api/v1/m9/convert/` (CSRF-protected local POSTs).
+- Full paths, eight-case matrix, timings, limitations and remaining work: `docs\M9.5_REVIEW.md`; architecture: section 4 of `docs\M9_ARCHITECTURE.md`.
+
 ## M9.0–M9.3 Video & Reels Studio commands (approved/historical)
 
 ```powershell
@@ -119,6 +136,7 @@ M9.3 output: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (gallery.
 
 ## Documentation
 
+- [docs/M9.5_REVIEW.md](docs/M9.5_REVIEW.md) - M9.5 Convert Post or Carousel to Reel review, eight-case browser acceptance matrix, absolute MP4 paths, gallery, timings, defects and limitations
 - [docs/M9.4_REVIEW.md](docs/M9.4_REVIEW.md) - M9.4 Video Studio review, per-template browser acceptance matrix, absolute MP4 paths, gallery, timings, defects and limitations
 - [docs/M9_REVIEW.md](docs/M9_REVIEW.md) - M9.0-M9.3 phase reviews, six approved MP4 absolute paths, validation evidence, performance and limitations
 - [docs/M9_ARCHITECTURE.md](docs/M9_ARCHITECTURE.md) - M9 audit, deterministic engine architecture, component coverage and reproducible render commands

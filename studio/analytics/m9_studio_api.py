@@ -13,7 +13,7 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from analytics.services import m9_studio, m9_studio_data
+from analytics.services import m9_convert, m9_studio, m9_studio_data
 from analytics.services.m9_studio_data import StudioConfigError, StudioDataError
 
 
@@ -37,6 +37,8 @@ def _error(message: str, status: int = 400, **extra) -> JsonResponse:
 
 
 def _exception_response(exc: Exception) -> JsonResponse:
+    if isinstance(exc, m9_convert.ConversionError):
+        return _error(exc.message, exc.status, code=exc.code, details=exc.details)
     if isinstance(exc, StudioConfigError):
         return _error(exc.message, 422, code=exc.code, field=exc.field, details=exc.details)
     if isinstance(exc, StudioDataError):

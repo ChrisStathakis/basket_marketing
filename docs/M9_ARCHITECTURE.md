@@ -1,7 +1,7 @@
 # M9 Video & Reels Studio - Architecture and Technical Audit
 
-Status: **M9.0-M9.3 complete and approved at local commit `04c8382`; M9.4 Video Studio and Timeline Editor complete and awaiting review.**  
-Baseline: M8 local commit `c3cbdc4` on top of M7 `e6f9c95`; M9.0-M9.3 at `04c8382`; M9.4 changes on top. Local only: no publishing, deployment, pushes, credential access, paid services, real AI/music calls or external backend edits. Scope guard: **M9.4 only; hard stop before M9.5** (no render queue, audio, carousel conversion or mass template expansion). Sections 1-2 below remain the M9.0-M9.3 audit/architecture record; section 3 documents M9.4.
+Status: **M9.0-M9.3 approved at `04c8382`; M9.4 Video Studio reviewed at `d748d4c`; M9.5 Convert Post or Carousel to Reel complete and awaiting review.**  
+Baseline: M9.4 reviewed commit `d748d4c`. Local only: no publishing, deployment, pushes, credential access, paid services, real AI/music calls or external backend edits. Scope guard: **M9.5 only; hard stop before M9.6** (no mass template expansion, audio, automatic generation, render queue, publishing or deployment). Sections 1-2 remain the M9.0-M9.3 audit/architecture record; section 3 documents M9.4; section 4 documents M9.5.
 
 ## 1. Technical audit (M9.0)
 
@@ -219,3 +219,33 @@ cd studio\frontend; npm.cmd run typecheck; npm.cmd run build
 ```
 
 Local URLs: `/video` (dashboard), `/video/<id>` (editor), `/studio-exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html` (versioned M9.4 gallery), `/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html` (approved M9.3 v2 reference). See `docs/M9.4_REVIEW.md` for full per-template acceptance evidence, measured performance, defect history and honest limitations.
+
+## 4. M9.5 Convert Post or Carousel to Reel architecture
+
+Status: **implemented, browser-validated and reviewed in `docs/M9.5_REVIEW.md`.** Baseline M9.4 `d748d4c`; all M9.4 V01-V06 behavior and approved M9.3 v2 outputs remain unchanged.
+
+### 4.1 Persistence / provenance
+
+- `VideoComposition` adds `source_project` (nullable FK `content.Project`), `source_revision` (nullable FK `content.ProjectRevision`), `source_meta` (JSON) and unique nullable `conversion_key` (deterministic idempotency hash); migration `content.0009_videocomposition_conversion_source`.
+- Converted reels use `template_key="CV"` and the unchanged `VideoCompositionRevision` / `VideoRenderVersion` lifecycle, revision payloads, bounded export worker and M9.4 deterministic document/engine. `source_meta` records source project/revision/state fingerprint, frozen snapshot/date/season/source, snapshot stale/current ids, preset/style, included/all scene keys, headline overrides, duplicate/missing notes, source evidence signatures, coverage and pinned refresh policy.
+- Source loading is read-only from a deep copy of the project's frozen `data_bundle` (M3/M4 evidence rebuilt in memory for singles; stored slide evidence for carousels). Sources are never saved, refreshed, truncated or otherwise mutated. `refresh/diff` and `refresh/apply` on CV return `ConversionError(code="converted_pinned", status=409)`; UI disables Refresh data and exposes source provenance.
+- Duplicating a converted reel copies provenance with `conversion_key=None`, producing an independent video.
+
+### 4.2 Compiler and native chart stages
+
+- `studio/analytics/services/m9_convert.py`: presets 15/30/45/60s (30 default), styles editorial/punchy/cinematic, coverage info, source/revision loading, missing-image detection, copy validation/cleaning/de-duplication, single/carousel slide compilation, chart chunking, minimum readable durations, exact frame allocation, conflict messages + suggested presets, explicit selection validation (quiz/reveal pairs, locked scenes, non-empty), idempotency key, creation transaction, converted document builder/CSS, state validation/save/preview/restore/defaults helpers.
+- `studio/analytics/services/m9_convert_charts.py`: native animated SVG/HTML stage builders for converted content. Supported chart types: paired bar, ranked bar, scatter, quadrant, record table, line series, timeline, rolling lines, stacked share, slope, range bar, split bars, profile card, similarity, radar, quiz reveal, clue reveal, category combo, small multiple; supported M3 templates: `pace_vs_ppp`, `usage_vs_ts`, `three_point_snipers`, `team_matchup`, `positional_matchup`, `recent_form`. All stages use M9.4 `data-anim` semantics/explicit frame clock; no screenshots or realtime capture. Histogram is not converted.
+- `m9_studio_scenes.py` preserves optional `source_key` and accepts `template_key="CV"` with an explicit series; `m9_components.build_scatter` accepts optional `quadrant_labels`. Converted text/hook/close/list shells reuse the M9.4 composition document/runtime/layout preflight, so preview and export use one deterministic 1080x1920 CFR 30 document.
+
+### 4.3 API and UI
+
+- `studio/analytics/m9_convert_api.py` + `studio/studio/urls.py`: `GET /studio-api/v1/m9/convert/coverage/`, `POST /studio-api/v1/m9/convert/preview/`, `POST /studio-api/v1/m9/convert/create/`. POSTs CSRF-protected; preview read-only; create returns 201 new or 200 existing (`created:false`) via `conversion_key`; errors carry exact code/status/details.
+- `studio/frontend/src/convert.tsx`: shared conversion modal (preset/style choices, provenance, fit/conflict explanation + longer-preset buttons, notes, honest coverage, editable storyboard with include checkboxes/locked enforcement/quiz-reveal auto pair/headline overrides, live real preview iframe, explicit Create, Cancel, unsaved-edit prompt with Save project & continue / Use saved revision #N / Cancel).
+- `m5.tsx` mounts the modal and buttons in SingleEditor/CarouselEditor and returns save success; `m6.tsx` mounts the button/modal on My Projects cards; `video.tsx` displays converted pinned provenance/notice and disables refresh; `styles.css` adds conversion modal styles.
+
+### 4.4 Verification and local URLs
+
+- Tests: `studio/tests/test_m9_convert.py` (9 tests; full suite 132 passed) covers all native stage builders, conversion, conflicts/selection, quiz secrecy/pairing, locked content, copy/config errors, unsupported/blocked/missing evidence, missing imagery/stale/manual copy, idempotency, pinned refresh, revisions/restore/duplicate, HTTP API/CSRF.
+- M9.5 versioned gallery: `data/exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html` -> `http://127.0.0.1:8000/studio-exports/m9/studio/M9_2026-12-21_convert_v1/gallery.html` (8 MP4s, source-to-Reel comparisons, screenshots, parity/mobile sheets, JSON reports).
+- Local source/editor URLs and absolute MP4 paths are listed in `docs/M9.5_REVIEW.md`. M9.4 gallery remains `data/exports/m9/studio/M9_2026-12-21_studio_v1/gallery.html`; approved M9.3 v2 gallery remains untouched.
+- Scope guard: **M9.5 stops before M9.6**; no mass template expansion, audio, automatic generation, render queue, publishing, deployment, push, credentials, paid services, real AI/music calls or external backend edits.

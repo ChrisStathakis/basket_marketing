@@ -456,7 +456,6 @@ def normalize_style(raw: dict | None, series: str, kind: str) -> dict:
 def normalize_scene(raw: dict, template_key: str, index: int, *, series: str) -> dict:
     if not isinstance(raw, dict):
         raise StudioConfigError(f"Scene {index + 1} must be an object.", field="scenes")
-    tpl = get_template(template_key)
     kind = str(raw.get("kind") or "").strip()
     if kind not in SCENE_KINDS:
         raise StudioConfigError(f"Scene {index + 1} kind must be one of: {', '.join(SCENE_KINDS)} (got {kind!r}).", field="scenes")
@@ -531,7 +530,7 @@ def normalize_scene(raw: dict, template_key: str, index: int, *, series: str) ->
     manual_fields = raw.get("manual_fields", [])
     if not isinstance(manual_fields, list):
         manual_fields = []
-    return {
+    out = {
         "id": sid,
         "kind": kind,
         "label": label,
@@ -546,18 +545,30 @@ def normalize_scene(raw: dict, template_key: str, index: int, *, series: str) ->
         "exit_duration": round(ed or 0.0, 3),
         "style": style,
     }
+    source_key = raw.get("source_key")
+    if source_key:
+        key_text = str(source_key).strip()
+        if len(key_text) > 80 or not re.match(r"^[A-Za-z0-9_-]+$", key_text):
+            raise StudioConfigError(f"Scene '{label}' source_key must use letters, digits, '-' or '_' (max 80).", field="scenes")
+        out["source_key"] = key_text
+    return out
 
 
-def normalize_scenes(raw_scenes, template_key: str) -> list[dict]:
+def normalize_scenes(raw_scenes, template_key: str, *, series: str | None = None) -> list[dict]:
     if not isinstance(raw_scenes, list) or not raw_scenes:
         raise StudioConfigError("A composition needs at least one scene.", field="scenes")
     if len(raw_scenes) > 12:
         raise StudioConfigError("A composition can contain at most 12 scenes.", field="scenes")
-    tpl = get_template(template_key)
+    if template_key == "CV":
+        if series not in ("wednesday", "sunday"):
+            raise StudioConfigError("Converted compositions need a valid series (wednesday or sunday).", field="series")
+        scene_series = series
+    else:
+        scene_series = get_template(template_key)["series"]
     scenes = []
     seen = set()
     for i, raw in enumerate(raw_scenes):
-        sc = normalize_scene(raw, template_key, i, series=tpl["series"])
+        sc = normalize_scene(raw, template_key, i, series=scene_series)
         if sc["id"] in seen:
             raise StudioConfigError(f"Scene id '{sc['id']}' is duplicated. Every scene needs a unique id.", field="scenes")
         seen.add(sc["id"])

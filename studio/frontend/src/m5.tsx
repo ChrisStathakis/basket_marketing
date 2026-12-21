@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CopyStudioPanel, M6ExportPanel, M6PlanBar, copyDraftFromProject } from './m6'
+import { ConvertToReelModal } from './convert'
 
 /* M5 local UI. The existing M3/M4 surfaces remain in main.tsx; this module owns
    the Dashboard, Matchup Center and the unified single/carousel editor. */
@@ -1373,6 +1374,7 @@ function SingleEditor({ initial }: { initial: M5Project }) {
   const [baseline, setBaseline] = useState(() => JSON.stringify(singlePayload(singleDraft(initial))))
   const draftKey = JSON.stringify(singlePayload(draft))
   const dirty = draftKey !== baseline
+  const [convertOpen, setConvertOpen] = useState(false)
   const [tab, setTab] = useState<'controls' | 'copy' | 'design' | 'evidence' | 'revisions' | 'exports'>('controls')
   const [device, setDevice] = useState<'feed' | 'phone'>('feed')
   const [previewHtml, setPreviewHtml] = useState(() => {
@@ -1478,8 +1480,10 @@ function SingleEditor({ initial }: { initial: M5Project }) {
         setBaseline(JSON.stringify(payload))
         setLastAutosave(Date.now())
       }
+      return true
     } catch (exc: any) {
       setActionError(exc.message || (autosave ? 'Autosave failed; the local recovery draft is kept.' : 'Save failed.'))
+      return false
     } finally {
       if (autosave) setAutosaving(false); else setSaving(false)
     }
@@ -1567,6 +1571,7 @@ function SingleEditor({ initial }: { initial: M5Project }) {
           <button className="button" onClick={duplicate}>Duplicate</button>
           <button className="button" onClick={openUpdate} disabled={diffBusy}>{diffBusy ? 'Diffing?' : 'Update data'}</button>
           <button className="button" onClick={() => save(false)} disabled={saving || exporting}>{saving ? 'Saving?' : 'Save'}</button>
+          <button className="button primary" onClick={() => setConvertOpen(true)} disabled={saving || exporting} data-testid="convert-to-reel-button">Convert to Reel</button>
           <button className="button" onClick={() => setTab('exports')} disabled={saving || exporting}>Export package</button>
           <button className="button" onClick={exportPng} disabled={saving || exporting || previewMeta?.available === false}>{exporting ? 'Exporting?' : 'M5 PNG'}</button>
         </div>
@@ -1628,6 +1633,7 @@ function SingleEditor({ initial }: { initial: M5Project }) {
         </section>
       </div>
       {diff && <UpdateDataModal diff={diff} onClose={() => setDiff(null)} onApply={applyUpdate} busy={diffBusy} />}
+      {convertOpen && <ConvertToReelModal projectId={project.id} projectName={project.name} projectKind={project.kind} dirty={dirty} latestRevision={project.revisions?.[0] || null} onSave={() => save(false)} onClose={() => setConvertOpen(false)} />}
     </div>
   )
 }
@@ -1698,6 +1704,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
   const [baseline, setBaseline] = useState(() => JSON.stringify(carouselPayload(carouselDraft(initial))))
   const draftKey = JSON.stringify(carouselPayload(draft))
   const dirty = draftKey !== baseline
+  const [convertOpen, setConvertOpen] = useState(false)
   const [previews, setPreviews] = useState<Record<string, Preview>>(() => extractPreviews(initial))
   const [selectedId, setSelectedId] = useState<string>(() => initial.slides?.[0]?.id || '')
   const [tab, setTab] = useState<'slide' | 'data' | 'copy' | 'design' | 'evidence' | 'revisions' | 'exports'>('slide')
@@ -1729,7 +1736,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
   const previewKeyRef = useRef('')
   const designKeyRef = useRef(JSON.stringify(initial.design || {}))
   const orderKeyRef = useRef(orderIds.join(','))
-  const saveRef = useRef<(autosave?: boolean) => Promise<void>>(async () => {})
+  const saveRef = useRef<(autosave?: boolean) => Promise<boolean>>(async () => false)
   useUndoKeyboard(hist.undo, hist.redo)
 
   useEffect(() => {
@@ -1847,8 +1854,10 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
         setBaseline(JSON.stringify(payload))
         setLastAutosave(Date.now())
       }
+      return true
     } catch (exc: any) {
       setActionError(exc.message || (autosave ? 'Autosave failed; the local recovery draft is kept.' : 'Save failed.'))
+      return false
     } finally {
       if (autosave) setAutosaving(false); else setSaving(false)
     }
@@ -2036,6 +2045,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
           <button className="button" onClick={duplicateProject}>Duplicate</button>
           <button className="button" onClick={openUpdate} disabled={diffBusy}>{diffBusy ? 'Diffing…' : 'Update data'}</button>
           <button className="button" onClick={() => save(false)} disabled={saving || exporting}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="button primary" onClick={() => setConvertOpen(true)} disabled={saving || exporting} data-testid="convert-to-reel-button">Convert to Reel</button>
           <button className="button" onClick={openFullPreview} disabled={busyAction === 'preview'}>{busyAction === 'preview' ? 'Preparing…' : 'Full preview'}</button>
           <button className="button" onClick={() => setTab('exports')} disabled={saving || exporting}>Export package</button>
           <button className="button primary" onClick={exportSequence} disabled={saving || exporting}>{exporting ? 'Exporting…' : 'M5 sequence'}</button>
@@ -2182,6 +2192,7 @@ function CarouselEditor({ initial }: { initial: M5Project }) {
       </div>
       {diff && <UpdateDataModal diff={diff} onClose={() => setDiff(null)} onApply={applyUpdate} busy={diffBusy} />}
       {previewOpen && <SequencePreviewModal project={project} previews={previews} order={orderIds} initial={previewIndex} onClose={() => setPreviewOpen(false)} />}
+      {convertOpen && <ConvertToReelModal projectId={project.id} projectName={project.name} projectKind={project.kind} dirty={dirty} latestRevision={project.revisions?.[0] || null} onSave={() => save(false)} onClose={() => setConvertOpen(false)} />}
     </div>
   )
 }

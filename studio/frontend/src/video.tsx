@@ -286,6 +286,8 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   const [activeRender, setActiveRender] = useState<any | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportError, setExportError] = useState('')
+  const [exportStarting, setExportStarting] = useState(false)
+  const exportStartingRef = useRef(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -355,6 +357,10 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         setRevisions(c.revisions || [])
         setRenders(c.renders || [])
         setLatestRender(c.latest_render || null)
+        try {
+          const notice = sessionStorage.getItem('m9studio:notice')
+          if (notice) { sessionStorage.removeItem('m9studio:notice'); setStatusLine(notice) }
+        } catch { /* ignore */ }
         const running = (c.renders || []).find((r: any) => r.status === 'rendering')
         if (running) { setActiveRender(running); setExportOpen(true) } else setActiveRender(null)
         setDocHtml(''); setIframeReady(false)
@@ -632,10 +638,13 @@ export function M9VideoEditorPage({ id }: { id: number }) {
 
   /* ---- export ---- */
   async function startExport() {
+    if (exportStartingRef.current) return
+    exportStartingRef.current = true
+    setExportStarting(true)
     setExportError(''); setBanner('')
-    if (previewError) { setExportError(`Fix the configuration error before exporting: ${previewError.message}`); return }
+    if (previewError) { setExportError(`Fix the configuration error before exporting: ${previewError.message}`); exportStartingRef.current = false; setExportStarting(false); return }
     const saved = await handleSave('Saved automatically before export')
-    if (!saved) { setExportError('Export needs a valid saved composition. Fix the save error shown above and try again.'); return }
+    if (!saved) { setExportError('Export needs a valid saved composition. Fix the save error shown above and try again.'); exportStartingRef.current = false; setExportStarting(false); return }
     try {
       const res = await postRaw(`${API}/compositions/${id}/export/`, {})
       if (res.ok && res.data?.render) {
@@ -647,11 +656,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         setExportError(res.data?.error || `Export failed (HTTP ${res.status})`)
       }
     } catch (e: any) { setExportError(String(e?.message || e)) }
+    finally { exportStartingRef.current = false; setExportStarting(false) }
   }
 
   function openExportModal() {
     setExportOpen(true)
-    if (!activeRender) void startExport()
+    if (!activeRender && !exportStartingRef.current) void startExport()
   }
 
   const activeRenderId = activeRender?.id
@@ -949,7 +959,9 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         <div className="m9v-top-actions">
           <button className="button" onClick={undo} disabled={!undoStack.length} title="Undo (Ctrl+Z)" data-testid="undo-button">↶ Undo</button>
           <button className="button" onClick={redo} disabled={!redoStack.length} title="Redo (Ctrl+Shift+Z / Ctrl+Y)" data-testid="redo-button">Redo ↷</button>
-          <button className="button" onClick={() => void openRefresh()} data-testid="refresh-data-button">Refresh data</button>
+          {comp.conversion?.is_converted
+            ? <button className="button" onClick={() => void openRefresh()} disabled title="Converted reels are pinned to the source revision and frozen snapshot. Create a new conversion from an updated source revision instead." data-testid="refresh-data-button">Refresh data (pinned)</button>
+            : <button className="button" onClick={() => void openRefresh()} data-testid="refresh-data-button">Refresh data</button>}
           <button className="button" onClick={() => void handleSave()} disabled={saving || !dirty} data-testid="save-button">{saving ? 'Saving…' : 'Save'}</button>
           <button className="button primary" onClick={openExportModal} data-testid="export-button">{activeRender?.status === 'rendering' ? `Exporting ${activeRender.progress}%…` : 'Export MP4'}</button>
         </div>
@@ -969,10 +981,17 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             <div className="m9v-banner-actions"><button className="button primary" onClick={recoverLocalDraft} data-testid="recover-draft">Restore local draft</button><button className="button" onClick={discardLocalDraft} data-testid="discard-draft">Discard local draft</button></div>
           </div>
         )}
+        {comp.conversion?.is_converted && (
+          <div className="warning m9v-converted-banner" data-testid="converted-source-banner">
+            <b>Converted Reel - pinned provenance.</b> Source project #{comp.conversion.source_project_id} ({comp.conversion.source_meta?.source_project_name}) - {comp.conversion.source_meta?.source_revision_label} - snapshot #{comp.conversion.source_meta?.source_snapshot_id} ({comp.conversion.source_meta?.source_snapshot_meta?.data_date}). {comp.conversion.source_meta?.preset_label} - {comp.conversion.source_meta?.style_label}.
+            <span className="muted"> Data refresh is disabled for converted reels; edit this video independently or create a new conversion from an updated saved source revision. </span>
+            <a href={`/projects/${comp.conversion.source_project_id}`} onClick={(e) => { e.preventDefault(); go(`/projects/${comp.conversion.source_project_id}`) }} data-testid="open-source-project">Open source project</a>
+          </div>
+        )}
         {comp.claims_stale && (comp.stale_warnings || []).length > 0 && (
           <div className="warning" data-testid="stale-warning-banner">
-            <b>Stale-claim review needed ({comp.stale_warnings.length})</b> — manual edits were preserved during the last data refresh. Review these claims:
-            <ul className="m9v-warning-list">{comp.stale_warnings.map((w: any, i: number) => <li key={i}>{w.message || JSON.stringify(w)}</li>)}</ul>
+            <b>{comp.conversion?.is_converted ? 'Pinned snapshot notice' : 'Stale-claim review needed'} ({comp.stale_warnings.length})</b> - {comp.conversion?.is_converted ? 'this converted Reel keeps the source project frozen evidence; nothing is refreshed automatically. Review:' : 'manual edits were preserved during the last data refresh. Review these claims:'}
+            <ul className="m9v-warning-list">{comp.stale_warnings.map((w: any, i: number) => <li key={i}>{typeof w === 'string' ? w : (w.message || JSON.stringify(w))}</li>)}</ul>
           </div>
         )}
         {statusLine && <div className="m9v-status-line" data-testid="status-line">{statusLine}</div>}
@@ -1040,6 +1059,20 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             </div>
           </div>
           <div className="m9v-locked-note">{selectedLocked ? 'This scene is locked. Unlock it to edit copy, timing, style or position. Lock/unlock is saved in revisions.' : 'Lock a scene to protect its copy, timing, style, transitions and timeline position.'}</div>
+          {comp.conversion?.is_converted ? (
+            <div className="m9v-approved-box" data-testid="converted-source-box">
+              <div className="m9v-subhead">Converted source provenance</div>
+              <div className="muted small">
+                Project #{comp.conversion.source_project_id} - {comp.conversion.source_meta?.source_project_kind}<br />
+                {comp.conversion.source_meta?.source_revision_label}<br />
+                Frozen snapshot #{comp.conversion.source_meta?.source_snapshot_id} - {comp.conversion.source_meta?.source_snapshot_meta?.data_date}<br />
+                State {String(comp.conversion.source_meta?.source_state_hash || '').slice(0, 12)}...<br />
+                {comp.conversion.source_meta?.preset_label} - {comp.conversion.source_meta?.style_label}
+              </div>
+              <div className="m9v-approved-links"><a href={`/projects/${comp.conversion.source_project_id}`} onClick={(e) => { e.preventDefault(); go(`/projects/${comp.conversion.source_project_id}`) }}>Open source project</a></div>
+              <div className="muted small" style={{ marginTop: 6 }}>This video is independent. Editing, saving or exporting it never mutates the source project, its revisions or its earlier exports.</div>
+            </div>
+          ) : (
           <div className="m9v-approved-box">
             <div className="m9v-subhead">Approved M9.3 v2 reference</div>
             <div className="m9v-approved-links">
@@ -1049,6 +1082,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             </div>
             <div className="muted small" style={{ marginTop: 6 }}>Approved exports are never overwritten. Editable exports use a new versioned folder each time.</div>
           </div>
+          )}
         </aside>
 
         {/* CENTER: live preview + transport + timeline */}
@@ -1220,9 +1254,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
 
           {panelTab === 'data' && (
             <div className="m9v-props" data-testid="data-props">
-              <div className="m9v-prop-head"><b>Template data controls · {comp.template_key}</b><span className="muted small">Applies to the whole composition</span></div>
+              <div className="m9v-prop-head"><b>{comp.conversion?.is_converted ? 'Converted evidence - pinned' : `Template data controls · ${comp.template_key}`}</b><span className="muted small">Applies to the whole composition</span></div>
               <div className="m9v-data-summary" data-testid="data-summary">
                 <span>Snapshot #{comp.snapshot_meta?.snapshot_id} · {comp.snapshot_meta?.data_date}</span>
+                {comp.conversion?.is_converted && <span>Source project #{comp.conversion.source_project_id} · {comp.conversion.source_meta?.source_revision_label}</span>}
+                {comp.conversion?.is_converted && <span>{comp.conversion.source_meta?.preset_label} · {comp.conversion.source_meta?.style_label}</span>}
+                {comp.conversion?.is_converted && (comp.conversion.source_meta?.missing_imagery || []).length > 0 && <span>{comp.conversion.source_meta.missing_imagery.length} missing source image(s) shown with readable fallback marks</span>}
                 {comp.dataset_summary?.teams != null && <span>{comp.dataset_summary.teams} teams in pinned data</span>}
                 {comp.dataset_summary?.players != null && <span>{comp.dataset_summary.players} qualified players in pinned data</span>}
                 {comp.dataset_summary?.fixtures != null && <span>{comp.dataset_summary.fixtures} verified fixtures · {comp.dataset_summary.week_label || `${comp.dataset_summary.week_start} to ${comp.dataset_summary.week_end}`}</span>}
@@ -1261,8 +1298,10 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                   </label>
                 )
               })}
-              <div className="m9v-help">Invalid values (out-of-range thresholds, missing subjects or insufficient pools) are rejected by the server with the exact reason shown above the preview. No values are invented; every chart derives endpoints, units and sample counts from the pinned dataset.</div>
-              <div className="m9v-data-source"><b>Pinned source:</b> {comp.snapshot_meta?.source || 'Catch &amp; Stats'} · {comp.snapshot_meta?.data_date} · season {comp.snapshot_meta?.season_label}. Explicit “Refresh data” compares a newer validated snapshot before you apply it.</div>
+              <div className="m9v-help">{comp.conversion?.is_converted
+                ? 'This converted Reel is pinned to the source project revision and frozen validated snapshot. Live template controls and data refresh are disabled; evidence values in the animated charts are frozen. Edit copy, timing, transitions or style here, save revisions and export independently. To use newer source evidence, save a new source revision and create a new conversion - the source and this video stay unchanged.'
+                : 'Invalid values (out-of-range thresholds, missing subjects or insufficient pools) are rejected by the server with the exact reason shown above the preview. No values are invented; every chart derives endpoints, units and sample counts from the pinned dataset.'}</div>
+              <div className="m9v-data-source"><b>Pinned source:</b> {comp.snapshot_meta?.source || 'Catch &amp; Stats'} · {comp.snapshot_meta?.data_date} · season {comp.snapshot_meta?.season_label}. {comp.conversion?.is_converted ? 'Converted reels never refresh silently; the source revision and snapshot above are fixed for this video.' : 'Explicit “Refresh data” compares a newer validated snapshot before you apply it.'}</div>
             </div>
           )}
 
@@ -1502,7 +1541,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
               </div>
             )}
             <div className="m9v-modal-actions">
-              {activeRender?.status !== 'rendering' && <button className="button" onClick={() => { setActiveRender(null); void startExport() }} disabled={saving} data-testid="export-render-again">{activeRender?.status === 'completed' ? 'Render new version' : 'Start export'}</button>}
+              {activeRender?.status !== 'rendering' && <button className="button" onClick={() => { setActiveRender(null); void startExport() }} disabled={saving || exportStarting} data-testid="export-render-again">{exportStarting ? 'Starting export...' : activeRender?.status === 'completed' ? 'Render new version' : 'Start export'}</button>}
               <button className="button" onClick={() => setExportOpen(false)} data-testid="export-close-bottom">Close</button>
             </div>
           </div>

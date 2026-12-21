@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ConvertToReelModal } from './convert'
 
 /* M6 local UI: Copy studio, export center/packages, project workflow and Athens calendar. */
 
@@ -605,6 +606,7 @@ export function M6ProjectsPage() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
   const [history, setHistory] = useState<any>(null)
+  const [convertProject, setConvertProject] = useState<any | null>(null)
   const openHistory = async (project: any) => {
     setBusy(`hist-${project.id}`); setError('')
     try {
@@ -703,6 +705,7 @@ export function M6ProjectsPage() {
               </div>
               <div className="m6-row-actions">
                 <M6Link href={`/projects/${project.id}`} className="button">Open editor</M6Link>
+                <button className="button primary" onClick={() => setConvertProject(project)} data-testid={`convert-to-reel-${project.id}`}>Convert to Reel</button>
                 {!project.is_archived && <M6Link href={`/calendar?date=${project.planned_date || ''}`} className="button">Calendar</M6Link>}
                 <button className="button" onClick={() => openHistory(project)} disabled={busy === `hist-${project.id}`}>{busy === `hist-${project.id}` ? 'Loading…' : 'History'}</button>
                 <button className="button" onClick={() => duplicate(project)} disabled={busy === `dup-${project.id}`}>{busy === `dup-${project.id}` ? 'Duplicating…' : 'Duplicate'}</button>
@@ -712,6 +715,7 @@ export function M6ProjectsPage() {
           ))}
         </div>
       )}
+      {convertProject && <ConvertToReelModal projectId={convertProject.id} projectName={convertProject.name} projectKind={convertProject.kind} onClose={() => setConvertProject(null)} />}
     </>
   )
 }
