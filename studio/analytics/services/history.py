@@ -364,15 +364,24 @@ def sync_history(
     refresh: bool = False,
     write_db: bool = True,
     delay: float = 0.25,
+    cached_only: bool = False,
 ) -> dict:
     seasons = history_seasons(season_ids)
     if not seasons:
         raise HistoryError("No completed seasons are configured.")
-    session = _session()
+    session = None if cached_only else _session()
     results = []
     issues = []
     for season in seasons:
-        payload = _fetch_season(session, season, refresh, delay)
+        if cached_only:
+            payload = None if refresh else _read_cache(_cache_path(season))
+            if payload is None:
+                issues.append({"season": season.title, "issues": ["no local cached season file"]})
+                results.append({"season": season.title, "season_api_id": season.api_id, "status": "missing_cache", "issues": ["no local cached season file"], "cache": str(_cache_path(season))})
+                continue
+            payload = {**payload, "cached": True}
+        else:
+            payload = _fetch_season(session, season, refresh, delay)
         season_issues = _validate_season(payload, season)
         if season_issues:
             issues.append({"season": season.title, "issues": season_issues})
@@ -408,6 +417,7 @@ def sync_history(
         cache.clear()
     return {
         "ok": not issues,
+        "cached_only": cached_only,
         "seasons": results,
         "issues": issues,
         "cache_root": str(cache_root()),

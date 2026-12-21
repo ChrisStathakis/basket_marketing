@@ -42,6 +42,12 @@ from content.models import Project, ProjectRevision, VideoComposition, VideoComp
 TZ = ZoneInfo("Europe/Athens")
 CONVERT_TEMPLATE_KEY = "CV"
 CONVERSION_VERSION = 1
+_TEMPLATE_KEY_RE = re.compile(r"^T(?:0[1-9]|1[0-9]|20)$")
+
+
+def is_stage_template_key(key: str | None) -> bool:
+    """True for M9.5 CV and M9.6 T01..T20 native stage-driven compositions."""
+    return bool(key) and (key == CONVERT_TEMPLATE_KEY or bool(_TEMPLATE_KEY_RE.match(str(key))))
 COPY_LIMITS = m9_studio_scenes.COPY_LIMITS
 FPS = 30
 MIN_SCENE_FRAMES = 60
@@ -62,7 +68,7 @@ STYLES = [
 SUPPORTED_CHART_TYPES = {
     "paired_bar", "ranked_bar", "scatter", "quadrant", "record_table", "line_series", "timeline",
     "rolling_lines", "stacked_share", "slope", "range_bar", "split_bars", "profile_card",
-    "similarity", "radar", "quiz_reveal", "clue_reveal", "category_combo", "small_multiple",
+    "similarity", "radar", "quiz_reveal", "clue_reveal", "category_combo", "small_multiple", "histogram",
 }
 SUPPORTED_M3_TEMPLATES = {"pace_vs_ppp", "usage_vs_ts", "three_point_snipers", "team_matchup", "positional_matchup", "recent_form"}
 CHART_SLIDE_KINDS = {"main", "supporting", "comparison", "matchup", "quiz", "reveal"}
@@ -115,7 +121,7 @@ def coverage_info() -> dict:
         "registry_data_status_counts": status,
         "registry_ideas_with_supported_chart_type": len(supported_idea_ids),
         "blocked_or_unavailable_examples": blocked_examples[:8],
-        "note": "Coverage is derived from the current canonical registry. Supported chart types have native M9.5 scene builders; histogram is not converted and the current histogram source is upstream-blocked. Conversion never mutates or refreshes a source project; unsupported or unavailable sources return an explicit reason. End-to-end browser/MP4 acceptance covers the eight planned scenarios, not every individual idea.",
+        "note": "Coverage is derived from the current canonical registry. Supported chart types have native animated scene builders (including histogram when exact game logs are present in the bundle/snapshot); legacy snapshots without player game logs return an explicit blocked_missing_ingestion reason and never infer scoring CV. Conversion never mutates or refreshes a source project; unsupported or unavailable sources return an explicit reason. End-to-end full-production browser/MP4 acceptance covers the eight planned M9.5 scenarios plus the M9.6 template library samples, not every idea/template pair individually.",
     }
 
 
@@ -900,6 +906,12 @@ def _chart_parts(chart_type: str, chart_data: dict, evidence: dict, template_key
         data = {"x_labels": x_labels, "series": series, "references": cd.get("references") or [], "x_label": cd.get("x_label") or "", "y_label": cd.get("y_label") or "", "fmt": cd.get("fmt", "dec1"), "x_label_step": int(cd.get("x_label_step") or 1), "legend": bool(cd.get("legend")), "band": cd.get("band") if chart_type == "timeline" else None}
         context = f"{data['x_label']} {x_labels[0]}–{x_labels[-1]} · {data['y_label']}" if len(x_labels) > 1 else data["y_label"]
         return [{"stage": {"type": "line_chart", "data": data}, "min_seconds": 5.4 + 0.12 * len(series), "weight": 1.25, "context": context[:180]}]
+    if chart_type == "histogram":
+        bins = list(cd.get("bins") or [])
+        if not bins:
+            raise ConversionError(f"{ctx} histogram has no distribution bins in its frozen evidence. Exact completed-game player scoring logs are required; legacy bundles without logs cannot infer scoring CV.", code="insufficient_evidence", status=422)
+        data = {"bins": bins, "x_label": cd.get("x_label") or "SCORING COEFFICIENT OF VARIATION (SD / MEAN)", "y_label": cd.get("y_label") or "PLAYERS", "note": _one_line(cd.get("note") or "")[:80]}
+        return [{"stage": {"type": "histogram", "data": data}, "min_seconds": 5.6, "weight": 1.2, "context": f"{len(bins)} bins · {sum(int(b.get('count') or 0) for b in bins)} qualified players · exact scoring CV"}]
     if chart_type == "stacked_share":
         rows = list(cd.get("rows") or [])
         segments = list(cd.get("segments") or [])
@@ -2376,12 +2388,22 @@ CONVERT_CSS = """
 .cv-small-team{display:block;font-family:var(--m9-font-display);font-size:20px;font-weight:800;color:var(--m9-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cv-small-value{display:block;font-family:var(--m9-font-display);font-size:30px;line-height:1.1;color:var(--m9-highlight);margin-top:5px}
 .cv-small-label{display:block;font-size:17px;color:var(--m9-muted);margin-top:3px;font-weight:600;letter-spacing:.04em}
+.cv-stat-hero{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:12px 8px;box-sizing:border-box;gap:8px}
+.cv-stat-label{font-family:var(--m9-font-display);font-size:22px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--m9-highlight);line-height:1.2}
+.cv-stat-value{font-family:var(--m9-font-display);font-size:148px;line-height:.95;font-weight:800;color:var(--m9-text);letter-spacing:-2px;white-space:nowrap}
+.cv-stat-value span{display:inline-block}
+.cv-stat-context{font-size:27px;line-height:1.24;color:#CBD5E1;font-weight:600;max-width:760px}
+.cv-stat-lines{display:flex;flex-direction:column;gap:9px;margin-top:14px;width:100%}
+.cv-stat-line{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:start;background:rgba(255,255,255,.045);border:1px solid rgba(148,163,184,.22);border-radius:13px;padding:11px 14px}
+.cv-stat-line span{font-family:var(--m9-font-display);font-size:18px;font-weight:800;color:var(--m9-primary)}
+.cv-stat-line p{margin:0;font-size:21px;line-height:1.25;color:var(--m9-text);font-weight:600;overflow-wrap:anywhere}
 """
 
 
-def _build_document(series: str, source_design: dict, source_meta: dict, scenes: list[dict], dataset_stage_data: dict) -> tuple[str, dict]:
+def _build_document(series: str, source_design: dict, source_meta: dict, scenes: list[dict], dataset_stage_data: dict, *, template_key: str = CONVERT_TEMPLATE_KEY, title: str | None = None) -> tuple[str, dict]:
     meta = m9_studio_scenes.composition_meta(scenes)
-    comp_meta = {**meta, "template": CONVERT_TEMPLATE_KEY, "series": series, "title": source_meta.get("source_project_name") or "Converted Reel"}
+    doc_title = title or source_meta.get("template_title") or source_meta.get("source_project_name") or "Converted Reel"
+    comp_meta = {**meta, "template": template_key, "series": series, "title": doc_title}
     parts_html = []
     for sc in scenes:
         parts_html.append(_convert_scene_html(sc, series, source_meta, dataset_stage_data.get(sc.get("source_key") or sc["id"]) or {}))
@@ -2391,7 +2413,7 @@ def _build_document(series: str, source_design: dict, source_meta: dict, scenes:
     doc = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=1080,height=1920,initial-scale=1">
-<title>{esc(source_meta.get('source_project_name') or 'Converted Reel')} - Catch &amp; Stats</title>
+<title>{esc(doc_title)} - Catch &amp; Stats</title>
 <style>{css}</style></head>
 <body class="m9-page m9c-doc" data-theme="{esc(theme['key'])}">
 <div class="m9c-root" id="m9c-root">{''.join(parts_html)}</div>
@@ -2553,8 +2575,8 @@ def _reconcile_converted_manual(comp: VideoComposition, scenes: list[dict]) -> l
 
 
 def validate_converted_state(comp: VideoComposition, payload: dict) -> tuple[dict, dict, list[dict], dict]:
-    """Validate scenes for an M9.4 edit/save on a converted composition."""
-    key = CONVERT_TEMPLATE_KEY
+    """Validate scenes for an M9.4 edit/save on a stage-driven (CV/Txx) composition."""
+    key = comp.template_key if is_stage_template_key(comp.template_key) else CONVERT_TEMPLATE_KEY
     dataset = comp.dataset or {}
     controls = {}  # converted compositions have no live controls
     raw_scenes = payload.get("scenes", comp.scenes)
@@ -2571,7 +2593,7 @@ def validate_converted_state(comp: VideoComposition, payload: dict) -> tuple[dic
         if sc["kind"] == "hook":
             pass
     scenes = _reconcile_converted_manual(comp, scenes)
-    doc, meta = _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, scenes, stage_data)
+    doc, meta = _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, scenes, stage_data, template_key=key, title=(comp.source_meta or {}).get("template_title") or (comp.source_meta or {}).get("source_project_name"))
     controls = {}
     settings = _converted_editor_settings(payload.get("editor_settings", comp.editor_settings or {}))
     return controls, settings, scenes, {"doc": doc, "meta": meta}
@@ -2599,25 +2621,27 @@ def _converted_editor_settings(raw: dict | None) -> dict:
 
 def build_converted_document(comp: VideoComposition, scenes: list[dict] | None = None) -> tuple[str, dict]:
     scenes_in = scenes if scenes is not None else (comp.scenes or [])
-    normalized = m9_studio_scenes.normalize_scenes(scenes_in, CONVERT_TEMPLATE_KEY, series=comp.series or "wednesday")
+    key = comp.template_key if is_stage_template_key(comp.template_key) else CONVERT_TEMPLATE_KEY
+    normalized = m9_studio_scenes.normalize_scenes(scenes_in, key, series=comp.series or "wednesday")
     normalized = _reconcile_converted_manual(comp, normalized)
     stage_data = converted_stage_data(comp)
     for sc in normalized:
         if sc["kind"] == "data" and (sc.get("source_key") or sc["id"]) not in stage_data:
             raise m9_studio_data.StudioConfigError(f"Converted data scene “{sc['label']}” references missing frozen stage data.", field="scenes")
-    return _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, normalized, stage_data)
+    return _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, normalized, stage_data, template_key=key, title=(comp.source_meta or {}).get("template_title") or (comp.source_meta or {}).get("source_project_name"))
 
 
 def preview_converted_document(comp: VideoComposition, payload: dict | None = None) -> dict:
     payload = payload if isinstance(payload, dict) else {}
+    key = comp.template_key if is_stage_template_key(comp.template_key) else CONVERT_TEMPLATE_KEY
     raw_scenes = payload.get("scenes", comp.scenes)
-    scenes = m9_studio_scenes.normalize_scenes(raw_scenes, CONVERT_TEMPLATE_KEY, series=comp.series or "wednesday")
+    scenes = m9_studio_scenes.normalize_scenes(raw_scenes, key, series=comp.series or "wednesday")
     scenes = _reconcile_converted_manual(comp, scenes)
     stage_data = converted_stage_data(comp)
     for sc in scenes:
         if sc["kind"] == "data" and (sc.get("source_key") or sc["id"]) not in stage_data:
             raise m9_studio_data.StudioConfigError(f"Converted data scene “{sc['label']}” references missing frozen stage data.", field="scenes")
-    doc, meta = _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, scenes, stage_data)
+    doc, meta = _build_document(comp.series or "wednesday", {}, comp.source_meta or {}, scenes, stage_data, template_key=key, title=(comp.source_meta or {}).get("template_title") or (comp.source_meta or {}).get("source_project_name"))
     return {
         "html": doc, "meta": meta, "scenes": scenes, "controls": {},
         "manual_fields": {sc["id"]: sc.get("manual_fields") or [] for sc in scenes},

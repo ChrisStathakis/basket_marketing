@@ -143,3 +143,18 @@ All reads use the frozen local bundle; mutations are local SQLite only.
 - Export filenames are unique and Windows-safe; previous exports are retained.
 - M7 data refresh never makes external calls; explicit live sync remains Data Manager `POST /studio-api/v1/sync/`.
 - No publishing, deployment, external scheduling, credentials exposure or external backend changes.
+
+
+## 10. M9.6 Video Template Library API
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| GET | `/studio-api/v1/m9/templates/` | List/filter 20 templates. Query: `q`, `series=wednesday|sunday`, `duration=<seconds>`, `adaptation=idea_driven|quiz|bundle|fixture`, `tag`, `idea_id=<1..90>`. Returns `templates[]` (id/title/description/tags/components/scene_order/durations/default_seconds/default_idea_id/adaptation/preview_video_url/poster_url/supported_idea_count/recommended_idea_count...), `summary` (template_count/filtered_count/all_tags/duration_options/matrix_loaded/matrix_counts), `idea_context` when filtered by idea, `matrix_urls`. |
+| GET | `/studio-api/v1/m9/templates/<Txx>/` | Detail + `compatible_ideas[]` (id/title/series/chart_type/entity_type/recommended/durations/available/blocker_reason/sample_video) + `default_controls`. 404 `invalid_template`. |
+| GET | `/studio-api/v1/m9/templates/for-idea/<idea_id>/` | Supported/recommended templates for one canonical idea; reads versioned matrix when present, otherwise live compile check. 404 `unknown_idea`. |
+| POST | `/studio-api/v1/m9/templates/preview/` | CSRF-protected. Body: `template_id` (T01-T20), optional `idea_id`, `duration_seconds`, `style=editorial|punchy|cinematic`, `fixture_id`. Side-effect-free deterministic preview `{ok, template, idea, settings, durations, styles, fit, scenes[], meta, html, evidence, source_meta, warnings}`. |
+| POST | `/studio-api/v1/m9/templates/create/` | CSRF-protected. Same body + optional `name`. Creates independent pinned `VideoComposition` (`template_key=Txx`, initial revision, provenance) and returns HTTP 201 `{ok, composition, editor_url:"/video/<id>", message, source_meta}`. |
+
+Errors use `{ok:false,error,code,details}` with statuses: 400 `invalid_json`/`invalid_config`, 404 `invalid_template`/`unknown_idea`, 409 `template_pinned` (on refresh of a template composition via existing M9.4 `/refresh/diff|apply`), 422 `invalid_duration`/`invalid_style`/`invalid_fixture`/`unconfirmed_fixture`/`incompatible_idea`/`insufficient_evidence`/`insufficient_fixture_data`/`insufficient_history`/`duration_conflict`/`copy_too_long`/`blocked_evidence`/`quiz_leak`/`too_many_scenes`/`quiz_template_required`, 500 `internal_error`. Existing M9.4 composition APIs work unchanged for template compositions; template renders retain `template_library`, `template_id`, `idea_id` metadata.
+
+CLI: `manage.py sync_game_logs --cached-only`, `manage.py sync_history --cached-only` (offline local cache only, zero network), `manage.py export_m9_6_templates --phase matrix|plan|create|render-templates|render-ideas [--only ...] [--limit N]`. Matrix artifacts: `/studio-exports/m9/templates/M9_2026-12-21_library_v1/matrix/m9_6_idea_template_matrix.json|.csv`; gallery: `/studio-exports/m9/templates/M9_2026-12-21_library_v1/gallery.html`.

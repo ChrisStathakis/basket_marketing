@@ -15,7 +15,7 @@ from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from analytics.models import DataSnapshot
-from analytics.services import m3, m9_convert, m9_design, m9_engine, m9_studio_data, m9_studio_scenes, m9_validate
+from analytics.services import m3, m9_convert, m9_design, m9_engine, m9_studio_data, m9_studio_scenes, m9_validate, m9_video_templates
 from analytics.services.m9_studio_data import StudioConfigError, StudioDataError, TEMPLATES, get_template
 from content.models import VideoComposition, VideoCompositionRevision, VideoRenderVersion
 
@@ -168,14 +168,16 @@ def _latest_render(comp: VideoComposition):
 
 
 def serialize_composition(comp: VideoComposition, *, include_detail: bool = False) -> dict:
+    is_template = m9_video_templates.is_template_key(comp.template_key)
     is_converted = comp.template_key == m9_convert.CONVERT_TEMPLATE_KEY
-    tpl = m9_convert.converted_template_meta(comp) if is_converted else (get_template(comp.template_key) if comp.template_key in TEMPLATES else None)
+    is_stage = is_converted or is_template
+    tpl = m9_video_templates.template_public_meta(comp) if is_template else (m9_convert.converted_template_meta(comp) if is_converted else (get_template(comp.template_key) if comp.template_key in TEMPLATES else None))
     scenes = copy.deepcopy(comp.scenes or [])
     meta = m9_studio_scenes.composition_meta(scenes) if scenes else {"total_frames": 0, "duration": 0, "scenes": [], "fps": 30, "width": 1080, "height": 1920}
     latest = _latest_render(comp)
     options = {}
     scene_defaults = None
-    if include_detail and is_converted:
+    if include_detail and is_stage:
         scene_defaults = m9_convert.converted_scene_defaults(comp)
     elif include_detail and tpl:
         try:
@@ -206,14 +208,17 @@ def serialize_composition(comp: VideoComposition, *, include_detail: bool = Fals
         "control_options": options,
         "scene_defaults": scene_defaults,
         "latest_render": _render_summary(latest) if latest else None,
-        "approved_example": None if is_converted else (m9_studio_data.template_public_meta(comp.template_key)["approved_example"] if tpl else None),
+        "approved_example": None if is_stage else (m9_studio_data.template_public_meta(comp.template_key)["approved_example"] if tpl else None),
         "conversion": {
             "is_converted": is_converted,
+            "is_template": is_template,
+            "template_id": comp.template_key if is_template else None,
+            "template_title": (comp.source_meta or {}).get("template_title") if is_template else None,
             "source_project_id": comp.source_project_id,
             "source_revision_id": comp.source_revision_id,
             "source_meta": comp.source_meta or {},
-            "pinned_refresh_policy": (comp.source_meta or {}).get("pinned_refresh_policy") if is_converted else None,
-        } if is_converted else {"is_converted": False},
+            "pinned_refresh_policy": (comp.source_meta or {}).get("pinned_refresh_policy") if is_stage else None,
+        },
         "created_at": comp.created_at.isoformat() if comp.created_at else None,
         "updated_at": comp.updated_at.isoformat() if comp.updated_at else None,
         "editor_url": f"/video/{comp.id}",
@@ -227,6 +232,8 @@ def serialize_composition(comp: VideoComposition, *, include_detail: bool = Fals
 def _dataset_summary(comp: VideoComposition) -> dict:
     ds = comp.dataset or {}
     key = comp.template_key
+    if m9_video_templates.is_template_key(key):
+        return m9_video_templates.template_dataset_summary(comp)
     if key == m9_convert.CONVERT_TEMPLATE_KEY:
         return m9_convert.converted_dataset_summary(comp)
     out = {"template": key, "source": (comp.snapshot_meta or {}).get("source"), "data_date": (comp.snapshot_meta or {}).get("data_date"), "season": (comp.snapshot_meta or {}).get("season_label") or (comp.snapshot_meta or {}).get("season_title")}
@@ -373,7 +380,7 @@ def _locked_violation(prev_scenes: list[dict], new_scenes: list[dict]) -> str | 
 def _validate_state(comp: VideoComposition, payload: dict) -> tuple[dict, dict, list[dict], dict]:
     """Validate controls/scenes/dataset and return normalized state (no save)."""
     key = comp.template_key
-    if key == m9_convert.CONVERT_TEMPLATE_KEY:
+    if m9_convert.is_stage_template_key(key):
         return m9_convert.validate_converted_state(comp, payload)
     dataset = comp.dataset or {}
     controls = m9_studio_data.normalize_controls(key, dataset, payload.get("controls", _controls_from(comp)))
@@ -423,7 +430,7 @@ def restore_revision(comp: VideoComposition, revision: VideoCompositionRevision)
     if not payload.get("scenes"):
         raise StudioError("This revision has no restorable scene payload.", code="invalid_revision", status=422)
     key = comp.template_key
-    if key == m9_convert.CONVERT_TEMPLATE_KEY:
+    if m9_convert.is_stage_template_key(key):
         dataset = payload.get("dataset") or comp.dataset or {}
         snapshot_meta = payload.get("snapshot_meta") or comp.snapshot_meta or {}
         source_meta = payload.get("source_meta") or comp.source_meta or {}
@@ -437,7 +444,7 @@ def restore_revision(comp: VideoComposition, revision: VideoCompositionRevision)
                     code="invalid_revision", status=422,
                 )
         # Validate the exact deterministic document before restoring.
-        m9_convert._build_document(series, {}, source_meta, m9_convert._reconcile_converted_manual(comp, scenes), stage_data)
+        m9_convert._build_document(series, {}, source_meta, m9_convert._reconcile_converted_manual(comp, scenes), stage_data, template_key=key, title=source_meta.get("template_title") or source_meta.get("source_project_name"))
         settings = m9_convert._converted_editor_settings(payload.get("editor_settings") or {})
         snap = DataSnapshot.objects.filter(pk=payload.get("snapshot_id")).first() if payload.get("snapshot_id") else None
         with transaction.atomic():
@@ -485,7 +492,7 @@ def restore_revision(comp: VideoComposition, revision: VideoCompositionRevision)
 def preview_document(comp: VideoComposition, payload: dict | None = None, *, persist_manual: bool = False) -> dict:
     payload = payload if isinstance(payload, dict) else {}
     key = comp.template_key
-    if key == m9_convert.CONVERT_TEMPLATE_KEY:
+    if m9_convert.is_stage_template_key(key):
         result = m9_convert.preview_converted_document(comp, payload)
         if payload.get("check_locks"):
             violation = _locked_violation(comp.scenes or [], result["scenes"])
@@ -525,7 +532,7 @@ def preview_document(comp: VideoComposition, payload: dict | None = None, *, per
 
 
 def saved_document(comp: VideoComposition) -> tuple[str, dict]:
-    if comp.template_key == m9_convert.CONVERT_TEMPLATE_KEY:
+    if m9_convert.is_stage_template_key(comp.template_key):
         try:
             return m9_convert.build_converted_document(comp)
         except (StudioConfigError, StudioDataError) as exc:
@@ -605,6 +612,8 @@ def _refresh_plan(comp: VideoComposition) -> dict:
 
 
 def refresh_diff(comp: VideoComposition) -> dict:
+    if m9_video_templates.is_template_key(comp.template_key):
+        raise m9_video_templates.template_pinned_error()
     if comp.template_key == m9_convert.CONVERT_TEMPLATE_KEY:
         raise m9_convert.converted_refresh_error()
     plan = _refresh_plan(comp)
@@ -629,6 +638,8 @@ def refresh_diff(comp: VideoComposition) -> dict:
 
 
 def apply_refresh(comp: VideoComposition, expected_fingerprint: str | None = None) -> dict:
+    if m9_video_templates.is_template_key(comp.template_key):
+        raise m9_video_templates.template_pinned_error()
     if comp.template_key == m9_convert.CONVERT_TEMPLATE_KEY:
         raise m9_convert.converted_refresh_error()
     bundle = _bundle()
@@ -802,7 +813,9 @@ def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: P
         validation = validate_rendered_video(mp4_path, meta, out_dir, mp4_url)
         if not validation.get("ok"):
             raise m9_engine.M9RenderError("Export validation failed: " + "; ".join(validation.get("errors") or ["unknown validation error"]) + ". The MP4 was kept for diagnosis but is not offered as a completed export.")
+        preserved_meta = VideoRenderVersion.objects.filter(pk=row_id).values_list("metadata", flat=True).first() or {}
         completed_meta = {
+            **(preserved_meta if isinstance(preserved_meta, dict) else {}),
             "frames": result["frames"], "fps": result["fps"], "duration": result["duration"],
             "width": result["width"], "height": result["height"], "crf": result["crf"],
             "frame_format": result.get("frame_format"), "jpeg_quality": result.get("jpeg_quality"),
@@ -870,7 +883,12 @@ def create_render(comp: VideoComposition) -> VideoRenderVersion:
             short = uuid.uuid4().hex[:8]
             out_dir = studio_root / f"{comp.id}_{now:%Y%m%d_%H%M%S}_{short}"
         out_dir.mkdir(parents=True, exist_ok=False)
-        filename_base = "CS_ConvertedReel" if key == m9_convert.CONVERT_TEMPLATE_KEY else get_template(key)["filename_base"]
+        if m9_video_templates.is_template_key(key):
+            filename_base = f"CS_{key}"
+        elif key == m9_convert.CONVERT_TEMPLATE_KEY:
+            filename_base = "CS_ConvertedReel"
+        else:
+            filename_base = get_template(key)["filename_base"]
         filename = f"{filename_base}_{now:%Y%m%d_%H%M%S}_{short}.mp4"
         mp4_path = out_dir / filename
         mp4_url = f"/studio-exports/m9/studio/{out_dir.name}/{filename}"
@@ -878,7 +896,7 @@ def create_render(comp: VideoComposition) -> VideoRenderVersion:
         row = VideoRenderVersion.objects.create(
             composition=comp, sequence_id=seq, status="rendering", progress=0, stage="Queued for bounded local render",
             revision_id=latest_rev.id if latest_rev else None, output_dir=str(out_dir.resolve()), mp4_path=str(mp4_path.resolve()),
-            mp4_url=mp4_url, metadata={"expected_frames": meta.get("total_frames"), "expected_duration": meta.get("duration"), "template": key, "composition_name": comp.name, "converted": key == m9_convert.CONVERT_TEMPLATE_KEY, "source_project_id": comp.source_project_id, "source_revision_id": comp.source_revision_id},
+            mp4_url=mp4_url, metadata={"expected_frames": meta.get("total_frames"), "expected_duration": meta.get("duration"), "template": key, "composition_name": comp.name, "converted": key == m9_convert.CONVERT_TEMPLATE_KEY, "template_library": m9_video_templates.is_template_key(key), "template_id": key if m9_video_templates.is_template_key(key) else None, "idea_id": (comp.source_meta or {}).get("inspiration_idea_id"), "source_project_id": comp.source_project_id, "source_revision_id": comp.source_revision_id},
         )
     except Exception:
         if RENDER_LOCK.locked():

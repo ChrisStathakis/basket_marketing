@@ -4,6 +4,7 @@ import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import { M7SundayPage, M7WednesdayPage } from './m7'
 import { M9VideoDashboardPage, M9VideoEditorPage } from './video'
+import { M9VideoTemplatesPage } from './video_templates'
 import './styles.css'
 
 type ApiState = 'loading' | 'ready' | 'error'
@@ -421,6 +422,7 @@ const NAV = [
   ['/generate/wednesday', 'Generate Wednesday'],
   ['/generate/sunday', 'Generate Sunday'],
   ['/video', 'Video Studio'],
+  ['/video/templates', 'Video Templates'],
   ['/discover', 'Discover Insights'],
   ['/ideas', 'Ideas Library'],
   ['/matchups', 'Matchup Center'],
@@ -1830,6 +1832,7 @@ function M4IdeaCard({ idea, onPreview, onFavorite, favoriteBusy }: {
       </div>
       <div className="m4-idea-actions">
         <button className="button" onClick={() => onPreview(idea)}>{idea.can_preview ? 'Preview' : 'Why blocked?'}</button>
+        <Link href={`/video/templates?idea=${idea.id}`} className="button">Video templates</Link>
         <Link href={`/ideas/${idea.id}`} className="button">Details</Link>
         <button
           type="button"
@@ -2057,7 +2060,7 @@ function M4IdeasPage() {
         eyebrow="Ideas Library · M4"
         title="90 ideas. Every one accounted for."
         description="Search the exact Wednesday and Sunday registry, inspect the evidence, change the filters, favorite or duplicate an idea, preview the real graphic and create a snapshot-bound project. Blocked ideas state the missing dataset instead of substituting a metric."
-        action={<div className="action-row"><Link href="/discover" className="button primary">Discover ideas</Link><Link href="/ideas/archive" className="button">M2.2 archive</Link></div>}
+        action={<div className="action-row"><Link href="/video/templates" className="button primary">Video Templates</Link><Link href="/discover" className="button">Discover ideas</Link><Link href="/ideas/archive" className="button">M2.2 archive</Link></div>}
       />
       <div className="m4-count-grid">
         <div className="m4-count"><span>Registered</span><b>{counts?.registered ?? '—'}</b><small>{counts ? `${counts.canonical} canonical · ${counts.custom} custom` : 'M4 registry'}</small></div>
@@ -2410,6 +2413,7 @@ function M4IdeaDetailPage({ id }: { id: number }) {
         </div>
         <div className="m4-detail-actions">
           <button className={`m4-star button ${detail.favorite ? 'active' : ''}`} onClick={toggleFavorite} disabled={favoriteBusy}>{favoriteBusy ? 'Updating…' : detail.favorite ? '★ Favorited' : '☆ Favorite'}</button>
+          <Link href={`/video/templates?idea=${idea.id}`} className="button" data-testid="idea-video-templates-link">Video templates</Link>
           <button className="button" onClick={startDuplicate}>Duplicate as custom</button>
           <button className="button" onClick={createCarousel} disabled={!canCreate || creating}>{creating ? 'Creating…' : 'Build carousel'}</button>
           <button className="button primary" onClick={createProject} disabled={!canCreate || creating}>{creating ? 'Creating…' : 'Create project'}</button>
@@ -2723,6 +2727,7 @@ function App() {
     switch (path) {
       case '/': return <M5DashboardPage />
       case '/video': return <M9VideoDashboardPage />
+      case '/video/templates': return <M9VideoTemplatesPage key={typeof window !== 'undefined' ? window.location.search : ''} />
       case '/create': return <CreatePage />
       case '/data': return <DataManagerPage />
       case '/asset-library': return <AssetLibraryPage />

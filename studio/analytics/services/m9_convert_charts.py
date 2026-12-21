@@ -816,7 +816,96 @@ def build_text_list(data: dict, scene: dict, dur: float) -> str:
     return f'<div class="cv-stage cv-list" data-safe="stage">{"".join(rows)}</div>'
 
 
+def build_stat_hero(data: dict, scene: dict, dur: float) -> str:
+    """One evidence stat hero: native count-up + context + supporting real findings."""
+    t = _timing(scene, dur)
+    value = data.get("value")
+    if value is None:
+        raise ConvertChartError("stat_hero requires an evidence value")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ConvertChartError("stat_hero value must be numeric") from exc
+    display = str(data.get("display") or str(value))
+    import re as _re
+    m = _re.search(r"[-+]?\d+(?:\.(\d+))?", display)
+    decimals = len(m.group(1)) if (m and m.group(1)) else 0
+    prefix = display[:m.start()] if m else ""
+    suffix = display[m.end():] if m else ""
+    signed = bool(m and m.group(0).startswith("+"))
+    lines = [str(x) for x in (data.get("lines") or []) if str(x).strip()][:3]
+    parts = ['<div class="cv-stat-hero" data-safe="stage">']
+    parts.append(f'<div class="cv-stat-label" data-anim="fade-up" data-start="{t["start"]:.2f}" data-dur="0.42">{esc(str(data.get("label") or "")[:54])}</div>')
+    attrs = count_attrs(number, decimals, t["start"] + 0.12, max(0.55, min(1.25, 1.0 / t["speed"])), signed=signed, prefix=prefix, suffix=suffix, final_text_override=display)
+    parts.append(f'<div class="cv-stat-value" data-anim="fade-up" data-start="{t["start"] + 0.18:.2f}" data-dur="0.45"><span {attrs}>{esc(display)}</span></div>')
+    if data.get("context"):
+        parts.append(f'<div class="cv-stat-context" data-anim="fade-up" data-start="{t["start"] + 0.36:.2f}" data-dur="0.46">{esc(str(data["context"])[:150])}</div>')
+    if lines:
+        parts.append('<div class="cv-stat-lines">')
+        for i, line in enumerate(lines):
+            parts.append(f'<div class="cv-stat-line" data-anim="fade-up" data-start="{t["start"] + 0.55 + i * 0.14:.2f}" data-dur="0.42"><span>{i + 1:02d}</span><p>{esc(line[:118])}</p></div>')
+        parts.append("</div>")
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def build_histogram(data: dict, scene: dict, dur: float) -> str:
+    """Native animated distribution histogram for exact game-log scoring CV."""
+    bins = data.get("bins") or []
+    if not bins:
+        raise ConvertChartError("histogram requires bins")
+    t = _timing(scene, dur)
+    counts = [float(b.get("count") or 0) for b in bins]
+    y_max = max(counts + [1.0])
+    step = _nice_step(y_max / 4.0)
+    y_top = max(step, math.ceil(y_max / step) * step)
+    ticks = []
+    cur = 0.0
+    while cur <= y_top + 1e-9 and len(ticks) < 8:
+        ticks.append(round(cur, 6))
+        cur += step
+    n = len(bins)
+    plot_l, plot_r, plot_t, plot_b = 88, 838, 94, 574
+    slot = (plot_r - plot_l) / max(1, n)
+    bar_w = min(76.0, slot * 0.68)
+    base_y = scale(0.0, 0.0, y_top, plot_b, plot_t)
+    parts = [svg_open()]
+    if data.get("note"):
+        parts.append(svg_text(0, 26, str(data["note"])[:80], size=19, weight=600, fill="var(--m9-muted)", attrs=fade_attrs(t["start"], 0.4)))
+    grid = [f'<g {fade_attrs(t["start"] + 0.08, 0.45)}>']
+    for tick in ticks:
+        y = scale(tick, 0.0, y_top, plot_b, plot_t)
+        grid.append(f'<line class="m9-gridline" x1="{plot_l}" y1="{y:.2f}" x2="{plot_r}" y2="{y:.2f}"/>')
+        grid.append(svg_text(plot_l - 14, y + 7, m4_charts.fmt_value(tick, "int"), size=20, weight=600, fill="var(--m9-muted)", anchor="end"))
+    grid.append(f'<line x1="{plot_l}" y1="{base_y:.2f}" x2="{plot_r}" y2="{base_y:.2f}" stroke="var(--m9-muted)" stroke-width="2"/>')
+    grid.append(svg_text(plot_r, 640, str(data.get("x_label") or "SCORING COEFFICIENT OF VARIATION (SD / MEAN)")[:58], size=20, weight=700, fill="var(--m9-muted)", anchor="end"))
+    grid.append(f'<g transform="translate(24 {plot_t + (plot_b - plot_t) / 2:.1f}) rotate(-90)">' + svg_text(0, 0, str(data.get("y_label") or "PLAYERS")[:40], size=21, weight=700, fill="var(--m9-muted)", anchor="middle") + "</g>")
+    grid.append("</g>")
+    parts.extend(grid)
+    st, rev = _stagger(n, t, 0.85, 0.42)
+    for i, item in enumerate(bins):
+        cx = plot_l + slot * (i + 0.5)
+        count = float(item.get("count") or 0)
+        top_y = scale(count, 0.0, y_top, plot_b, plot_t)
+        hl = bool(item.get("highlight"))
+        col = "var(--m9-highlight)" if hl else "var(--m9-primary)"
+        rs = t["start"] + 0.18 + i * st
+        x0 = cx - bar_w / 2.0
+        parts.append(f'<g data-bin="{esc(item.get("label", ""))}" data-count="{int(round(count))}" data-highlight="{1 if hl else 0}">')
+        if hl:
+            parts.append(f'<rect x="{cx - slot * 0.46:.2f}" y="{plot_t - 8:.2f}" width="{slot * 0.92:.2f}" height="{plot_b - plot_t + 12:.2f}" rx="12" fill="rgba(var(--m9-highlight-rgb),.08)" stroke="rgba(var(--m9-highlight-rgb),.42)" stroke-width="1.5" {fade_attrs(rs, 0.4)}/>')
+        parts.append(f'<rect x="{x0:.2f}" y="{top_y:.2f}" width="{bar_w:.2f}" height="0" rx="8" fill="{col}" data-anim="bar-v" {bar_v_attrs(x0, bar_w, base_y, top_y, rs, rev)}/>')
+        label_y = max(plot_t - 14, top_y - 14)
+        parts.append(f'<text x="{cx:.2f}" y="{label_y:.2f}" text-anchor="middle" font-size="26" font-weight="800" fill="{"var(--m9-highlight)" if hl else "var(--m9-text)"}" class="m9-disp" {count_attrs(count, 0, rs + 0.1, rev, final_text_override=f"{int(round(count))}")}>{int(round(count))}</text>')
+        parts.append(svg_text(cx, plot_b + 32, str(item.get("label") or "")[:14], size=19, weight=700 if hl else 600, fill="var(--m9-text)" if hl else "var(--m9-muted)", anchor="middle", attrs=fade_attrs(rs + 0.05, 0.4)))
+        parts.append("</g>")
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 STAGE_BUILDERS = {
+    "stat_hero": build_stat_hero,
+    "histogram": build_histogram,
     "paired_bars": build_paired_bars,
     "ranked_bars": build_ranked_bars,
     "record_table": build_record_table,
@@ -835,6 +924,17 @@ STAGE_BUILDERS = {
 def build_stage(stage: dict, scene: dict, dur: float) -> str:
     stype = stage.get("type")
     data = stage.get("data") or {}
+    if stype == "ranking_race":
+        t = _timing(scene, dur)
+        reorder_dur = max(0.9, min(1.8, 1.5 / t["speed"]))
+        reorder_start = max(t["start"] + 3.2, t["dur"] - reorder_dur - 1.4)
+        timing = {"start": t["start"], "grow_dur": max(0.55, min(1.3, 1.1 / t["speed"])), "stagger": max(0.05, min(0.18, 0.14 / t["speed"])), "reorder_start": reorder_start, "reorder_dur": reorder_dur}
+        try:
+            return m9_components.build_ranked_reorder(data, timing)
+        except Exception as exc:  # noqa: BLE001
+            raise ConvertChartError(f"ranking race could not render: {exc}") from exc
+    if stype == "histogram":
+        return build_histogram(data, scene, dur)
     if stype == "scatter":
         highlights_n = max(1, len(data.get("highlights") or []))
         return m9_components.build_scatter(data, _scatter_timing(scene, dur, highlights_n))

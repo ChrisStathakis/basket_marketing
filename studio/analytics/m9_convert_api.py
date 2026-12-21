@@ -28,6 +28,9 @@ def _error(message: str, status: int = 400, **extra) -> JsonResponse:
 
 
 def _exception_response(exc: Exception) -> JsonResponse:
+    from analytics.services import m9_video_templates
+    if isinstance(exc, m9_video_templates.TemplateError):
+        return _error(exc.message, exc.status, code=exc.code, details=exc.details)
     if isinstance(exc, m9_convert.ConversionError):
         return _error(exc.message, exc.status, code=exc.code, details=exc.details)
     if isinstance(exc, StudioConfigError):

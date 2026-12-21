@@ -559,9 +559,9 @@ def normalize_scenes(raw_scenes, template_key: str, *, series: str | None = None
         raise StudioConfigError("A composition needs at least one scene.", field="scenes")
     if len(raw_scenes) > 12:
         raise StudioConfigError("A composition can contain at most 12 scenes.", field="scenes")
-    if template_key == "CV":
+    if template_key == "CV" or re.match(r"^T(?:0[1-9]|1[0-9]|20)$", str(template_key or "")):
         if series not in ("wednesday", "sunday"):
-            raise StudioConfigError("Converted compositions need a valid series (wednesday or sunday).", field="series")
+            raise StudioConfigError("Stage-driven template compositions need a valid series (wednesday or sunday).", field="series")
         scene_series = series
     else:
         scene_series = get_template(template_key)["series"]

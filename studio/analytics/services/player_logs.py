@@ -191,13 +191,20 @@ def sync_game_logs(
     max_requests: int = MAX_REQUESTS_DEFAULT,
     limit: int = 0,
     write_db: bool = True,
+    cached_only: bool = False,
     progress=None,
 ) -> dict:
-    """Fetch/cache active analytics + one bounded request per completed game."""
+    """Fetch/cache active analytics + one bounded request per completed game.
+
+    With ``cached_only=True`` no network session is opened; only locally
+    cached active analytics and game-log files are imported into the database.
+    Games missing from the local cache are listed in ``missing_cached_games``
+    and left without logs (never inferred from unrelated fields).
+    """
     season = season or active_season()
     if season is None:
         raise PlayerLogError("No active season is available. Sync the active season first.")
-    session = catchstats._session()
+    session = None if cached_only else catchstats._session()
     folder = _season_dir(season)
     folder.mkdir(parents=True, exist_ok=True)
     requests_made = 0
@@ -210,16 +217,23 @@ def sync_game_logs(
         games = games[:limit]
 
     analytics_path = folder / "active_player_analytics.json"
-    try:
-        analytics_rows, analytics_cached, used = _fetch_active_analytics(
-            session, season, analytics_path, refresh, max(0.0, delay),
-        )
-        requests_made += used
-    except Exception as exc:  # noqa: BLE001
-        analytics_rows, analytics_cached = [], False
-        analytics_error = f"{type(exc).__name__}: {exc}"
+    if cached_only:
+        cached_analytics = _read_cache(analytics_path)
+        if cached_analytics is not None:
+            analytics_rows, analytics_cached, analytics_error = cached_analytics.get("results") or [], True, ""
+        else:
+            analytics_rows, analytics_cached, analytics_error = [], False, "no local cached active analytics file"
     else:
-        analytics_error = ""
+        try:
+            analytics_rows, analytics_cached, used = _fetch_active_analytics(
+                session, season, analytics_path, refresh, max(0.0, delay),
+            )
+            requests_made += used
+        except Exception as exc:  # noqa: BLE001
+            analytics_rows, analytics_cached = [], False
+            analytics_error = f"{type(exc).__name__}: {exc}"
+        else:
+            analytics_error = ""
     analytics_summary = {
         "analytics_rows": len(analytics_rows),
         "analytics_cached": analytics_cached,
@@ -245,14 +259,18 @@ def sync_game_logs(
     games_with_logs = 0
     unmatched_rows = 0
     quality_issues: list[dict] = []
+    missing_cached_games: list[int] = []
     truncated = False
     processed = 0
     for game in games:
         cache_path = folder / f"game_{game.api_id}.json"
-        cached = None if refresh else _read_cache(cache_path)
+        cached = None if (refresh and not cached_only) else _read_cache(cache_path)
         if cached is not None:
             raw_rows = cached.get("results") or []
             cached_games += 1
+        elif cached_only:
+            missing_cached_games.append(game.api_id)
+            continue
         else:
             if requests_made >= max_requests:
                 truncated = True
@@ -332,8 +350,11 @@ def sync_game_logs(
     cached_on_disk = len(list(folder.glob("game_*.json")))
     db_rows = PlayerGameLog.objects.filter(season=season).count() if write_db else 0
     return {
-        "ok": not truncated and not any(item.get("error") for item in quality_issues),
+        "ok": not truncated and not any(item.get("error") for item in quality_issues) and (not missing_cached_games or cached_only),
         "season": season.title,
+        "cached_only": cached_only,
+        "missing_cached_games": missing_cached_games,
+        "missing_cached_game_count": len(missing_cached_games),
         "season_api_id": season.api_id,
         "games_total": games_total,
         "games_processed": processed,

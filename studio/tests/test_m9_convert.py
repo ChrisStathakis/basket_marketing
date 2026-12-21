@@ -134,11 +134,15 @@ def test_all_supported_native_stage_builders_are_animated_and_screenshot_free():
         "head_to_head": {"home": {"name": "Team A", "short": "Team A", "record": "12-5"}, "away": {"name": "Team B", "short": "Team B", "record": "10-7"}, "fixture_line": "Tue 22 Dec 2026 - Round 19 - Time TBC", "pace": {"label": "Pace", "unit": "Possessions per 40 min", "home": 76.1, "away": 74.3, "domain": [0, 90], "decimals": 1}, "rows": [{"label": "Points per possession", "home": 1.168, "away": 1.102, "domain": [0.9, 1.25], "ref": 1.0, "decimals": 3}]},
         "positional_pairs": {"panels": [{"key": f"p{i}", "title": f"Team {i} offense", "accent": "primary", "opp_accent": "highlight", "rows": [{"position": "Guards", "offense": 0.45, "allowance": 0.52, "gap": -0.07}]} for i in (0, 1)], "domain": [0, 0.8], "ticks": [0, 0.2, 0.4, 0.6, 0.8], "decimals": 3},
         "recent_form": {"series": [{"id": "home", "label": "Team A", "color": "primary", "average": 4.2, "games": [{"value": 2.0, "opponent_short": "OPP"}, {"value": 5.0, "opponent_short": "OPP2"}, {"value": 4.0, "opponent_short": "OPP3"}]}, {"id": "away", "label": "Team B", "color": "highlight", "average": -1.1, "games": [{"value": -2.0, "opponent_short": "OPP"}, {"value": 0.5, "opponent_short": "OPP2"}, {"value": -3.0, "opponent_short": "OPP3"}]}], "y_domain": [-10, 10], "y_ticks": [-10, 0, 10]},
+        "stat_hero": {"value": 0.59, "display": "0.59", "label": "MEDIAN SCORING CV", "context": "Median scoring CV across 238 qualified players.", "lines": ["Most consistent: Nwora (CV 0.23).", "Most variable: Morgan (CV 1.37)."]},
+        "histogram": {"bins": [{"label": "0.23–0.37", "count": 19, "highlight": False}, {"label": "0.37–0.52", "count": 61, "highlight": False}, {"label": "0.52–0.66", "count": 66, "highlight": True}], "x_label": "SCORING COEFFICIENT OF VARIATION (SD / MEAN)", "y_label": "PLAYERS", "note": "238 players · min 12 MPG"},
+        "ranking_race": {"rows": [{"id": "1", "label": "Team A", "sublabel": "20 wins", "value": 20, "initial_rank": 2, "final_rank": 0, "highlight": True}, {"id": "2", "label": "Team B", "sublabel": "18 wins", "value": 18, "initial_rank": 0, "final_rank": 1, "highlight": False}], "domain": [0, 25], "ticks": [0, 5, 10, 15, 20, 25], "tick_decimals": 0, "decimals": 0, "value_suffix": " W", "initial_caption": "2024–25 order", "final_caption": "2025–26 order", "note": "Observed regular-season wins only"},
     }
     assert set(stages) == {
         "paired_bars", "ranked_bars", "record_table", "line_chart", "range_bars", "slope", "radar",
         "profile_cards", "similarity", "category_combo", "small_multiple", "text_list", "quiz", "reveal",
         "scatter", "stacked_share", "vertical_bars", "head_to_head", "positional_pairs", "recent_form",
+        "stat_hero", "histogram", "ranking_race",
     }
     for stype, data in stages.items():
         html = m9_convert_charts.build_stage({"type": stype, "data": data}, scene, 6.0)
@@ -435,10 +439,41 @@ def test_unsupported_blocked_missing_frozen_evidence_and_coverage_honesty(bundle
     assert exc.value.code == "invalid_revision" and exc.value.status == 404
     # Coverage is registry-derived and honest, not an unverified "all 90 supported" claim.
     cov = m9_convert.coverage_info()
-    assert "histogram" in cov["unsupported_chart_types"]
+    assert "histogram" in cov["supported_chart_types"]
+    assert cov["unsupported_chart_types"] == []
     assert cov["registry_total_ideas"] == 90
-    assert cov["registry_ideas_with_supported_chart_type"] < 90
+    assert cov["registry_ideas_with_supported_chart_type"] == 90
     assert "not every" in cov["note"].lower() or "not a blanket" in cov["note"].lower() or "eight planned" in cov["note"].lower()
+
+
+@pytest.mark.django_db
+def test_histogram_native_distribution_and_legacy_missing_logs_never_infer_cv(bundle):
+    # Current fixture bundle has exact completed-game logs: native histogram stage is produced from real bins.
+    ev = m4_ideas.build_evidence(55, bundle, m4_ideas.default_config(55, bundle))
+    assert ev["available"] is True and ev["status"] == "available"
+    cd = ev["body_data"]["chart_data"]
+    bins = cd.get("bins") or []
+    assert len(bins) >= 2 and sum(int(b["count"]) for b in bins) > 100
+    parts = m9_convert._chart_parts("histogram", cd, ev, "CV", "idea #55")
+    assert len(parts) == 1 and parts[0]["stage"]["type"] == "histogram"
+    stage_html = m9_convert_charts.build_stage(parts[0]["stage"], _scene(), 6.0)
+    assert stage_html.count('data-bin="') == len(bins)
+    assert stage_html.count('data-anim="bar-v"') >= len(bins)
+    assert "SCORING COEFFICIENT OF VARIATION" in stage_html.upper()
+    assert "<img" not in stage_html.lower()
+    # Legacy/stale bundle snapshot without player game logs: explicit blocked reason; never infer CV from other fields.
+    legacy = copy.deepcopy(bundle)
+    legacy["player_game_logs"] = {}
+    ev_legacy = m4_ideas.build_evidence(55, legacy, m4_ideas.default_config(55, legacy))
+    assert ev_legacy["available"] is False and ev_legacy["status"] == "blocked_missing_ingestion"
+    msg = str(ev_legacy.get("unavailable_message") or "")
+    assert "sync_game_logs" in msg and "never used" in msg.lower()
+    assert not ((ev_legacy.get("body_data") or {}).get("chart_data") or {}).get("bins")
+    with pytest.raises(m9_convert.ConversionError) as exc:
+        m9_convert._chart_parts("histogram", {}, ev_legacy, "CV", "legacy histogram")
+    assert exc.value.code == "insufficient_evidence" and "legacy bundles without logs" in exc.value.message.lower()
+    # A frozen snapshot bundle without logs is never mutated or silently treated as available.
+    assert legacy["player_game_logs"] == {}
 
 
 @pytest.mark.django_db
@@ -502,7 +537,8 @@ def test_http_api_preview_create_idempotency_errors_and_csrf(bundle, snapshot):
     source, _ = _single_project(bundle, snapshot, "idea:3", name="M9.5 API single")
     client = Client()
     cov = client.get("/studio-api/v1/m9/convert/coverage/")
-    assert cov.status_code == 200 and cov.json()["ok"] is True and "histogram" in cov.json()["unsupported_chart_types"]
+    assert cov.status_code == 200 and cov.json()["ok"] is True and "histogram" in cov.json()["supported_chart_types"]
+    assert cov.json()["unsupported_chart_types"] == []
 
     preview = _post(client, "/studio-api/v1/m9/convert/preview/", {"project_id": source.id, "preset": "30"})
     assert preview.status_code == 200 and preview.json()["fit"]["fits"] is True

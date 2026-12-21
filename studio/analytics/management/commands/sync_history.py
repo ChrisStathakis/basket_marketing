@@ -20,6 +20,7 @@ class Command(BaseCommand):
         parser.add_argument("--refresh", action="store_true", help="Ignore the local raw cache and refetch.")
         parser.add_argument("--no-db", action="store_true", help="Fetch/cache only; do not write normalized rows.")
         parser.add_argument("--delay", type=float, default=0.25, help="Delay between requests in seconds.")
+        parser.add_argument("--cached-only", action="store_true", help="Offline import from local raw cache only; never open a network session.")
 
     def handle(self, *args, **options):
         raw = (options.get("seasons") or "").strip()
@@ -35,6 +36,7 @@ class Command(BaseCommand):
                 refresh=bool(options.get("refresh")),
                 write_db=not bool(options.get("no_db")),
                 delay=max(0.0, float(options.get("delay") or 0)),
+                cached_only=bool(options.get("cached_only")),
             )
         except HistoryError as exc:
             raise CommandError(str(exc)) from exc

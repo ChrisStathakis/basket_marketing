@@ -19,6 +19,7 @@ class Command(BaseCommand):
         parser.add_argument("--max-requests", type=int, default=220, help="Hard bound on external requests.")
         parser.add_argument("--limit", type=int, default=0, help="Only process the first N completed games.")
         parser.add_argument("--no-db", action="store_true", help="Fetch/cache only; do not write PlayerGameLog rows.")
+        parser.add_argument("--cached-only", action="store_true", help="Offline import from local cache only; never open a network session.")
 
     def handle(self, *args, **options):
         season = None
@@ -34,6 +35,7 @@ class Command(BaseCommand):
                 max_requests=max(1, int(options.get("max_requests") or 220)),
                 limit=max(0, int(options.get("limit") or 0)),
                 write_db=not bool(options.get("no_db")),
+                cached_only=bool(options.get("cached_only")),
                 progress=lambda text: self.stderr.write(text),
             )
         except PlayerLogError as exc:

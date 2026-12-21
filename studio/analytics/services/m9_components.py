@@ -234,13 +234,17 @@ def build_scatter(data: dict, timing: dict) -> str:
     hl_dur = float(timing.get("highlight_dur", 0.9))
     parts = [svg_open()]
     if data.get("note"):
-        parts.append(svg_text(0, 26, data["note"], size=21, weight=600, fill="var(--m9-muted)", attrs=fade_attrs(start, 0.4)))
+        parts.append(svg_text(8, 26, data["note"], size=21, weight=600, fill="var(--m9-muted)", attrs=fade_attrs(start, 0.4)))
     # axes and grid
     parts.append(f'<g {fade_attrs(start, 0.45)}>')
     for tick in data.get("x_ticks") or [x0, (x0 + x1) / 2, x1]:
         tx = scale(tick, x0, x1, plot_l, plot_r)
         parts.append(f'<line class="m9-gridline" x1="{tx:.2f}" y1="{plot_t}" x2="{tx:.2f}" y2="{plot_b}"/>')
-        parts.append(svg_text(tx, plot_b + 32, fmt_num(tick, data.get("x_tick_decimals", 0)) + data.get("x_suffix", ""), size=22, fill="var(--m9-muted)", weight=600, anchor="middle"))
+        tick_label = fmt_num(tick, data.get("x_tick_decimals", 0)) + data.get("x_suffix", "")
+        # Keep the rightmost tick label inside the 868px safe width even for wide labels like "100%".
+        est_w = sum(12.2 if (ch.isalnum()) else (5.5 if ch == "." else 12.0) for ch in tick_label)
+        label_x = min(tx, VIEW_W - 5 - est_w / 2)
+        parts.append(svg_text(label_x, plot_b + 32, tick_label, size=22, fill="var(--m9-muted)", weight=600, anchor="middle"))
     for tick in data.get("y_ticks") or [y0, (y0 + y1) / 2, y1]:
         ty = scale(tick, y0, y1, plot_b, plot_t)
         parts.append(f'<line class="m9-gridline" x1="{plot_l}" y1="{ty:.2f}" x2="{plot_r}" y2="{ty:.2f}"/>')
@@ -856,7 +860,7 @@ def build_stacked_bars(data: dict, timing: dict) -> str:
         if total <= 0:
             continue
         y = top + ri * row_h
-        parts.append(svg_text(0, y + 28, row["label"], size=27, weight=700, cls="m9-disp", attrs=fade_attrs(start + ri * 0.2, 0.4)))
+        parts.append(svg_text(8, y + 28, row["label"], size=27, weight=700, cls="m9-disp", attrs=fade_attrs(start + ri * 0.2, 0.4)))
         cursor = plot_l
         for si, seg in enumerate(segments):
             share = float(seg["value"]) / total
@@ -865,7 +869,11 @@ def build_stacked_bars(data: dict, timing: dict) -> str:
             color = color_var(seg.get("color", "primary" if si % 2 == 0 else "highlight"))
             parts.append(f'<rect x="{cursor:.2f}" y="{y + 4}" width="0" height="{bar_h}" fill="{color}" data-anim="width-grow" data-x="{cursor:.2f}" data-y="{y + 4}" data-width="{width:.2f}" data-height="{bar_h}" data-start="{st:.2f}" data-dur="{timing.get("dur", 0.9):.2f}" data-share="{share:.4f}"/>')
             if width > 70:
-                parts.append(svg_text(cursor + width / 2, y + 34, f"{seg.get('label', '')} {share * 100:.1f}%".strip(), size=20, weight=700, anchor="middle", fill="#081426", attrs=fade_attrs(st + 0.35, 0.4)))
+                seg_label = f"{seg.get('label', '')} {share * 100:.1f}%".strip()
+                est_w = sum(10.8 if ch.isalnum() else (5.4 if ch in ". " else 12.0) for ch in seg_label)
+                seg_x = min(cursor + width / 2, plot_r - 6 - est_w / 2)
+                seg_x = max(plot_l + 6 + est_w / 2, seg_x)
+                parts.append(svg_text(seg_x, y + 34, seg_label, size=20, weight=700, anchor="middle", fill="#081426", attrs=fade_attrs(st + 0.35, 0.4)))
             cursor += width
         parts.append("</svg>" if ri == len(rows) - 1 else "")
     if not parts[-1].endswith("</svg>"):

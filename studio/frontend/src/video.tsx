@@ -146,6 +146,7 @@ export function M9VideoDashboardPage() {
           <p>Editable vertical compositions for the six approved Wednesday and Sunday formats. Pin the validated snapshot, edit scenes and timing, preview the deterministic frame engine, refresh data explicitly, and export silent 1080×1920 H.264 MP4s locally. No publishing, audio or render queue.</p>
         </div>
         <div className="page-action">
+          <a className="button primary" href="/video/templates" onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/video/templates'); window.dispatchEvent(new PopStateEvent('popstate')) }} data-testid="open-template-library">Video Templates Library</a>
           <a className="button" href={galleryUrl} target="_blank" rel="noreferrer" data-testid="approved-gallery-link">Open approved M9.3 v2 gallery ↗</a>
         </div>
       </div>
@@ -959,8 +960,8 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         <div className="m9v-top-actions">
           <button className="button" onClick={undo} disabled={!undoStack.length} title="Undo (Ctrl+Z)" data-testid="undo-button">↶ Undo</button>
           <button className="button" onClick={redo} disabled={!redoStack.length} title="Redo (Ctrl+Shift+Z / Ctrl+Y)" data-testid="redo-button">Redo ↷</button>
-          {comp.conversion?.is_converted
-            ? <button className="button" onClick={() => void openRefresh()} disabled title="Converted reels are pinned to the source revision and frozen snapshot. Create a new conversion from an updated source revision instead." data-testid="refresh-data-button">Refresh data (pinned)</button>
+          {(comp.conversion?.is_converted || comp.conversion?.is_template)
+            ? <button className="button" onClick={() => void openRefresh()} disabled title={comp.conversion?.is_template ? 'Video template compositions are pinned to the validated snapshot at creation. Create a new video from the Video Templates library to use newer data.' : 'Converted reels are pinned to the source revision and frozen snapshot. Create a new conversion from an updated source revision instead.'} data-testid="refresh-data-button">Refresh data (pinned)</button>
             : <button className="button" onClick={() => void openRefresh()} data-testid="refresh-data-button">Refresh data</button>}
           <button className="button" onClick={() => void handleSave()} disabled={saving || !dirty} data-testid="save-button">{saving ? 'Saving…' : 'Save'}</button>
           <button className="button primary" onClick={openExportModal} data-testid="export-button">{activeRender?.status === 'rendering' ? `Exporting ${activeRender.progress}%…` : 'Export MP4'}</button>
@@ -988,9 +989,15 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             <a href={`/projects/${comp.conversion.source_project_id}`} onClick={(e) => { e.preventDefault(); go(`/projects/${comp.conversion.source_project_id}`) }} data-testid="open-source-project">Open source project</a>
           </div>
         )}
+        {comp.conversion?.is_template && (
+          <div className="warning m9v-converted-banner" data-testid="template-source-banner">
+            <b>Video Template {comp.conversion.template_id} · {comp.conversion.template_title} - pinned provenance.</b> Idea #{comp.conversion.source_meta?.inspiration_idea_id} ({comp.conversion.source_meta?.idea_title}) - {comp.conversion.source_meta?.style_label} - snapshot #{comp.conversion.source_meta?.source_snapshot_id} ({comp.conversion.source_meta?.source_snapshot_meta?.data_date}). <span className="muted">Data refresh is disabled; copy, timing, transitions, style, locks, revisions and exports are editable.</span>
+            <a href="/video/templates" onClick={(e) => { e.preventDefault(); go('/video/templates') }} data-testid="open-template-library-link">Open Video Templates library</a>
+          </div>
+        )}
         {comp.claims_stale && (comp.stale_warnings || []).length > 0 && (
           <div className="warning" data-testid="stale-warning-banner">
-            <b>{comp.conversion?.is_converted ? 'Pinned snapshot notice' : 'Stale-claim review needed'} ({comp.stale_warnings.length})</b> - {comp.conversion?.is_converted ? 'this converted Reel keeps the source project frozen evidence; nothing is refreshed automatically. Review:' : 'manual edits were preserved during the last data refresh. Review these claims:'}
+            <b>{(comp.conversion?.is_converted || comp.conversion?.is_template) ? 'Pinned snapshot notice' : 'Stale-claim review needed'} ({comp.stale_warnings.length})</b> - {(comp.conversion?.is_converted || comp.conversion?.is_template) ? 'this stage-driven video keeps its creation snapshot and frozen evidence; nothing is refreshed automatically. Review:' : 'manual edits were preserved during the last data refresh. Review these claims:'}
             <ul className="m9v-warning-list">{comp.stale_warnings.map((w: any, i: number) => <li key={i}>{typeof w === 'string' ? w : (w.message || JSON.stringify(w))}</li>)}</ul>
           </div>
         )}
@@ -1059,7 +1066,19 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             </div>
           </div>
           <div className="m9v-locked-note">{selectedLocked ? 'This scene is locked. Unlock it to edit copy, timing, style or position. Lock/unlock is saved in revisions.' : 'Lock a scene to protect its copy, timing, style, transitions and timeline position.'}</div>
-          {comp.conversion?.is_converted ? (
+          {comp.conversion?.is_template ? (
+            <div className="m9v-approved-box" data-testid="template-source-box">
+              <div className="m9v-subhead">Video template provenance</div>
+              <div className="muted small">
+                {comp.conversion.template_id} · {comp.conversion.template_title}<br />
+                Idea #{comp.conversion.source_meta?.inspiration_idea_id} - {comp.conversion.source_meta?.idea_title}<br />
+                Frozen snapshot #{comp.conversion.source_meta?.source_snapshot_id} - {comp.conversion.source_meta?.source_snapshot_meta?.data_date}<br />
+                {comp.conversion.source_meta?.style_label} - {(comp.conversion.source_meta?.idea_ids || []).length > 1 ? `Ideas ${(comp.conversion.source_meta?.idea_ids || []).join(', ')}` : `Adaptation: ${comp.conversion.source_meta?.adaptation}`}
+              </div>
+              <div className="m9v-approved-links"><a href="/video/templates" onClick={(e) => { e.preventDefault(); go('/video/templates') }}>Open Video Templates</a></div>
+              <div className="muted small" style={{ marginTop: 6 }}>This composition is independent and editable. The template snapshot is pinned; edits, saves and exports never mutate template samples, libraries or prior exports.</div>
+            </div>
+          ) : comp.conversion?.is_converted ? (
             <div className="m9v-approved-box" data-testid="converted-source-box">
               <div className="m9v-subhead">Converted source provenance</div>
               <div className="muted small">
@@ -1254,12 +1273,15 @@ export function M9VideoEditorPage({ id }: { id: number }) {
 
           {panelTab === 'data' && (
             <div className="m9v-props" data-testid="data-props">
-              <div className="m9v-prop-head"><b>{comp.conversion?.is_converted ? 'Converted evidence - pinned' : `Template data controls · ${comp.template_key}`}</b><span className="muted small">Applies to the whole composition</span></div>
+              <div className="m9v-prop-head"><b>{comp.conversion?.is_template ? 'Template evidence - pinned' : comp.conversion?.is_converted ? 'Converted evidence - pinned' : `Template data controls · ${comp.template_key}`}</b><span className="muted small">Applies to the whole composition</span></div>
               <div className="m9v-data-summary" data-testid="data-summary">
                 <span>Snapshot #{comp.snapshot_meta?.snapshot_id} · {comp.snapshot_meta?.data_date}</span>
                 {comp.conversion?.is_converted && <span>Source project #{comp.conversion.source_project_id} · {comp.conversion.source_meta?.source_revision_label}</span>}
                 {comp.conversion?.is_converted && <span>{comp.conversion.source_meta?.preset_label} · {comp.conversion.source_meta?.style_label}</span>}
                 {comp.conversion?.is_converted && (comp.conversion.source_meta?.missing_imagery || []).length > 0 && <span>{comp.conversion.source_meta.missing_imagery.length} missing source image(s) shown with readable fallback marks</span>}
+                {comp.conversion?.is_template && <span>Idea #{comp.conversion.source_meta?.inspiration_idea_id} · {comp.conversion.source_meta?.idea_title}</span>}
+                {comp.conversion?.is_template && <span>{comp.conversion.template_id} · {comp.conversion.template_title} · {comp.conversion.source_meta?.style_label}</span>}
+                {comp.conversion?.is_template && <span>Controls at creation: idea #{comp.conversion.source_meta?.controls?.idea_id} · {comp.conversion.source_meta?.controls?.duration_seconds}s · {comp.conversion.source_meta?.controls?.style}{comp.conversion.source_meta?.controls?.fixture_id ? ` · fixture #${comp.conversion.source_meta.controls.fixture_id}` : ''}</span>}
                 {comp.dataset_summary?.teams != null && <span>{comp.dataset_summary.teams} teams in pinned data</span>}
                 {comp.dataset_summary?.players != null && <span>{comp.dataset_summary.players} qualified players in pinned data</span>}
                 {comp.dataset_summary?.fixtures != null && <span>{comp.dataset_summary.fixtures} verified fixtures · {comp.dataset_summary.week_label || `${comp.dataset_summary.week_start} to ${comp.dataset_summary.week_end}`}</span>}
@@ -1298,10 +1320,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                   </label>
                 )
               })}
-              <div className="m9v-help">{comp.conversion?.is_converted
+              <div className="m9v-help">{comp.conversion?.is_template
+                ? 'This video template composition is pinned to the validated snapshot and evidence used at creation. Template controls were applied when the video was created; data refresh is disabled and nothing is silently updated. Edit copy, timing, transitions, style, locks, revisions and exports independently, or create another video from the Video Templates library to use a different idea, duration, style or fixture.'
+                : comp.conversion?.is_converted
                 ? 'This converted Reel is pinned to the source project revision and frozen validated snapshot. Live template controls and data refresh are disabled; evidence values in the animated charts are frozen. Edit copy, timing, transitions or style here, save revisions and export independently. To use newer source evidence, save a new source revision and create a new conversion - the source and this video stay unchanged.'
                 : 'Invalid values (out-of-range thresholds, missing subjects or insufficient pools) are rejected by the server with the exact reason shown above the preview. No values are invented; every chart derives endpoints, units and sample counts from the pinned dataset.'}</div>
-              <div className="m9v-data-source"><b>Pinned source:</b> {comp.snapshot_meta?.source || 'Catch &amp; Stats'} · {comp.snapshot_meta?.data_date} · season {comp.snapshot_meta?.season_label}. {comp.conversion?.is_converted ? 'Converted reels never refresh silently; the source revision and snapshot above are fixed for this video.' : 'Explicit “Refresh data” compares a newer validated snapshot before you apply it.'}</div>
+              <div className="m9v-data-source"><b>Pinned source:</b> {comp.snapshot_meta?.source || 'Catch &amp; Stats'} · {comp.snapshot_meta?.data_date} · season {comp.snapshot_meta?.season_label}. {comp.conversion?.is_template ? 'Template compositions never refresh silently; the snapshot and pinned evidence above are fixed for this video.' : comp.conversion?.is_converted ? 'Converted reels never refresh silently; the source revision and snapshot above are fixed for this video.' : 'Explicit “Refresh data” compares a newer validated snapshot before you apply it.'}</div>
             </div>
           )}
 

@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_convert_api, m9_studio_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_convert_api, m9_studio_api, m9_template_api
 from studio import views
 
 urlpatterns = [
@@ -91,6 +91,11 @@ urlpatterns = [
     path("studio-api/v1/m7/jobs/<int:job_id>/cancel/", m7_api.job_cancel),
     path("studio-api/v1/m7/jobs/<int:job_id>/retry/", m7_api.job_retry),
     # M9.4 Video Studio (local editable compositions, revisions, refresh and bounded MP4 export)
+    path("studio-api/v1/m9/templates/", m9_template_api.library_view),
+    path("studio-api/v1/m9/templates/preview/", m9_template_api.template_preview_view),
+    path("studio-api/v1/m9/templates/create/", m9_template_api.template_create_view),
+    path("studio-api/v1/m9/templates/for-idea/<int:idea_id>/", m9_template_api.for_idea_view),
+    path("studio-api/v1/m9/templates/<str:template_id>/", m9_template_api.template_detail_view),
     path("studio-api/v1/m9/studio/templates/", m9_studio_api.templates_view),
     path("studio-api/v1/m9/convert/coverage/", m9_convert_api.coverage_view),
     path("studio-api/v1/m9/convert/preview/", m9_convert_api.preview_view),

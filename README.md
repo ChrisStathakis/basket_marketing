@@ -1,6 +1,6 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats. M1 through M8, approved M9.3 v2 and M9.4 are complete; **M9.5 (Convert Post or Carousel to Reel) is complete and awaiting review.**
+Local EuroLeague content production Studio for Catch & Stats. M1 through M8, approved M9.3 v2, M9.4 and M9.5 are complete; **M9.6 (Video Template Library) is complete and awaiting review.**
 
 - 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the validated workspace.
 - On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
@@ -8,7 +8,8 @@ Local EuroLeague content production Studio for Catch & Stats. M1 through M8, app
 - Windows one-click install and start launchers in the workspace root.
 - **M9.3 approved examples:** six silent 1080×1920 30 fps H.264 prototypes (V01–V06) with deterministic native component animation, gallery, thumbnails, storyboards, source_data and validation under `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (retained untouched).
 - **M9.4 Video Studio:** integrated dashboard/editor at `/video` and `/video/<id>` — all six templates as editable snapshot-pinned compositions, scene list, live deterministic portrait preview, frame-accurate zoomable timeline, properties (copy, data controls, chart/animation/easing/speed/delay, transitions, colors/fonts/background/logo, safe-zone preview overlay), drag+keyboard reorder, duplicate/remove/add compatible scenes, scene lock, undo/redo, autosave + local draft recovery, revision restore, explicit before/after data refresh with cancel/apply + stale-claim warnings, and bounded local silent MP4 export/download with progress, validation and actionable errors. New validation gallery: `data\exports\m9\studio\M9_2026-12-21_studio_v1\gallery.html`.
-- **M9.5 Convert to Reel:** `Convert to Reel` actions in the single-post editor, carousel editor and My Projects list open a shared modal with 15s Quick Stat / 30s Standard Reel default / 45s Extended Reel / 60s Weekly Preview presets, three animation styles, editable storyboard (scene inclusion, locked-content enforcement, quiz/reveal pairing, headline overrides), honest duration/readability conflict explanations, live deterministic preview, unsaved-edit Save-or-saved-revision prompt, cancellation without source mutation, idempotent creation and pinned source/revision/snapshot provenance. Underlying evidence and ordered slides compile to native animated chart/text scenes (not screenshot pans) with M9.4 editing, revisions, preview and silent MP4 export; converted reels are independent and refresh-disabled. New versioned gallery: `data\exports\m9\studio\M9_2026-12-21_convert_v1\gallery.html`. M9.6+ has not started.
+- **M9.5 Convert to Reel:** `Convert to Reel` actions in the single-post editor, carousel editor and My Projects list open a shared modal with 15s Quick Stat / 30s Standard Reel default / 45s Extended Reel / 60s Weekly Preview presets, three animation styles, editable storyboard (scene inclusion, locked-content enforcement, quiz/reveal pairing, headline overrides), honest duration/readability conflict explanations, live deterministic preview, unsaved-edit Save-or-saved-revision prompt, cancellation without source mutation, idempotent creation and pinned source/revision/snapshot provenance. Underlying evidence and ordered slides compile to native animated chart/text scenes (not screenshot pans) with M9.4 editing, revisions, preview and silent MP4 export; converted reels are independent and refresh-disabled. New versioned gallery: `data\exports\m9\studio\M9_2026-12-21_convert_v1\gallery.html`. M9.6 is built on top of it; M9.7+ has not started.
+- **M9.6 Video Template Library:** integrated searchable `/video/templates` library connected to the 90-idea Ideas Library with 20 reusable native-motion templates (T01-T20, exact default durations 15/20/25/30/45/60s with allowed alternatives), live deterministic previews, editable M9.4 composition creation, pinned provenance (refresh disabled), duration/readability conflict handling, quiz secrecy, confirmed-upcoming fixtures only, observed-history ranking race and weekly discoveries. Compiler-confirmed 90-idea matrix (JSON/CSV: 373 supported pairs, 90 compatible, 0 blocked), native animated histogram support for #55 using offline cached real logs (160/170 games, 3,829 rows, zero network) with explicit legacy missing-log blocking. 20/20 full 1080x1920 CFR30 production template MP4s + 91/91 validated 540x960 24fps draft QA idea samples (clearly labelled draft, not production), browser QA 16/16 in installed Chrome, Chrome playback 111/111, preservation audit pass, 143 tests. New versioned gallery: `data\exports\m9\templates\M9_2026-12-21_library_v1\gallery.html`.
 
 ## Quick start on Windows
 
@@ -33,6 +34,8 @@ When Studio is running at `http://127.0.0.1:8000`:
 - Generate Sunday: `http://127.0.0.1:8000/generate/sunday`
 - Discover Insights: `http://127.0.0.1:8000/discover`
 - Ideas Library: `http://127.0.0.1:8000/ideas` (90 ideas)
+- Video Studio: `http://127.0.0.1:8000/video`
+- Video Templates Library: `http://127.0.0.1:8000/video/templates` (20 templates, connected to Ideas Library; try `?idea=55`)
 - Matchup Center: `http://127.0.0.1:8000/matchups`
 - My Projects: `http://127.0.0.1:8000/projects`
 - Content Calendar: `http://127.0.0.1:8000/calendar`
@@ -40,6 +43,7 @@ When Studio is running at `http://127.0.0.1:8000`:
 - Data Manager (explicit live sync): `http://127.0.0.1:8000/data`
 - Legacy Studio (unchanged): `http://127.0.0.1:8000/legacy/`
 - M8 audit gallery: `http://127.0.0.1:8000/studio-exports/m8/M8_2026-12-15_audit/gallery.html`
+- M9.6 Video Template Library gallery: `http://127.0.0.1:8000/studio-exports/m9/templates/M9_2026-12-21_library_v1/gallery.html`
 - M7 gallery: `http://127.0.0.1:8000/studio-exports/m7/M7_2026-12-14_gallery/gallery.html`
 - M6 gallery: `http://127.0.0.1:8000/studio-exports/m6/M6_2026-12-14_gallery/gallery.html`
 
@@ -56,7 +60,7 @@ The validated snapshot, historical cache, game-log cache and exports live under 
 
 1. Open Data Manager and click **Sync data** (or run `.\.venv\Scripts\python.exe studio\manage.py sync_data --json`) to fetch the active-season snapshot.
 2. Run `.\.venv\Scripts\python.exe studio\manage.py sync_history` for the ten completed seasons used by historical ideas (bounded, cached under `data/history/raw/`).
-3. Run `.\.venv\Scripts\python.exe studio\manage.py sync_game_logs` for exact completed-game player logs and active-season player analytics (bounded, cached under `data/history/game_logs/`; first run 161 requests max, repeat runs 0 requests).
+3. Run `.\.venv\Scripts\python.exe studio\manage.py sync_game_logs` for exact completed-game player logs and active-season player analytics (bounded, cached under `data/history/game_logs/`; first run 161 requests max, repeat runs 0 requests). Offline import from existing caches without any network is available via `sync_game_logs --cached-only` and `sync_history --cached-only`; 10 of 170 current completed games have no cached logs and remain explicitly listed/blocked for #55 rather than inferred. Offline import from existing caches without any network is available via `sync_game_logs --cached-only` and `sync_history --cached-only`; 10 of 170 current completed games have no cached logs and remain explicitly listed/blocked for #55 rather than inferred. Offline import from existing caches without any network is available via `sync_game_logs --cached-only` and `sync_history --cached-only`; 10 of 170 current completed games have no cached logs and remain explicitly listed/blocked for #55 rather than inferred. Offline import from existing caches without any network is available via `sync_game_logs --cached-only` and `sync_history --cached-only`; 10 of 170 current completed games have no cached logs and remain explicitly listed/blocked for #55 rather than inferred.
 4. Refresh the canonical registry when needed: `.\.venv\Scripts\python.exe studio\manage.py sync_idea_registry`.
 
 If historical or game-log caches are absent, affected ideas return honest missing-ingestion blocks rather than estimates.
