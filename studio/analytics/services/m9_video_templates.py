@@ -837,25 +837,44 @@ def _build_raw_scenes(tid: str, row: dict, idea_id: int, bundle: dict, evidence:
 
     if tid == "T08":
         fc = fixture_ctx or _week_fixture_context(bundle)
-        wanted = []
+        explicit_ids = extra.get("fixture_ids")
+        wanted: list[int] = []
+        explicit_mode = bool(explicit_ids)
+        if explicit_ids not in (None, ""):
+            if not isinstance(explicit_ids, (list, tuple)):
+                raise TemplateError("fixture_ids must be a list of confirmed upcoming fixture ids.", code="invalid_fixture", status=422)
+            if len(explicit_ids) > 3:
+                raise TemplateError("Three Games to Watch accepts at most three confirmed upcoming fixtures.", code="too_many_fixtures", status=422)
+            for value in explicit_ids:
+                fid = int(_fixture_by_id(bundle, value)["id"])
+                if fid not in wanted:
+                    wanted.append(fid)
         if extra.get("fixture_id") not in (None, ""):
-            wanted.append(int(extra["fixture_id"]))
-        for top in fc["fixtures"]:
-            fid = int(top["id"])
+            fid = int(_fixture_by_id(bundle, extra["fixture_id"])["id"])
             if fid not in wanted:
                 wanted.append(fid)
-            if len(wanted) >= 3:
-                break
+        if not explicit_mode:
+            for top in fc["fixtures"]:
+                fid = int(top["id"])
+                if fid not in wanted:
+                    wanted.append(fid)
+                if len(wanted) >= 3:
+                    break
+        if not wanted:
+            raise TemplateError("Three Games to Watch needs at least one confirmed upcoming fixture.", code="insufficient_fixture_data", status=422)
+        if not explicit_mode and len(wanted) < 3:
+            raise TemplateError("Three Games to Watch needs at least three confirmed upcoming fixtures.", code="insufficient_fixture_data", status=422)
         chosen = []
         for fid in wanted[:3]:
-            fixture = fc["verified"].get(fid) or _fixture_by_id(bundle, fid)
+            fixture = _fixture_by_id(bundle, fid) if explicit_mode or fid == extra.get("fixture_id") else (fc["verified"].get(fid) or _fixture_by_id(bundle, fid))
             if fixture.get("status") != "confirmed upcoming":
                 raise TemplateError(f"Fixture #{fid} is not confirmed upcoming.", code="unconfirmed_fixture")
             chosen.append(fixture)
-        if len(chosen) < 3:
-            raise TemplateError("Three Games to Watch needs at least three confirmed upcoming fixtures.", code="insufficient_fixture_data")
+        fixture_count = len(chosen)
+        show_title = {1: "One Game to Watch", 2: "Two Games to Watch", 3: "Three Games to Watch"}[fixture_count]
+        fixture_noun = "matchup" if fixture_count == 1 else "matchups"
         week_txt = f"{fc.get('week_start')} to {fc.get('week_end')}" if fc.get("week_start") and fc.get("week_end") else "next Athens week"
-        syn_ev = {"series": "sunday", "template_name": title, "headline": "Three Games to Watch This Week", "subtitle": f"Three confirmed upcoming matchups · {week_txt} · Time TBC unless confirmed", "findings": [], "sample_text": f"3 confirmed fixtures · {week_txt}", "units": "points per possession · pace · positional scoring", "source": bundle.get("source") or {}}
+        syn_ev = {"series": "sunday", "template_name": show_title, "headline": f"{show_title} This Week", "subtitle": f"{fixture_count} confirmed upcoming {fixture_noun} — {week_txt} — Time TBC unless confirmed", "findings": [], "sample_text": f"{fixture_count} confirmed fixture{'s' if fixture_count != 1 else ''} — {week_txt}", "units": "points per possession — pace — positional scoring", "source": bundle.get("source") or {}}
         raw.append(_hook_scene(tid, "sunday", syn_ev, bundle, headline=syn_ev["headline"], subhead=syn_ev["subtitle"], min_seconds=3.8, weight=0.9))
         for gi, fixture in enumerate(chosen, start=1):
             for m3key, part_label, slot in (("team_matchup", "Matchup", "matchup"), ("positional_matchup", "Positions", "positions")):
@@ -871,10 +890,12 @@ def _build_raw_scenes(tid: str, row: dict, idea_id: int, bundle: dict, evidence:
                     raise TemplateError(f"Fixture #{fixture['id']} {m3key} evidence unavailable: {ev.get('unavailable_message') or ev.get('status')}", code="blocked_evidence")
                 body = ev.get("body_data") or {}
                 part = m9_convert._m3_stage(m3key, body, ev, bundle)
-                raw.append(_data_scene(tid, "sunday", ev, bundle, part["stage"], f"Game {gi} · {part_label}", f"{tid.lower()}-g{gi}-{slot}", title=ev.get("headline") or f"Game {gi} {part_label}", subhead=_fit_subhead(ev), kicker_suffix=f"GAME {gi}/3", min_seconds=part.get("min_seconds", 5.8), weight=1.05))
-        close_ev = dict(syn_ev); close_ev["findings"] = [f"{len(chosen)} confirmed upcoming games in the next Athens week; all values use the frozen validated snapshot."]
+                raw.append(_data_scene(tid, "sunday", ev, bundle, part["stage"], f"Game {gi} — {part_label}", f"{tid.lower()}-g{gi}-{slot}", title=ev.get("headline") or f"Game {gi} {part_label}", subhead=_fit_subhead(ev), kicker_suffix=f"GAME {gi}/{fixture_count}", min_seconds=part.get("min_seconds", 5.8), weight=1.05))
+        close_ev = dict(syn_ev); close_ev["findings"] = [f"{fixture_count} confirmed upcoming game{'s' if fixture_count != 1 else ''} in the next Athens week; all values use the frozen validated snapshot."]
         raw.append(_close_scene(tid, "sunday", close_ev, bundle, takeaway=close_ev["findings"][0], key=f"{tid.lower()}-close"))
-        return raw, "sunday", title, {**meta_note, "fixture_ids": [int(f["id"]) for f in chosen], "week_start": fc.get("week_start"), "week_end": fc.get("week_end")}
+        close_question = {1: "What decides the one confirmed game on your Sunday?", 2: "Which of the two games decides your Sunday?", 3: "Which of the three games decides your Sunday?"}[fixture_count]
+        raw[-1]["copy"]["question"] = close_question[:m9_convert.COPY_LIMITS["question"]]
+        return raw, "sunday", show_title, {**meta_note, "fixture_ids": [int(f["id"]) for f in chosen], "fixture_count": fixture_count, "week_start": fc.get("week_start"), "week_end": fc.get("week_end"), "bundle_title": show_title}
 
     if tid == "T17":
         stage, findings, syn_ev = _observed_ranking_race(bundle)
@@ -1107,7 +1128,7 @@ def compile_template(template_id: str, payload: dict | None = None, *, bundle: d
         if not evidence.get("available"):
             reason = evidence.get("unavailable_message") or evidence.get("status_note") or evidence.get("blocked_reason") or "Evidence is unavailable in the frozen bundle."
             raise TemplateError(f"Idea #{idea_id} ({row.get('title')}) is blocked for {tid}: {reason}", code="blocked_evidence", status=422, details={"idea_id": idea_id, "data_status": evidence.get("status"), "template_id": tid})
-    extra = {"fixture_id": payload.get("fixture_id"), "evidence_cache": evidence_cache}
+    extra = {"fixture_id": payload.get("fixture_id"), "fixture_ids": payload.get("fixture_ids"), "evidence_cache": evidence_cache}
     raw_scenes, series, title, context_meta = _build_raw_scenes(tid, row, idea_id, bundle, evidence, fixture_ctx, fixture, extra)
     if len(raw_scenes) > 12:
         raise TemplateError(f"Template {tid} produced {len(raw_scenes)} scenes; the editable composition limit is 12.", code="too_many_scenes")
@@ -1128,7 +1149,7 @@ def compile_template(template_id: str, payload: dict | None = None, *, bundle: d
         "episode": ("STAT DROP · " if series == "wednesday" else "MATCHUP WATCH · ") + season_label,
         "series": series, "duration_seconds": duration, "total_frames": meta["total_frames"], "style": style, "style_label": style_def["label"],
         "controls": {"idea_id": idea_id, "duration_seconds": duration, "style": style, "fixture_id": context_meta.get("fixture")},
-        "fixture_id": context_meta.get("fixture"), "fixture_ids": context_meta.get("fixture_ids"), "week_start": context_meta.get("week_start"), "week_end": context_meta.get("week_end"),
+        "fixture_id": context_meta.get("fixture"), "fixture_ids": context_meta.get("fixture_ids"), "fixture_count": context_meta.get("fixture_count"), "week_start": context_meta.get("week_start"), "week_end": context_meta.get("week_end"),
         "source_snapshot_id": snap_id, "current_snapshot_id": current_snap.id if current_snap else None, "source_snapshot_stale": snapshot_stale,
         "source_snapshot_meta": {"snapshot_id": snap_id, "data_date": snap_meta.get("data_date"), "season_label": season_label, "snapshot_created_at": snap_meta.get("snapshot_created_at"), "source": snap_meta.get("source")},
         "warnings": ([f"Source snapshot #{snap_id} is not the current snapshot #{current_snap.id}; the template composition is pinned to its creation snapshot and never refreshes silently."] if snapshot_stale else []),
@@ -1242,29 +1263,36 @@ def template_preview(payload: dict) -> dict:
     }
 
 
-def create_template_composition(payload: dict) -> tuple[VideoComposition, dict]:
+def create_template_composition(payload: dict, *, bundle: dict | None = None) -> tuple[VideoComposition, dict]:
     payload = payload if isinstance(payload, dict) else {}
     tid = str(payload.get("template_id") or payload.get("template") or "").upper()
     if not tid:
-        raise TemplateError("template_id is required (T01–T20).", code="invalid_template", status=400)
+        raise TemplateError("template_id is required (T01-T20).", code="invalid_template", status=400)
     spec = get_spec(tid)
     idea_id = _int_or_none(payload.get("idea_id"), "idea_id")
     fixture_id = _int_or_none(payload.get("fixture_id"), "fixture_id")
-    compiled = compile_template(tid, {"idea_id": idea_id, "fixture_id": fixture_id, "duration_seconds": payload.get("duration_seconds", payload.get("duration")), "style": payload.get("style", "editorial")}, render_doc=True)
-    bundle = m3.get_current_bundle()
-    snap = DataSnapshot.objects.filter(is_current=True).first()
+    fixture_ids = payload.get("fixture_ids") if isinstance(payload.get("fixture_ids"), (list, tuple)) else None
+    bundle = bundle or m3.get_current_bundle()
+    compile_payload = {"idea_id": idea_id, "fixture_id": fixture_id, "duration_seconds": payload.get("duration_seconds", payload.get("duration")), "style": payload.get("style", "editorial")}
+    if fixture_ids:
+        compile_payload["fixture_ids"] = list(fixture_ids)
+    compiled = compile_template(tid, compile_payload, bundle=bundle, render_doc=True)
+    snap_id = (bundle.get("snapshot") or {}).get("id")
+    snap = DataSnapshot.objects.filter(pk=snap_id).first() if snap_id else None
+    if snap is None:
+        snap = DataSnapshot.objects.filter(is_current=True).first()
     source_meta = compiled["source_meta"]
     dataset = {
         "schema": 1, "conversion": True, "template_library": True, "template": tid,
         "stage_data": compiled["stage_data"], "controls": source_meta.get("controls") or {},
         "idea_ids": source_meta.get("idea_ids") or [], "inspiration_idea_id": compiled["idea"]["id"],
-        "source": {k: source_meta.get(k) for k in ("source_snapshot_id", "source_snapshot_meta", "template_id", "template_title", "idea_title", "idea_chart_type", "duration_seconds", "style", "fixture_id", "fixture_ids")},
+        "source": {k: source_meta.get(k) for k in ("source_snapshot_id", "source_snapshot_meta", "template_id", "template_title", "idea_title", "idea_chart_type", "duration_seconds", "style", "fixture_id", "fixture_ids", "fixture_count")},
         "pinned_refresh_policy": source_meta.get("pinned_refresh_policy"),
     }
     name = _one_line(payload.get("name") or "")[:240]
     if not name:
         idea_title = _one_line(compiled["idea"].get("title") or "")[:80]
-        name = f"{tid} {spec['title']} — {idea_title}"[:240]
+        name = f"{tid} {compiled.get('template', {}).get('title') or spec['title']} — {idea_title}"[:240]
     warnings = list(source_meta.get("warnings") or [])
     with transaction.atomic():
         comp = VideoComposition.objects.create(

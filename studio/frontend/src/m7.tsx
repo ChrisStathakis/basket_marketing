@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { M98FormatChooser, M98JobPackage, M98ReelOptions, defaultReelSettings } from './m9_8'
 
 /* M7 Phase 13: on-demand Wednesday Stat Drop and Sunday Matchup Watch draft
    generation. Local only: validated snapshots, M4 evidence/ranking, M5.1
@@ -223,6 +224,8 @@ function M7JobPanel({ controller, title, onOpen }: { controller: ReturnType<type
       )}
       {status === 'completed' && job && (
         <div className="m7-job-result">
+          {job.package ? <M98JobPackage job={job} /> : (
+            <>
           <div className="m7-result-banner">
             <b>Draft ready for review</b>
             <span>Status: {job.project?.status_label || 'Draft'} · {job.project?.slide_count ?? 0} slide(s) · nothing published or scheduled.</span>
@@ -239,6 +242,8 @@ function M7JobPanel({ controller, title, onOpen }: { controller: ReturnType<type
             {job.editor_url && <M7Link href={`/exports?project_id=${job.project_id}`} className="button">Export Center history</M7Link>}
             {onOpen && <button className="button" onClick={() => onOpen(job)}>Details</button>}
           </div>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -307,7 +312,8 @@ export function M7WednesdayPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [format, setFormat] = useState<'carousel' | 'single'>('carousel')
+  const [format, setFormat] = useState<string>('carousel')
+  const [reelSettings, setReelSettings] = useState<Json>(defaultReelSettings())
   const controller = useM7Job()
 
   const load = useCallback(async (refresh = false) => {
@@ -334,14 +340,18 @@ export function M7WednesdayPage() {
   const candidates = payload?.candidates || []
   const selected = candidates.find((row: any) => row.id === selectedId) || candidates[0] || null
   const counts = payload?.counts || {}
+  useEffect(() => { setReelSettings((prev) => ({ ...prev, template_id: null, duration_seconds: null })) }, [selectedId])
+  useEffect(() => { setReelSettings((prev) => ({ ...prev, template_id: null, duration_seconds: null })) }, [format])
 
   const generate = async () => {
     if (!selected || !payload) return
     await controller.start('wednesday', {
+      format,
       idea_id: selected.id,
-      single: format === 'single',
+      single: format === 'post' || format === 'single',
       config: selected.config || {},
       target_date: payload.target_date,
+      reel: reelSettings,
     })
   }
 
@@ -462,22 +472,12 @@ export function M7WednesdayPage() {
                 <p className="muted small">Selected candidate: <b>#{selected.id} {selected.title}</b> · subject: {selected.subject?.name}. Only relevant supporting slides are generated from the selected idea.</p>
               </div>
             </div>
-            <div className="m7-format-row">
-              <label className={`m7-format-option ${format === 'carousel' ? 'selected' : ''}`}>
-                <input type="radio" name="m7-wed-format" checked={format === 'carousel'} onChange={() => setFormat('carousel')} />
-                <b>Coherent carousel</b>
-                <span>One clear basketball question, main evidence and relevant supporting slides. Quiz answers stay hidden until the separate reveal.</span>
-              </label>
-              <label className={`m7-format-option ${format === 'single' ? 'selected' : ''}`}>
-                <input type="radio" name="m7-wed-format" checked={format === 'single'} onChange={() => setFormat('single')} />
-                <b>Single image</b>
-                <span>One designed evidence graphic from the same selected candidate. Single quiz images remain question-only.</span>
-              </label>
-            </div>
+            <M98FormatChooser series="wednesday" value={format} onChange={setFormat} disabled={controller.running} />
+            {(format === 'reel' || format === 'all') && (
+              <M98ReelOptions series="wednesday" mode="single" ideaId={selected?.id} value={reelSettings} onChange={setReelSettings} disabled={controller.running} />
+            )}
             <div className="m7-row-actions">
-              <button className="button primary" onClick={generate} disabled={controller.running || !selected}>
-                {controller.running ? 'Generating…' : 'Generate editable Draft'}
-              </button>
+              <button className="button primary" onClick={generate} disabled={controller.running || !selected} data-testid="m98-wed-generate">{controller.running ? 'Generating...' : format === 'post' ? 'Generate editable Post' : format === 'reel' ? 'Generate editable Reel' : format === 'all' ? 'Generate All Formats package' : 'Generate editable Draft'}</button>
               {controller.job && !controller.running && (
                 <button className="button" onClick={() => { controller.reset(); load(false) }}>Start another generation</button>
               )}
@@ -602,6 +602,9 @@ export function M7SundayPage() {
   const [anglesBusy, setAnglesBusy] = useState(false)
   const [anglesError, setAnglesError] = useState('')
   const [angleChoices, setAngleChoices] = useState<Record<string, { primary_idea_id: number | null; complementary_idea_id: number | null }>>({})
+  const [format, setFormat] = useState<string>('carousel')
+  const [reelSettings, setReelSettings] = useState<Json>(defaultReelSettings())
+  const [singleGameId, setSingleGameId] = useState<number | null>(null)
   const controller = useM7Job()
 
   const load = useCallback(async (pub = publicationSunday, refresh = false) => {
@@ -635,6 +638,15 @@ export function M7SundayPage() {
   }, [fixtures])
   const selectedFixtures = selectedIds.map((id) => fixtureById[id]).filter(Boolean)
   const suggestions = workbench?.suggestions || []
+  useEffect(() => {
+    if (!angles) return
+    const ids = (angles.fixtures || []).map((item: any) => item.fixture.id)
+    setSingleGameId((cur) => (cur && ids.includes(cur) ? cur : (ids[0] ?? null)))
+  }, [angles])
+  useEffect(() => { setReelSettings((prev) => ({ ...prev, template_id: null, duration_seconds: null })) }, [singleGameId, angleChoices])
+  useEffect(() => { setReelSettings((prev) => ({ ...prev, template_id: null, duration_seconds: null })) }, [format])
+  const singleAngleItem = (angles?.fixtures || []).find((item: any) => item.fixture.id === singleGameId) || (angles?.fixtures || [])[0] || null
+  const singlePrimaryId = singleGameId && singleAngleItem ? (angleChoices[String(singleGameId)]?.primary_idea_id ?? singleAngleItem.recommended_primary?.id ?? null) : null
 
   const toggleFixture = (id: number) => {
     setSelectionNotice('')
@@ -702,6 +714,9 @@ export function M7SundayPage() {
       publication_sunday: angles.publication_sunday,
       fixtures: payloadFixtures,
       angles: angleChoices,
+      format,
+      single_game_id: singleGameId,
+      reel: reelSettings,
     })
   }
 
@@ -935,10 +950,27 @@ export function M7SundayPage() {
                     <p className="muted small">Fixtures remain in your confirmed order. Each selected game keeps its actual teams, date and round; the closing slide carries the discussion question. Quiz angles keep answers hidden until a separate reveal.</p>
                   </div>
                 </div>
+                <M98FormatChooser series="sunday" value={format} onChange={setFormat} disabled={controller.running} />
+                {(format === 'single_reel' || format === 'all') && (
+                  <label className="m6-plan-field m98-single-game-select">
+                    <span>{format === 'all' && selectedFixtures.length > 1 ? 'Single matchup fixture (used for the connected Post)' : 'Single Matchup Reel fixture'}</span>
+                    <select value={singleGameId ?? ''} onChange={(event) => setSingleGameId(Number(event.target.value))} data-testid="m98-single-game-select">
+                      {selectedFixtures.map((fx: any) => <option key={fx.id} value={fx.id}>{fx.home.short} vs {fx.away.short} — {fx.date_label} — Round {fx.round}</option>)}
+                    </select>
+                  </label>
+                )}
+                {format === 'three_games' && selectedFixtures.length < 3 && (
+                  <div className="warning">{selectedFixtures.length === 1 ? 'Only 1 confirmed fixture is selected — the Reel title and kickers will be labelled accurately as "One Game to Watch".' : 'Only 2 confirmed fixtures are selected — the Reel title and kickers will be labelled accurately as "Two Games to Watch".'}</div>
+                )}
+                {format !== 'carousel' && (
+                  format === 'three_games' || (format === 'all' && selectedFixtures.length >= 2) ? (
+                    <M98ReelOptions series="sunday" mode="three" fixtureIds={selectedFixtures.map((fx: any) => fx.id)} value={reelSettings} onChange={setReelSettings} disabled={controller.running} />
+                  ) : (
+                    <M98ReelOptions series="sunday" mode="single" ideaId={singlePrimaryId} fixtureId={singleGameId} value={reelSettings} onChange={setReelSettings} disabled={controller.running} />
+                  )
+                )}
                 <div className="m7-row-actions">
-                  <button className="button primary" onClick={generate} disabled={controller.running}>
-                    {controller.running ? 'Generating…' : 'Generate editable Draft'}
-                  </button>
+                  <button className="button primary" onClick={generate} disabled={controller.running} data-testid="m98-sun-generate">{controller.running ? 'Generating...' : format === 'single_reel' ? 'Generate Single Matchup Reel' : format === 'three_games' ? 'Generate Three Games to Watch' : format === 'all' ? 'Generate All Formats package' : 'Generate editable Carousel'}</button>
                   {controller.job && !controller.running && (
                     <button className="button" onClick={() => { controller.reset(); load(workbench.publication_sunday, false) }}>Start another preview</button>
                   )}

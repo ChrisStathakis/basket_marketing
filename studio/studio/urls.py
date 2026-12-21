@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_audio_api, m9_convert_api, m9_studio_api, m9_template_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_8_api, m9_audio_api, m9_convert_api, m9_studio_api, m9_template_api
 from studio import views
 
 urlpatterns = [
@@ -90,6 +90,14 @@ urlpatterns = [
     path("studio-api/v1/m7/jobs/<int:job_id>/run/", m7_api.job_run),
     path("studio-api/v1/m7/jobs/<int:job_id>/cancel/", m7_api.job_cancel),
     path("studio-api/v1/m7/jobs/<int:job_id>/retry/", m7_api.job_retry),
+    # M9.8 automatic Reels generation (connected packages; local only)
+    path("studio-api/v1/m9/generate/formats/", m9_8_api.formats_view),
+    path("studio-api/v1/m9/generate/reel-preview/", m9_8_api.reel_preview_view),
+    path("studio-api/v1/m9/generate/packages/", m9_8_api.packages_view),
+    path("studio-api/v1/m9/generate/packages/<int:package_id>/", m9_8_api.package_detail_view),
+    path("studio-api/v1/m9/generate/packages/<int:package_id>/manifest/", m9_8_api.package_manifest_view),
+    path("studio-api/v1/m9/generate/packages/<int:package_id>/download/", m9_8_api.package_download_view),
+    path("studio-api/v1/m9/generate/packages/<int:package_id>/regenerate/", m9_8_api.package_regenerate_view),
     # M9.4 Video Studio (local editable compositions, revisions, refresh and bounded MP4 export)
     path("studio-api/v1/m9/templates/", m9_template_api.library_view),
     path("studio-api/v1/m9/templates/preview/", m9_template_api.template_preview_view),

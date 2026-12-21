@@ -487,14 +487,26 @@ def takeaway_slide(bundle: dict, subject: dict | None, spec: dict, *, design: di
             design=design,
             locked=False,
         )
+    if spec.get("temporal_scope") == "historical":
+        return mp.text_slide(
+            "takeaway",
+            headline="What Does the Trend Mean for the Next Game?",
+            subtitle="A completed-season view, one matchup question.",
+            kicker="THE QUESTION",
+            issue="TAKEAWAY",
+            bullets=["The historical trend is set; the next question is how a team turns it into a matchup edge."],
+            sample=f"{season} \u00b7 completed seasons only",
+            design=design,
+            locked=False,
+        )
     return mp.text_slide(
         "takeaway",
         headline="What Does the Trend Mean for the Next Game?",
-        subtitle="A completed-season view, one matchup question.",
+        subtitle="A current-season snapshot, one matchup question.",
         kicker="THE QUESTION",
         issue="TAKEAWAY",
-        bullets=["The historical trend is set; the next question is how a team turns it into a matchup edge."],
-        sample=f"{season} \u00b7 completed seasons only",
+        bullets=["The current-season numbers are set; the next question is how they shape the next matchup."],
+        sample=f"{season} \u00b7 current season",
         design=design,
         locked=False,
     )
@@ -1060,14 +1072,24 @@ def wednesday_slides(
         ]
     else:
         seasons = (bundle.get("history") or {}).get("seasons") or []
-        cover_subtitle = evidence.get("subtitle") or "A completed-season view of the league profile."
-        if seasons:
+        if main_spec.get("temporal_scope") == "historical":
+            cover_subtitle = evidence.get("subtitle") or "A completed-season view of the league profile."
+            if seasons:
+                cover_items = [{
+                    "mark": "WINDOW",
+                    "title": f"{len(seasons)} completed seasons",
+                    "detail": f"{seasons[0].get('season_label')} to {seasons[-1].get('season_label')}",
+                }]
+            sample = f"{season} \u00b7 completed seasons only"
+        else:
+            cover_subtitle = evidence.get("subtitle") or "A current-season view of the league profile."
+            sample_text = str(evidence.get("sample_text") or "").strip()
             cover_items = [{
-                "mark": "WINDOW",
-                "title": f"{len(seasons)} completed seasons",
-                "detail": f"{seasons[0].get('season_label')} to {seasons[-1].get('season_label')}",
+                "mark": "SEASON",
+                "title": f"{season} season" if season else "Current season",
+                "detail": sample_text or (f"{season} \u00b7 current season" if season else "Current-season profile"),
             }]
-        sample = f"{season} \u00b7 completed seasons only"
+            sample = f"{season} \u00b7 current season" if season else "Current season"
     cover = cover_for_series(
         "wednesday",
         bundle,

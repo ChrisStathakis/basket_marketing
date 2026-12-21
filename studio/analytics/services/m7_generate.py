@@ -948,7 +948,7 @@ def _record_create_activity(project: Project, idea_id: int, snapshot_id) -> None
         pass
 
 
-def _validate_wednesday_selection(bundle: dict, request: dict, target: date, today: date) -> dict:
+def _validate_wednesday_selection(bundle: dict, request: dict, target: date, today: date, *, allow_repeat: bool = False) -> dict:
     try:
         idea_id = int(request.get("idea_id") or 0)
     except (TypeError, ValueError) as exc:
@@ -967,20 +967,6 @@ def _validate_wednesday_selection(bundle: dict, request: dict, target: date, tod
     if not evidence.get("available"):
         reason = evidence.get("unavailable_message") or "Insufficient evidence for this snapshot."
         raise M7Error(f"Idea is unavailable for the selected snapshot: {reason}", status=422, code="unavailable_evidence")
-    # Discovery activity repeat suppression (dismiss/create/saved) mirrors the candidate ranking.
-    db_idea = ContentIdea.objects.filter(permanent_id=idea_id).first()
-    if db_idea:
-        cutoff = timezone.now() - timedelta(days=14)
-        activities = list(IdeaActivity.objects.filter(idea_id=db_idea.id, created_at__gte=cutoff))
-        _novelty_value, novelty_note, activity_suppression = m4_discovery._novelty({"id": idea_id}, activities)
-        if not activity_suppression and any(row.kind in ("favorite", "saved_candidate") for row in activities):
-            activity_suppression = "saved"
-        if activity_suppression:
-            raise M7Error(
-                f"Selected idea is suppressed by recent discovery history ({activity_suppression}): {novelty_note}. Refresh candidates and choose another.",
-                status=422, code="repeat_suppressed",
-            )
-    # Repeat suppression check against calendar / discovery history.
     row = {
         "id": idea_id, "title": spec.get("title"), "headline": evidence.get("headline"),
         "subtitle": evidence.get("subtitle"), "findings": evidence.get("findings") or [],
@@ -989,21 +975,44 @@ def _validate_wednesday_selection(bundle: dict, request: dict, target: date, tod
         "selected_fixture": (evidence.get("resolved") or {}).get("selected_fixture"),
     }
     subject = _idea_subject(row, bundle)
-    suppression = _project_repeat_suppression(target, today, bundle)
-    idea_hits = suppression["ideas"].get(idea_id) or []
-    subject_hits = suppression["subjects"].get(subject["key"]) or []
-    if idea_hits:
-        hit = idea_hits[0]
-        raise M7Error(
-            f"Selected idea is suppressed as a recent repeat: project #{hit['project_id']} ({hit['project_name']}) has it {hit['reason']}. Refresh candidates and choose another.",
-            status=422, code="repeat_suppressed", suppressed_project=hit,
-        )
-    if subject_hits:
-        hit = subject_hits[0]
-        raise M7Error(
-            f"Selected subject {subject['name']} is suppressed as a recent repeat in project #{hit['project_id']} ({hit['project_name']}, {hit['reason']}). Refresh candidates and choose another.",
-            status=422, code="repeat_suppressed", suppressed_project=hit,
-        )
+    if not allow_repeat:
+        # Discovery activity repeat suppression (dismiss/create/saved) mirrors the candidate ranking.
+        db_idea = ContentIdea.objects.filter(permanent_id=idea_id).first()
+        if db_idea:
+            cutoff = timezone.now() - timedelta(days=14)
+            activities = list(IdeaActivity.objects.filter(idea_id=db_idea.id, created_at__gte=cutoff))
+            _novelty_value, novelty_note, activity_suppression = m4_discovery._novelty({"id": idea_id}, activities)
+            if not activity_suppression and any(row.kind in ("favorite", "saved_candidate") for row in activities):
+                activity_suppression = "saved"
+            if activity_suppression:
+                raise M7Error(
+                    f"Selected idea is suppressed by recent discovery history ({activity_suppression}): {novelty_note}. Refresh candidates and choose another.",
+                    status=422, code="repeat_suppressed",
+                )
+        # Repeat suppression check against calendar / discovery history.
+        row = {
+            "id": idea_id, "title": spec.get("title"), "headline": evidence.get("headline"),
+            "subtitle": evidence.get("subtitle"), "findings": evidence.get("findings") or [],
+            "status": evidence.get("status") or spec.get("data_status"), "available": True,
+            "config": config, "entity_type": spec.get("entity_type"), "metric": spec.get("metric"),
+            "selected_fixture": (evidence.get("resolved") or {}).get("selected_fixture"),
+        }
+        subject = _idea_subject(row, bundle)
+        suppression = _project_repeat_suppression(target, today, bundle)
+        idea_hits = suppression["ideas"].get(idea_id) or []
+        subject_hits = suppression["subjects"].get(subject["key"]) or []
+        if idea_hits:
+            hit = idea_hits[0]
+            raise M7Error(
+                f"Selected idea is suppressed as a recent repeat: project #{hit['project_id']} ({hit['project_name']}) has it {hit['reason']}. Refresh candidates and choose another.",
+                status=422, code="repeat_suppressed", suppressed_project=hit,
+            )
+        if subject_hits:
+            hit = subject_hits[0]
+            raise M7Error(
+                f"Selected subject {subject['name']} is suppressed as a recent repeat in project #{hit['project_id']} ({hit['project_name']}, {hit['reason']}). Refresh candidates and choose another.",
+                status=422, code="repeat_suppressed", suppressed_project=hit,
+            )
     return {
         "spec": spec, "idea_id": idea_id, "config": config, "evidence": evidence,
         "subject": subject, "partial_warning": _partial_warning(spec, row),
@@ -1962,7 +1971,7 @@ def preview_concept_meta(bundle: dict, idea_id: int, fixture: dict, week_start: 
     return meta
 
 
-def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: date | None = None) -> tuple[Project, dict]:
+def _prepare_sunday_plan(bundle: dict, job: GenerationJob, request: dict, today: date | None = None) -> dict:
     current = _today(today)
     publication_sunday = request.get("publication_sunday")
     raw_fixtures = request.get("fixtures")
@@ -2033,6 +2042,27 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
                 )
             angle_choices[str(fixture_id)] = rec
     _checkpoint(job.id, 64, "Building fixture-ordered basketball stories")
+    return {
+        "current": current,
+        "resolved": resolved,
+        "validation": validation,
+        "fixtures": fixtures,
+        "week_start": week_start,
+        "evaluated": evaluated,
+        "angle_choices": angle_choices,
+        "recommended_map": recommended_map,
+    }
+
+
+def _create_sunday_project(bundle: dict, plan: dict, request: dict, *, checkpoint=None) -> tuple[Project, dict, dict]:
+    checkpoint = checkpoint or (lambda progress, stage: None)
+    current = plan.get("current") or _today()
+    resolved = plan["resolved"]
+    validation = plan["validation"]
+    fixtures = plan["fixtures"]
+    week_start = plan["week_start"]
+    evaluated = plan["evaluated"]
+    angle_choices = plan["angle_choices"]
     design = m5_render.normalize_design({}, SUNDAY_SERIES)
     project = None
     try:
@@ -2042,7 +2072,7 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
         evidence = first_chart.get("evidence") if first_chart else {}
         headline = (cover or {}).get("headline") or (evidence or {}).get("headline") or "Sunday Matchup Watch"
         subtitle = (cover or {}).get("subtitle") or ""
-        name = request.get("name") if isinstance(request.get("name"), str) and request.get("name").strip() else None
+        name = plan.get("name_override") or (request.get("name") if isinstance(request.get("name"), str) and request.get("name").strip() else None)
         if not name:
             names = [f"{f.get('home_short')} vs {f.get('away_short')}" for f in fixtures]
             name = f"Sunday Matchup Watch · {' & '.join(names)}"[:200]
@@ -2077,10 +2107,10 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
             captions={},
             status="draft",
         )
-        _checkpoint(job.id, 78, "Generating deterministic M6 captions, hashtags and alt text")
+        checkpoint(78, "Generating deterministic M6 captions, hashtags and alt text")
         m6_copy.generate_copy_for_project(project, overwrite_manual=True)
         project.refresh_from_db()
-        _checkpoint(job.id, 88, "Validating claims, source, order, quiz separation and freshness")
+        checkpoint(88, "Validating claims, source, order, quiz separation and freshness")
         validation_report = validate_generated_project(
             project, bundle, series=SUNDAY_SERIES,
             expected_fixtures=[item["brief"] for item in validation["selected"]],
@@ -2095,7 +2125,7 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
             + ["Tip times are shown as Time TBC where the source has no time."]
         ))
         m5_projects.create_revision(project, "save", note="Generated editable Sunday Preview Draft")
-        _checkpoint(job.id, 95, "Finalizing editable Draft")
+        checkpoint(95, "Finalizing editable Draft")
         result = {
             "series": SUNDAY_SERIES,
             "publication_sunday": resolved["publication_sunday"].isoformat(),
@@ -2119,7 +2149,7 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
             "project_id": project.id,
             "editor_url": f"/projects/{project.id}",
         }
-        return project, result
+        return project, validation_report, result
     except Exception:
         if project is not None and project.pk:
             try:
@@ -2127,6 +2157,15 @@ def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: d
             except Exception:  # noqa: BLE001
                 pass
         raise
+
+
+
+
+def build_sunday_draft(bundle: dict, job: GenerationJob, request: dict, today: date | None = None) -> tuple[Project, dict]:
+    current = _today(today)
+    plan = _prepare_sunday_plan(bundle, job, request, current)
+    project, validation_report, result = _create_sunday_project(bundle, plan, request, checkpoint=lambda progress, stage: _checkpoint(job.id, progress, stage))
+    return project, result
 
 
 # ---------------------------------------------------------------------------
@@ -2149,6 +2188,18 @@ def serialize_job(job: GenerationJob) -> dict:
             "snapshot_id": project.snapshot_id,
             "editor_url": f"/projects/{project.id}",
         }
+    package_payload = None
+    try:
+        pkg = job.m98_package if job.pk else None
+    except Exception:  # noqa: BLE001
+        pkg = None
+    if pkg is not None:
+        try:
+            from analytics.services import m9_8_generate as _m98
+            package_payload = _m98.serialize_package(pkg, light=True)
+        except Exception:  # noqa: BLE001
+            package_payload = None
+    editor_url = f"/projects/{job.project_id}" if job.project_id else ((job.result or {}).get("editor_url") or (f"/packages?package={package_payload['id']}" if package_payload else ""))
     return {
         "id": job.id,
         "idempotency_key": job.idempotency_key,
@@ -2161,7 +2212,9 @@ def serialize_job(job: GenerationJob) -> dict:
         "result": job.result or {},
         "project_id": job.project_id,
         "project": project_payload,
-        "editor_url": f"/projects/{job.project_id}" if job.project_id else "",
+        "package_id": package_payload["id"] if package_payload else None,
+        "package": package_payload,
+        "editor_url": editor_url,
         "error": job.error or "",
         "cancel_requested": bool(job.cancel_requested),
         "created_at": job.created_at.isoformat() if job.created_at else None,
@@ -2267,7 +2320,10 @@ def run_job(job_id: int) -> GenerationJob:
         extra = {
             "data_status": data_status(bundle, mode, [w for w in load_warnings if w]),
         }
-        if job.series == WEDNESDAY_SERIES:
+        from analytics.services import m9_8_generate
+        if m9_8_generate.is_package_request(payload_request):
+            created_project, result = m9_8_generate.build_package(bundle, job, payload_request)
+        elif job.series == WEDNESDAY_SERIES:
             created_project, result = build_wednesday_draft(bundle, job, payload_request)
         elif job.series == SUNDAY_SERIES:
             created_project, result = build_sunday_draft(bundle, job, payload_request)
@@ -2278,6 +2334,11 @@ def run_job(job_id: int) -> GenerationJob:
         if fresh.cancel_requested:
             if created_project is not None:
                 created_project.delete()
+            try:
+                from analytics.services import m9_8_generate as _m98
+                _m98.cleanup_result(result)
+            except Exception:  # noqa: BLE001
+                pass
             raise M7Cancelled("Generation cancelled by user.")
         result = {**result, **extra}
         job = GenerationJob.objects.get(pk=job.id)

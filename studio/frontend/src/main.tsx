@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import { M7SundayPage, M7WednesdayPage } from './m7'
+import { M98PackagesPage } from './m9_8'
 import { M9VideoDashboardPage, M9VideoEditorPage } from './video'
 import { M9VideoTemplatesPage } from './video_templates'
 import { M9AudioLibraryPage } from './audio_library'
@@ -422,6 +423,7 @@ const NAV = [
   ['/create', 'Create Content'],
   ['/generate/wednesday', 'Generate Wednesday'],
   ['/generate/sunday', 'Generate Sunday'],
+  ['/packages', 'Reel Packages'],
   ['/video', 'Video Studio'],
   ['/video/templates', 'Video Templates'],
   ['/video/audio', 'Audio Library'],
@@ -1375,16 +1377,17 @@ function CreatePage() {
           <article className="m7-create-card wednesday">
             <span className="m5-chip wednesday">Wednesday</span>
             <h3>Generate Wednesday Content</h3>
-            <p>Evaluate all 60 Wednesday ideas, suppress recent repeats, preview up to five distinct candidates and generate an editable Draft as a coherent carousel or single image.</p>
+            <p>Evaluate all 60 Wednesday ideas, suppress recent repeats, preview up to five distinct candidates and choose a format before generating: Post, Carousel, editable vertical Reel or All Formats connected package (one pinned lineage, real MP4, captions, story and thumbnail).</p>
             <Link href="/generate/wednesday" className="button primary">Generate Wednesday Content</Link>
           </article>
           <article className="m7-create-card sunday">
             <span className="m5-chip sunday">Sunday</span>
             <h3>Generate Sunday Preview</h3>
-            <p>Select a publication Sunday and following Monday–Sunday window, verify fixtures, confirm ranked matchups, evaluate 30 concepts per game and choose angles for a Draft carousel.</p>
+            <p>Select a publication Sunday and following Monday–Sunday window, verify fixtures, confirm ranked matchups, evaluate 30 concepts per game and choose angles, then generate a Single Matchup Reel, Three Games to Watch, Carousel or All Formats connected package.</p>
             <Link href="/generate/sunday" className="button primary">Generate Sunday Preview</Link>
           </article>
         </div>
+        <div className="m7-row-actions" style={{ marginTop: 10 }}><a className="button" href="/packages" data-testid="open-reel-packages">Open saved M9.8 Reel Packages</a><span className="muted small">Local packages: Post, Carousel, editable Reel + real MP4, Story, captions, thumbnail and complete ZIP from one pinned snapshot lineage. Silent export by default; optional M9.7 local audio is opt-in.</span></div>
       </div>
       <div className="m3-status-grid">
         <Card label="Active season" value={options.data.season?.title || '—'} detail="Resolved from the active data layer" />
@@ -2739,6 +2742,7 @@ function App() {
       case '/matchups': return <M5MatchupCenterPage />
       case '/generate/wednesday': return <M7WednesdayPage />
       case '/generate/sunday': return <M7SundayPage />
+      case '/packages': return <M98PackagesPage />
       case '/projects': return <M6ProjectsPage />
       case '/exports': return <ExportsPage />
       case '/settings': return <SettingsPage />

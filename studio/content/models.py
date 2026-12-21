@@ -164,6 +164,46 @@ class GenerationJob(models.Model):
         return f"{self.id} {self.series} {self.status}"
 
 
+class GenerationPackage(models.Model):
+    """M9.8 connected multi-format generation package.
+
+    One package groups the connected outputs produced by an M7 generation job
+    for a single pinned snapshot lineage: post/carousel projects + M6 export
+    versions, editable M9.4 Reel composition + real MP4 render, story graphic,
+    captions and thumbnail. Nothing is published or scheduled.
+    """
+
+    STATUSES = [
+        ("building", "Building"),
+        ("completed", "Completed"),
+        ("failed", "Failed"),
+        ("cancelled", "Cancelled"),
+    ]
+    job = models.OneToOneField(GenerationJob, null=True, blank=True, on_delete=models.SET_NULL, related_name="m98_package")
+    name = models.CharField(max_length=240)
+    series = models.CharField(max_length=20, db_index=True)
+    format_key = models.CharField(max_length=40, default="all")
+    status = models.CharField(max_length=20, choices=STATUSES, default="building", db_index=True)
+    snapshot = models.ForeignKey("analytics.DataSnapshot", null=True, blank=True, on_delete=models.SET_NULL)
+    lineage = models.JSONField(default=dict, blank=True)
+    artifacts = models.JSONField(default=dict, blank=True)
+    captions = models.JSONField(default=dict, blank=True)
+    summary = models.JSONField(default=dict, blank=True)
+    source_request = models.JSONField(default=dict, blank=True)
+    warnings = models.JSONField(default=list, blank=True)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["series", "format_key", "created_at"])]
+
+    def __str__(self):
+        return f"{self.id} {self.series} {self.format_key} {self.status}"
+
+
 class VideoComposition(models.Model):
     """M9.4 editable video composition pinned to one validated snapshot.
 
