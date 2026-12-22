@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand
 
 from library.models import Asset, Team, TextDoc
 
-FFPROBE = shutil.which("ffprobe") or r"C:\Users\lirag\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.2-full_build\bin\ffprobe.exe"
+FFPROBE = shutil.which("ffprobe") or "ffprobe"
 
 R14_SHORT = {"panathinaikos": "Panathinaikos", "valencia": "Valencia", "olympiacos": "Olympiacos"}
 R14_NAME = {"panathinaikos": "Panathinaikos AKTOR Athens", "valencia": "Valencia Basket", "olympiacos": "Olympiacos Piraeus"}

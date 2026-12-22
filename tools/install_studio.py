@@ -20,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+from runtime_checks import DependencyError, check_ffmpeg
+
 ROOT = Path(__file__).resolve().parent.parent
 VENV_PY = ROOT / ".venv" / "Scripts" / "python.exe"
 VENV_PY_POSIX = ROOT / ".venv" / "bin" / "python"
@@ -152,6 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Python environment: {py}")
     version = run([str(py), "-c", "import sys; print(sys.version.split()[0] if sys.version_info >= (3, 11) else (_ for _ in ()).throw(SystemExit('Python 3.11+ required')))"], capture=True, timeout=30, label="Check Python").stdout.strip()
     print(f"Python version: {version}")
+    ffmpeg_info = check_ffmpeg()
+    print(
+        f"[dependencies] FFmpeg {ffmpeg_info['ffmpeg_version']} (libx264) at {ffmpeg_info['ffmpeg']} | "
+        f"ffprobe {ffmpeg_info['ffprobe_version']} at {ffmpeg_info['ffprobe']}"
+    )
 
     if not args.skip_pip:
         run([str(py), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--requirement", "requirements.txt"], timeout=1200, label="Install pinned Python dependencies (requirements.txt)")
@@ -187,9 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         "workspace": str(ROOT),
         "python": str(py),
         "python_version": version,
+        "ffmpeg": ffmpeg_info,
         "backup": str(backup) if backup else None,
         "frontend_assets": assets,
-        "next_step": "Run start_studio.bat (or start_studio.bat 8010 for another loopback port).",
+        "next_step": "Run start_studio.bat (it reuses the running Studio or chooses the next free loopback port if the preferred port is occupied).",
         "data_note": "For a fresh workspace, open Data Manager -> Sync data to fetch the public snapshot. Historical ideas require: python studio/manage.py sync_history. Exact player game logs require: python studio/manage.py sync_game_logs. Existing data, snapshots, projects and exports were not deleted.",
     }
     runtime_dir = ROOT / "data" / "runtime"
@@ -209,6 +217,9 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except InstallError as exc:
+        print(f"\n[ERROR] {exc}", file=sys.stderr)
+        sys.exit(1)
+    except DependencyError as exc:
         print(f"\n[ERROR] {exc}", file=sys.stderr)
         sys.exit(1)
     except KeyboardInterrupt:

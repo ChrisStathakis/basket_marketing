@@ -4,7 +4,7 @@ Catch & Stats Studio is a local, single-user editorial workspace for EU-based ba
 
 ## 1. Starting Studio
 
-Use `start_studio.bat` in the workspace root. It checks the environment and database, launches a loopback-only server and opens `http://127.0.0.1:8000/` (or the port you pass). If Studio is already running it opens the existing instance. See `docs/INSTALLATION.md` for setup and troubleshooting.
+Use `install_studio.bat` once (it checks Python, Node/npm, FFmpeg/ffprobe with libx264 and Playwright Chromium), then `start_studio.bat` in the workspace root. Startup checks dependencies and the database, launches a loopback-only server and opens `http://127.0.0.1:8000/` (or the preferred port you pass). If Studio is already running for this workspace it opens the existing instance; if the preferred port is occupied by another application it automatically uses the next free loopback port without touching that application. Stop safely with `stop_studio.bat`. See `docs/INSTALLATION.md` for setup, release-package update, port fallback, troubleshooting and `docs/BACKUP_RESTORE.md` for backup/recovery.
 
 The sidebar gives access to: Dashboard, Create Content, Generate Wednesday, Generate Sunday, Discover Insights, Ideas Library, Matchup Center, My Projects, Content Calendar, Asset Library, Export History, Data Manager, Settings and Legacy Studio.
 
@@ -77,4 +77,4 @@ From a project's Exports tab or `/exports`:
 
 ## 10. Data backup and recovery
 
-Use `install_studio.bat` for safe automatic backup before migrations, or follow `docs/BACKUP_RESTORE.md` to copy/restore `studio\db.sqlite3`, `data\`, snapshots, history caches and exports. Never edit the database while Studio is running. Backups, exports and secrets are gitignored.
+Use `install_studio.bat` for safe automatic backup before migrations, `stop_studio.bat` for safe shutdown, or follow `docs/BACKUP_RESTORE.md` to copy/restore `studio\db.sqlite3`, `data\`, snapshots, history caches, audio and exports. Never edit the database while Studio is running. Backups, exports and secrets are gitignored. Release-package update/recovery steps are in `docs/INSTALLATION.md` and `docs/BACKUP_RESTORE.md`.

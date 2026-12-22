@@ -25,6 +25,7 @@ studio/static/studio/index.html
 
 # Archives and generated media
 archive/
+release/
 data/snapshots/
 data/history/
 data/backups/

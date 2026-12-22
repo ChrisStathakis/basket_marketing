@@ -1,16 +1,19 @@
 """One-click local startup helper called by start_studio.bat.
 
-Checks prerequisites and database readiness, reuses an already-running Studio
-on the target loopback port, reports actionable errors (missing dependencies,
-pending migrations, port conflicts), launches a detached loopback-only waitress
-server, waits for a bounded health check and opens the correct Studio URL in the
-default browser. Normal startup never reinstalls packages or changes data.
+Checks prerequisites (including FFmpeg/ffprobe with libx264), database
+readiness and loopback-only runtime settings, reuses an already-running Studio
+for this workspace, automatically falls back to the next free loopback port
+when the preferred port is occupied by another application (without touching
+that application), launches a detached loopback-only waitress server, waits
+for a bounded health check and opens the correct Studio URL in the default
+browser. Normal startup never reinstalls packages or changes data.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -20,17 +23,36 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from runtime_checks import DependencyError, check_ffmpeg
+
 ROOT = Path(__file__).resolve().parent.parent
 STUDIO_DIR = ROOT / "studio"
 RUNTIME_DIR = ROOT / "data" / "runtime"
 SERVICE = "catch-stats-studio"
+DEFAULT_MAX_PORT_TRIES = 25
 
 
 class StartError(RuntimeError):
     pass
 
 
+def _can_bind_loopback(port: int) -> bool:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
 def probe_health(port: int, timeout: float = 1.5) -> tuple[str, dict | None, str]:
+    # A successful exclusive loopback bind means nothing is listening on this
+    # port. This avoids relying on connect-refused timing (some Windows setups
+    # silently drop connects to closed loopback ports until timeout).
+    if _can_bind_loopback(port):
+        return "free", None, "port is free"
     url = f"http://127.0.0.1:{port}/health/"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -44,8 +66,12 @@ def probe_health(port: int, timeout: float = 1.5) -> tuple[str, dict | None, str
             return "occupied", payload if isinstance(payload, dict) else None, "port responds but is not Catch & Stats Studio"
     except urllib.error.HTTPError as exc:
         return "occupied", None, f"HTTP {exc.code}"
-    except (urllib.error.URLError, TimeoutError, ConnectionError, socket.timeout) as exc:
-        return "free", None, str(exc)
+    except urllib.error.URLError as exc:
+        return "occupied", None, f"non-Studio listener or connection error: {exc.reason}"
+    except (TimeoutError, socket.timeout):
+        return "occupied", None, "port is in use by a listener that did not answer HTTP"
+    except (ConnectionError, OSError) as exc:
+        return "occupied", None, f"connection error: {exc}"
 
 
 def port_accepts_connections(port: int, timeout: float = 0.5) -> bool:
@@ -56,7 +82,12 @@ def port_accepts_connections(port: int, timeout: float = 0.5) -> bool:
         return False
 
 
-def check_prerequisites() -> None:
+def port_is_available(port: int) -> bool:
+    """Return True only when nothing is bound to this loopback port."""
+    return _can_bind_loopback(port)
+
+
+def check_prerequisites() -> dict:
     missing = []
     if not (ROOT / "studio" / "manage.py").exists():
         missing.append("studio/manage.py")
@@ -82,6 +113,11 @@ def check_prerequisites() -> None:
             f"Python dependencies are missing or broken in the isolated environment ({exc}). "
             "Run install_studio.bat to restore pinned dependencies."
         ) from exc
+    try:
+        ffmpeg_info = check_ffmpeg()
+    except DependencyError as exc:
+        raise StartError(str(exc)) from exc
+    return ffmpeg_info
 
 
 def check_database_and_migrations() -> None:
@@ -135,12 +171,14 @@ def open_browser(url: str, no_browser: bool) -> bool:
         return False
 
 
-def parse_port(argv: list[str] | None = None) -> tuple[int, bool, int, bool]:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Start Catch & Stats Studio locally on loopback.")
-    parser.add_argument("port", nargs="?", type=int, default=None, help="Loopback port (default 8000 or STUDIO_PORT).")
-    parser.add_argument("--port", dest="port_flag", type=int, default=None, help="Loopback port.")
+    parser.add_argument("port", nargs="?", type=int, default=None, help="Preferred loopback port (default 8000 or STUDIO_PORT).")
+    parser.add_argument("--port", dest="port_flag", type=int, default=None, help="Preferred loopback port.")
     parser.add_argument("--no-browser", action="store_true", help="Do not open the default browser.")
     parser.add_argument("--wait", type=int, default=35, help="Bounded health-check wait in seconds.")
+    parser.add_argument("--strict-port", action="store_true", help="Fail instead of falling back when the preferred port is occupied.")
+    parser.add_argument("--max-port-tries", type=int, default=DEFAULT_MAX_PORT_TRIES, help="How many consecutive loopback ports to try.")
     args = parser.parse_args(argv)
     raw = args.port_flag if args.port_flag is not None else (args.port if args.port is not None else os.environ.get("STUDIO_PORT", "8000"))
     try:
@@ -149,50 +187,220 @@ def parse_port(argv: list[str] | None = None) -> tuple[int, bool, int, bool]:
         raise StartError("Port must be an integer between 1 and 65535.") from exc
     if not (1 <= port <= 65535):
         raise StartError("Port must be between 1 and 65535.")
-    return port, args.no_browser, max(3, int(args.wait)), args.no_browser
+    args.preferred_port = port
+    args.wait = max(3, int(args.wait))
+    args.max_port_tries = max(1, min(int(args.max_port_tries), 200))
+    args.strict_port = bool(args.strict_port or os.environ.get("STUDIO_STRICT_PORT", "").strip() in ("1", "true", "yes"))
+    return args
+
+
+def _runtime_entries() -> list[dict]:
+    entries = []
+    if not RUNTIME_DIR.exists():
+        return entries
+    for path in sorted(RUNTIME_DIR.glob("studio_*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(data, dict):
+            continue
+        port = data.get("port")
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535:
+            entries.append({**data, "port": port})
+    return entries
+
+
+def _verified_live_studio(port: int, entry: dict | None = None) -> tuple[dict | None, str]:
+    """Return a ready Studio health payload only when it matches recorded PID metadata."""
+    state, payload, detail = probe_health(port)
+    if state != "studio":
+        return None, detail
+    if not payload or not payload.get("ok"):
+        return None, "Studio health check is not ok"
+    db = payload.get("database") or {}
+    if not db.get("ok") or db.get("pending_migrations"):
+        raise StartError(
+            f"A Catch & Stats Studio process is listening at http://127.0.0.1:{port}/ but is not ready "
+            f"(database ok={db.get('ok')}, pending migrations={db.get('pending_migrations')}). "
+            "Stop it (stop_studio.bat) or run install_studio.bat to repair the database, then retry."
+        )
+    if entry:
+        recorded = entry.get("server_pid") or entry.get("pid")
+        health_pid = payload.get("pid")
+        if recorded and health_pid and int(recorded) != int(health_pid):
+            return None, f"recorded PID {recorded} does not match health PID {health_pid}"
+    return payload, ""
+
+
+def find_running_studio(preferred_port: int) -> tuple[int, dict] | None:
+    # First check the preferred port (including an older runtime entry not yet updated).
+    state, payload, _ = probe_health(preferred_port)
+    if state == "studio":
+        if payload and payload.get("ok"):
+            db = payload.get("database") or {}
+            if db.get("ok") and not db.get("pending_migrations"):
+                return preferred_port, payload
+            raise StartError(
+                f"A Catch & Stats Studio process is listening at http://127.0.0.1:{preferred_port}/ but is not ready "
+                f"(database ok={db.get('ok')}, pending migrations={db.get('pending_migrations')}). "
+                "Stop it (stop_studio.bat) or run install_studio.bat to repair the database, then retry."
+            )
+    # Check recorded runtime entries (for example a Studio started on a fallback port).
+    for entry in _runtime_entries():
+        port = int(entry["port"])
+        try:
+            payload, _detail = _verified_live_studio(port, entry)
+        except StartError:
+            raise
+        if payload is not None:
+            return port, payload
+    return None
+
+
+def find_port_or_reuse(preferred_port: int, *, strict_port: bool, max_tries: int) -> tuple[int, str, dict | None, str]:
+    """Return (port, mode, payload, detail).
+
+    mode is ``reuse`` when a ready Studio was found, or ``start`` when a free
+    loopback port was found. Other applications are never signalled or stopped.
+    """
+    if strict_port:
+        state, payload, detail = probe_health(preferred_port)
+        occupied = state == "occupied" or not port_is_available(preferred_port)
+        if state == "studio":
+            if payload and payload.get("ok"):
+                db = payload.get("database") or {}
+                if db.get("ok") and not db.get("pending_migrations"):
+                    return preferred_port, "reuse", payload, ""
+            raise StartError(
+                f"A Catch & Stats Studio process is listening at http://127.0.0.1:{preferred_port}/ but is not ready "
+                f"(database ok={(payload or {}).get('database', {}).get('ok')}, pending migrations={(payload or {}).get('database', {}).get('pending_migrations')}). "
+                "Stop it (stop_studio.bat) or run install_studio.bat to repair the database, then retry."
+            )
+        if occupied:
+            raise StartError(
+                f"Port {preferred_port} is already in use by another application ({detail or 'listener detected'}). "
+                f"Close that application or run start_studio.bat with another loopback port, for example: start_studio.bat {preferred_port + 1}"
+            )
+    running = find_running_studio(preferred_port)
+    if running is not None:
+        return running[0], "reuse", running[1], ""
+    last_detail = ""
+    tried = 0
+    for offset in range(max_tries):
+        port = preferred_port + offset
+        if port > 65535:
+            break
+        tried += 1
+        state, payload, detail = probe_health(port)
+        if state == "studio":
+            if payload and payload.get("ok"):
+                db = payload.get("database") or {}
+                if db.get("ok") and not db.get("pending_migrations"):
+                    return port, "reuse", payload, ""
+            raise StartError(
+                f"A Catch & Stats Studio process is listening at http://127.0.0.1:{port}/ but is not ready "
+                f"(database ok={(payload or {}).get('database', {}).get('ok')}, pending migrations={(payload or {}).get('database', {}).get('pending_migrations')}). "
+                "Stop it (stop_studio.bat) or run install_studio.bat to repair the database, then retry."
+            )
+        occupied = state == "occupied" or not port_is_available(port)
+        if occupied:
+            last_detail = detail or "listener detected"
+            if offset == 0 and strict_port:
+                raise StartError(
+                    f"Port {port} is already in use by another application ({last_detail}). "
+                    f"Close that application or run start_studio.bat with another loopback port, for example: start_studio.bat {port + 1}"
+                )
+            continue
+        return port, "start", None, last_detail if offset else ""
+    if tried == 0:
+        raise StartError("No valid loopback port was available to try. Pass a port between 1 and 65535.")
+    raise StartError(
+        f"Could not find a free loopback port in {preferred_port}-{preferred_port + tried - 1}; all {tried} ports are in use by other applications "
+        f"({last_detail or 'listeners detected'}). No other applications were touched. Close an application or pass a different port, e.g. start_studio.bat {preferred_port + tried}."
+    )
+
+
+def _write_runtime(path: Path, updates: dict) -> None:
+    existing = {}
+    if path.exists():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                existing = payload
+        except Exception:  # noqa: BLE001
+            existing = {}
+    existing.update(updates)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
-    port, no_browser, wait_seconds, _ = parse_port(argv)
-    url = f"http://127.0.0.1:{port}/"
+    args = parse_args(argv)
+    preferred_port = args.preferred_port
     print("=" * 72)
     print("Catch & Stats Studio - local start")
     print(f"Workspace: {ROOT}")
     print("=" * 72)
-    check_prerequisites()
+    ffmpeg_info = check_prerequisites()
+    print(
+        f"[dependencies] FFmpeg {ffmpeg_info['ffmpeg_version']} (libx264) | "
+        f"ffprobe {ffmpeg_info['ffprobe_version']} | Python {sys.version.split()[0]}"
+    )
     check_database_and_migrations()
 
-    # Already-running Studio on the target port: reuse it, do not start a duplicate.
-    state, payload, detail = probe_health(port)
-    if state == "studio":
-        ready = bool(payload.get("ready")) if payload else False
+    port, mode, payload, occupied_detail = find_port_or_reuse(
+        preferred_port, strict_port=args.strict_port, max_tries=args.max_port_tries,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    if mode == "reuse":
+        snap = (payload or {}).get("snapshot") or {}
         db = (payload or {}).get("database") or {}
-        if payload and payload.get("ok") and db.get("ok") and not db.get("pending_migrations"):
-            print(f"[already-running] Catch & Stats Studio is already running and ready at {url}")
-            print(f"[already-running] Snapshot: {(payload.get('snapshot') or {}).get('id') or 'none'} | database OK | migrations pending: {db.get('pending_migrations')}")
-            open_browser(url, no_browser)
-            return 0
-        raise StartError(
-            f"A Catch & Stats Studio process is listening at {url} but is not ready (database ok={db.get('ok')}, pending migrations={db.get('pending_migrations')}). "
-            "Stop it or run install_studio.bat to repair the database, then retry."
-        )
-    if state == "occupied" or port_accepts_connections(port):
-        raise StartError(
-            f"Port {port} is already in use by another application ({detail or 'listener detected'}). "
-            f"Close that application or run start_studio.bat with another loopback port, for example: start_studio.bat {port + 1}"
+        print(f"[already-running] Catch & Stats Studio is already running and ready at {url}")
+        print(f"[already-running] PID {(payload or {}).get('pid') or 'unknown'} | Snapshot: {snap.get('id') or 'none'} | database OK | migrations pending: {db.get('pending_migrations')}")
+        if port != preferred_port:
+            print(f"[port] Preferred port {preferred_port} was unavailable; reusing Studio on loopback port {port}.")
+        open_browser(url, args.no_browser)
+        return 0
+
+    if port != preferred_port:
+        print(
+            f"[port] Preferred port {preferred_port} is in use by another application "
+            f"({occupied_detail or 'listener detected'}). Using next free loopback port {port}; "
+            "the other application was not touched."
         )
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     log_path = RUNTIME_DIR / f"studio_{port}.log"
     info_path = RUNTIME_DIR / f"studio_{port}.json"
-    log_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    stop_token = secrets.token_urlsafe(24)
     command = [sys.executable, str(ROOT / "tools" / "serve_studio.py"), "--port", str(port), "--host", "127.0.0.1"]
+    started_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    initial_info = {
+        "port": port,
+        "preferred_port": preferred_port,
+        "fallback_from": preferred_port if port != preferred_port else None,
+        "url": url,
+        "started_at": started_at,
+        "log": str(log_path),
+        "command": command,
+        "host": "127.0.0.1",
+        "stop_token": stop_token,
+        "state": "starting",
+        "ffmpeg": ffmpeg_info,
+    }
+    _write_runtime(info_path, initial_info)
     env = os.environ.copy()
     env["STUDIO_PORT"] = str(port)
     env["PYTHONUNBUFFERED"] = "1"
     creationflags = 0
     if os.name == "nt":
         creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    log_handle = open(log_path, "w", encoding="utf-8", errors="replace")
     print(f"[start] Launching loopback-only server on 127.0.0.1:{port} ...")
     proc = subprocess.Popen(
         command,
@@ -204,25 +412,17 @@ def main(argv: list[str] | None = None) -> int:
         creationflags=creationflags,
         close_fds=True,
     )
-    started_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    info_path.write_text(json.dumps({
-        "pid": proc.pid,
-        "port": port,
-        "url": url,
-        "started_at": started_at,
-        "log": str(log_path),
-        "command": command,
-    }, indent=2), encoding="utf-8")
-    deadline = time.time() + wait_seconds
+    _write_runtime(info_path, {"pid": proc.pid, "server_pid": proc.pid})
+    deadline = time.time() + args.wait
     healthy = False
     last_detail = ""
     while time.time() < deadline:
         if proc.poll() is not None:
             last_detail = f"server process exited with code {proc.returncode}"
             break
-        state, payload, detail = probe_health(port, timeout=1.0)
-        if state == "studio" and payload and payload.get("ok"):
-            db = payload.get("database") or {}
+        state, health_payload, detail = probe_health(port, timeout=1.0)
+        if state == "studio" and health_payload and health_payload.get("ok"):
+            db = health_payload.get("database") or {}
             if db.get("ok") and not db.get("pending_migrations"):
                 healthy = True
                 break
@@ -244,32 +444,32 @@ def main(argv: list[str] | None = None) -> int:
                     proc.kill()
         except Exception:  # noqa: BLE001
             pass
+        _write_runtime(info_path, {"state": "failed", "error": last_detail or "health check failed"})
         tail = ""
         try:
             tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-12:])
         except OSError:
             pass
         raise StartError(
-            f"Studio did not pass the bounded health check within {wait_seconds}s on {url}"
+            f"Studio did not pass the bounded health check within {args.wait}s on {url}"
             + (f" ({last_detail})" if last_detail else "")
             + f". Details: {log_path}" + (f"\n--- log tail ---\n{tail}" if tail else "")
         )
-    try:
-        info = json.loads(info_path.read_text(encoding="utf-8"))
-        info["healthy_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        info["url"] = url
-        info_path.write_text(json.dumps(info, indent=2), encoding="utf-8")
-    except Exception:  # noqa: BLE001
-        pass
+    _write_runtime(info_path, {
+        "healthy_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "url": url,
+        "state": "running",
+    })
     payload = probe_health(port, timeout=1.0)[1] or {}
     snap = payload.get("snapshot") or {}
     print(f"[ready] Studio is ready at {url}")
-    print(f"[ready] PID {proc.pid} | log: {log_path}")
+    print(f"[ready] PID {payload.get('pid') or proc.pid} | log: {log_path}")
     if not snap:
         print("[notice] No validated snapshot is present in this workspace. Open Data Manager -> Sync data to fetch the public snapshot before creating content.")
     else:
         print(f"[ready] Snapshot #{snap.get('id')} | {snap.get('season') or 'season'} | data date ready")
-    open_browser(url, no_browser)
+    print("[stop] To stop safely later: stop_studio.bat (only this workspace's Studio is stopped).")
+    open_browser(url, args.no_browser)
     return 0
 
 

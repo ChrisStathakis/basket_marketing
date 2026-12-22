@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -106,6 +107,7 @@ def health(request):
     return JsonResponse({
         "ok": db_ok,
         "service": "catch-stats-studio",
+        "pid": os.getpid(),
         "ready": bool(db_ok and not db_error and pending_migrations == 0),
         "database": {"ok": db_ok, "error": db_error, "pending_migrations": pending_migrations},
         "snapshot": _snapshot_payload(snapshot),

@@ -1,6 +1,6 @@
 # Catch & Stats Content Studio
 
-Local EuroLeague content production Studio for Catch & Stats. M1 through M8, approved M9.3 v2, M9.4 and M9.5 are complete; **M9.6 (Video Template Library) is complete and awaiting review.**
+Local EuroLeague content production Studio for Catch & Stats. M1 through M8, M9.3 v2, M9.4–M9.9 and **M9.10 Final QA and Packaging** are complete; **M9.10 is awaiting review.**
 
 - 90 canonical ideas (60 Wednesday / 30 Sunday), all computed and rendered in the validated workspace.
 - On-demand **Generate Wednesday Content** and **Generate Sunday Preview** save editable Drafts; nothing is published or scheduled automatically.
@@ -13,16 +13,17 @@ Local EuroLeague content production Studio for Catch & Stats. M1 through M8, app
 
 ## Quick start on Windows
 
-From any working directory (paths with spaces are supported):
+From any working directory (paths with spaces are supported). Replace `<Studio folder>` with your extracted Studio or release-package folder:
 
 ```bat
-"D:\projects\potential_projects\videos\install_studio.bat"
-"D:\projects\potential_projects\videos\start_studio.bat"
+"<Studio folder>\install_studio.bat"
+"<Studio folder>\start_studio.bat"
+"<Studio folder>\stop_studio.bat"
 ```
 
-`install_studio.bat` creates/uses the isolated `.venv`, installs the pinned Python and frontend dependencies, builds the frontend, verifies Playwright Chromium, creates a safe SQLite backup of any existing `studio\db.sqlite3`, applies migrations and runs checks. `start_studio.bat` checks prerequisites/database readiness, reuses an already-running Studio or reports port conflicts with an actionable message, starts a loopback-only waitress server on `127.0.0.1:8000` (or a supplied port), waits for a bounded health check and opens `http://127.0.0.1:8000/` in the default browser. Normal startup never reinstalls packages.
+`install_studio.bat` checks Python, FFmpeg/ffprobe (including the `libx264` encoder), Node/npm and Playwright Chromium; creates/uses the isolated `.venv`, installs the pinned Python and frontend dependencies, builds the frontend, creates a safe SQLite backup of any existing `studio\db.sqlite3`, applies migrations and runs checks. `start_studio.bat` checks prerequisites (including FFmpeg), database readiness and loopback-only startup; it reuses an already-running Studio for this workspace or automatically falls back to the next free loopback port when the preferred port is occupied by another application (without disturbing that application), waits for a bounded health check and opens the chosen `http://127.0.0.1:<port>/` URL in the default browser. Normal startup never reinstalls packages. `stop_studio.bat` safely stops only this workspace's verified Studio process (graceful loopback shutdown first, verified process-tree fallback; unrelated applications are never touched).
 
-See [docs/INSTALLATION.md](docs/INSTALLATION.md) for prerequisites, port selection, data bootstrap commands and troubleshooting, and [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) for backup/restore details.
+Release package (M9.10): `release\CatchStatsStudio_M9.10_2026-12-22.zip` with `.sha256` and `.manifest.json`; see [docs/INSTALLATION.md](docs/INSTALLATION.md) for install, run, update and recovery steps, [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) for backup/restore details and [docs/M9.10_REVIEW.md](docs/M9.10_REVIEW.md) for final QA evidence and checksum.
 
 ## Local URLs
 
@@ -140,19 +141,21 @@ M9.3 output: `data\exports\m9\prototypes\M9_2026-12-21_prototypes_v2\` (gallery.
 
 ## Documentation
 
+- [docs/M9.10_REVIEW.md](docs/M9.10_REVIEW.md) - M9.10 final QA, launcher improvements, release package path/checksum, isolated packaged startup evidence, preservation audit, limitations, untested cases and release verdict
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) - Windows installer/start/stop launchers, prerequisites (including FFmpeg), port fallback, release-package update, backup/recovery and troubleshooting
+- [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) - backups, update recovery and preserving frozen data
+- [docs/M9.9_REVIEW.md](docs/M9.9_REVIEW.md) - M9.9 Render Queue and Export Center review, profiles, queue/cancel/retry/restart evidence and limitations
 - [docs/M9.5_REVIEW.md](docs/M9.5_REVIEW.md) - M9.5 Convert Post or Carousel to Reel review, eight-case browser acceptance matrix, absolute MP4 paths, gallery, timings, defects and limitations
 - [docs/M9.4_REVIEW.md](docs/M9.4_REVIEW.md) - M9.4 Video Studio review, per-template browser acceptance matrix, absolute MP4 paths, gallery, timings, defects and limitations
 - [docs/M9_REVIEW.md](docs/M9_REVIEW.md) - M9.0-M9.3 phase reviews, six approved MP4 absolute paths, validation evidence, performance and limitations
 - [docs/M9_ARCHITECTURE.md](docs/M9_ARCHITECTURE.md) - M9 audit, deterministic engine architecture, component coverage and reproducible render commands
 - [docs/M8_REVIEW.md](docs/M8_REVIEW.md) - M1-M8 acceptance review, evidence and readiness verdict
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) - Windows installer/startup, prerequisites and troubleshooting
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) - end-to-end Studio workflows
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - runtime, services, data flow, models and routes
 - [docs/API_REFERENCE.md](docs/API_REFERENCE.md) - external data sources and local Studio API
 - [docs/METRIC_DICTIONARY.md](docs/METRIC_DICTIONARY.md) - metric definitions, units, denominators and audit notes
 - [docs/CONTENT_LIBRARY.md](docs/CONTENT_LIBRARY.md) - all 90 canonical ideas, status and caveats
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) - visual system, templates and formats
-- [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) - backups, recovery and preserving frozen data
 - [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) - honest constraints and residual limitations by ID
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md) - automated, browser, ZIP and launcher verification results
 - [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md) - milestone progress and resume protocol
