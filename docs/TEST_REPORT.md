@@ -1,6 +1,27 @@
-# Test Report - M1 through M9.5
+# Test Report - M1 through M9.10
 
-## M9.5 final checks (latest)
+## M9.10 final checks (latest)
+
+Date: 2026-12-22 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.10 Final QA and Packaging.
+
+| Command / check | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest -q` (real workspace, final code) | **176 passed** in 180.91 s (0:03:00); temp `DATA_ROOT` isolation; real m5/m6 file counts unchanged; no concurrent real jobs |
+| Clean-package `pytest -q` (final release zip) | **171 passed, 5 skipped** in 180.39 s (0:03:00); expected local legacy archive/media/historical-gallery/prototype skips |
+| `studio\tests\test_m9_10_release.py` | **7 passed** (FFmpeg/libx264 check + errors, port fallback/strict/reuse/PID verification, shutdown middleware token, stop PID mismatch/graceful, release manifest/checksum/exclusions, health PID) |
+| `studio\manage.py check` | 0 issues |
+| `studio\manage.py makemigrations --check --dry-run` | No changes detected |
+| `studio\manage.py migrate --check` | clean (rc 0) |
+| `npm.cmd --prefix studio\frontend run typecheck` / `npm.cmd --prefix studio\frontend run build` | pass / pass (Vite 7.3.1; app.js 641.71 kB / gzip 171.42 kB; app.css 155.68 kB) |
+| Release package | `release\CatchStatsStudio_M9.10_2026-12-22.zip` — 212 files, 2,670,236 B, SHA-256 `6ff23179562cc0555b763bb3fa6581b08b0a67de144db4cb5d505fc30d4aec28`; manifest 212/212 hashes verified; zero forbidden files |
+| Clean packaged install/start/stop (path with spaces) | install exit 0; launcher verification **12/12** (FFmpeg check, loopback-only, fallback 8050→8051 with unrelated dummy listener untouched, health PID match, reuse, strict-port error, stop ignores unrelated port, probe project, graceful safe stop only Studio, restart preserves probe, reinstall safe backup `studio_db_20261222_101601.sqlite3` + live preservation, invalid FFmpeg error, clean manifest); stop fallback check **ok** |
+| Isolated workflow/API/MP4 QA | **18/18**: 90/90 ideas + 20 templates matrix 90/90 + conversion coverage 20/90; 6 official examples captions/ZIP CRC/MP4 probe+decode; fresh Wed All Formats #30, fresh Sun Carousel #31, conversion #111; 5 profiles MP4 probe/decode; fresh draft #133 silent + ZIP; fresh audio #134 AAC 48k stereo 3 tracks + ZIP; active/queued cancel + safe retry #135–#137; restart recovery #138 interrupted/#139 completed ok |
+| Installed Chrome browser QA (desktop + 390px mobile) | **22/22**, 0 page/console errors, 16 screenshots; Wednesday/Sunday UI packages #34/#35, templates/T20 #55, Reel editor/template/converted provenance, Convert to Reel modal, All Formats/audio playback, Export Center preview + MP4/ZIP downloads, 14 mobile routes 0 px overflow |
+| Preservation audit | **ok=True**: 14,822/14,822 baseline files (4,751,385,225 B) unchanged; 0 missing/mismatches/unexpected new files; evidence `data\exports\m9\release\M9_2026-12-22_release_v1\`; real Studio 8001 untouched |
+
+M9.10 deliverables: launchers check FFmpeg/ffprobe + libx264, loopback-only startup, automatic occupied-port fallback without touching other apps (+ `--strict-port`), running-Studio reuse, safe `stop_studio.bat`; clean local release package with manifest/checksum excluding secrets/databases/runtime exports/caches; isolated clean packaged install/start/stop in a path with spaces; install/run/update/backup/recovery docs; pytest temp `DATA_ROOT` isolation; isolated workflow/API/MP4/browser/restart QA; preservation audit; `docs\M9.10_REVIEW.md`. Nothing pushed/published/deployed; hard stop for review.
+
+## M9.5 final checks (historical)
 
 Date: 2026-12-21 (Europe/Athens). Snapshot #5 (20 Dec 2026, 2026-2027). M9.5 Convert Post or Carousel to Reel.
 
