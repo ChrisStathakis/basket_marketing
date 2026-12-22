@@ -1538,9 +1538,11 @@ def composition_runtime_js() -> str:
     }
     return COMP.scenes[COMP.scenes.length - 1];
   };
-  window.M9.renderFrame = function(frame){
+  window.M9.renderFrameAt = function(frameFloat){
     const total = COMP.total_frames || 1;
-    const f = Math.max(0, Math.min(total - 1, Math.round(Number(frame) || 0)));
+    let f = Number(frameFloat);
+    if (!isFinite(f)) f = 0;
+    f = Math.max(0, Math.min(total - 1, f));
     let active = null;
     for (const sc of COMP.scenes) {
       const el = sceneEls[sc.id];
@@ -1553,12 +1555,14 @@ def composition_runtime_js() -> str:
       }
       active = sc;
       el.classList.add('m9c-active');
-      const localFrame = f - sc.start_frame;
-      const localT = localFrame / COMP.fps;
+      const localT = (f - sc.start_frame) / COMP.fps;
       for (const node of nodesFor(sc, el)) renderNode(node, localT, sc.easing || 'ease-out-cubic', {});
       applyShell(sc, el, localT);
     }
     return {frame: f, t: f / COMP.fps, scene_id: active ? active.id : null, scene_kind: active ? active.kind : null, local_t: active ? (f - active.start_frame) / COMP.fps : 0};
+  };
+  window.M9.renderFrame = function(frame){
+    return window.M9.renderFrameAt(Math.round(Number(frame) || 0));
   };
   window.addEventListener('message', function(ev){
     const data = ev.data || {};
@@ -1577,17 +1581,22 @@ def composition_runtime_js() -> str:
 
 COMPOSITION_LAYOUT_JS = r"""
 () => {
+  const T = window.M9_LAYOUT || {width: 1080, height: 1920, scale: 1, x: 0, y: 0};
   const safeEl = document.querySelector('.m9c-scene.m9c-active .m9-safe');
   if (!safeEl) return {issues: ['missing active safe area'], bounds: null, guides: 0, issue_count: 1};
-  const safe = {left: 72, top: 180, right: 940, bottom: 1600, width: 868, height: 1420};
+  const safe = {
+    left: T.x + 72 * T.scale, top: T.y + 180 * T.scale,
+    right: T.x + 940 * T.scale, bottom: T.y + 1600 * T.scale,
+    width: 868 * T.scale, height: 1420 * T.scale,
+  };
   const issues = [];
   const safeRect = safeEl.getBoundingClientRect();
-  const tol = 0.75;
+  const tol = 0.75 + Math.max(0, 1 - T.scale) * 0.8;
   if (Math.abs(safeRect.left - safe.left) > tol || Math.abs(safeRect.top - safe.top) > tol ||
       Math.abs(safeRect.width - safe.width) > tol || Math.abs(safeRect.height - safe.height) > tol) {
     issues.push({kind: 'safe-box-mismatch', got: {left: safeRect.left, top: safeRect.top, width: safeRect.width, height: safeRect.height}});
   }
-  if (document.documentElement.scrollWidth > 1081 || document.documentElement.scrollHeight > 1921) {
+  if (document.documentElement.scrollWidth > T.width + 1 || document.documentElement.scrollHeight > T.height + 1) {
     issues.push({kind: 'document-scroll', scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight});
   }
   const nodes = Array.from(safeEl.querySelectorAll('*'));

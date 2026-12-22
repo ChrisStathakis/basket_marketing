@@ -32,6 +32,15 @@ def _json_body(request) -> dict:
 StudioError = m9_studio.StudioError
 
 
+def _ensure_queue() -> None:
+    """Start the local render queue worker lazily when Studio is used."""
+    try:
+        from analytics.services import m9_queue
+        m9_queue.ensure_worker()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _error(message: str, status: int = 400, **extra) -> JsonResponse:
     return JsonResponse({"ok": False, "error": message, **extra}, status=status)
 
@@ -55,6 +64,8 @@ def _exception_response(exc: Exception) -> JsonResponse:
 
 @require_GET
 def templates_view(request):
+    _ensure_queue()
+    from analytics.services import m9_queue
     templates = []
     for key in m9_studio_data.TEMPLATE_ORDER:
         meta = m9_studio_data.template_public_meta(key)
@@ -64,13 +75,18 @@ def templates_view(request):
         "templates": templates,
         "approved_gallery_url": m9_studio.APPROVED_GALLERY_URL,
         "approved_gallery_label": "Approved M9.3 v2 examples",
-        "export_spec": {"width": 1080, "height": 1920, "fps": 30, "codec": "H.264 High yuv420p", "crf": 19, "faststart": True, "audio": False, "audio_default": "silent (no audio stream)", "audio_enabled": "AAC stereo 48 kHz, peak protected, trimmed/mixed to planned video duration"},
+        "export_profiles": m9_queue.profiles_payload(),
+        "default_profile": m9_queue.DEFAULT_PROFILE,
+        "crf_range": list(m9_queue.ALLOWED_CRF),
+        "queue": {"persistent": True, "concurrency": m9_queue.CONCURRENCY, "states": m9_queue.STATUS_ORDER},
+        "export_spec": {"width": 1080, "height": 1920, "fps": 30, "codec": "H.264 High yuv420p", "crf": 19, "faststart": True, "audio": False, "audio_default": "silent (no audio stream)", "audio_enabled": "AAC stereo 48 kHz, peak protected, trimmed/mixed to planned video duration", "profiles": m9_queue.PROFILE_ORDER, "crf_range": list(m9_queue.ALLOWED_CRF)},
     })
 
 
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def compositions_view(request):
+    _ensure_queue()
     if request.method == "GET":
         return JsonResponse({"ok": True, "compositions": m9_studio.list_compositions()})
     try:
@@ -86,6 +102,7 @@ def compositions_view(request):
 
 @require_GET
 def composition_detail_view(request, composition_id: int):
+    _ensure_queue()
     try:
         comp = m9_studio.get_composition(composition_id)
         return JsonResponse({"ok": True, "composition": m9_studio.serialize_composition(comp, include_detail=True)})
@@ -212,15 +229,21 @@ def composition_document_view(request, composition_id: int):
 @require_POST
 def composition_export_view(request, composition_id: int):
     try:
+        _ensure_queue()
         comp = m9_studio.get_composition(composition_id)
-        row = m9_studio.create_render(comp)
-        return JsonResponse({"ok": True, "render": m9_studio._render_summary(row), "poll_url": f"/studio-api/v1/m9/studio/compositions/{comp.id}/renders/{row.id}/"}, status=202)
+        payload = _json_body(request)
+        profile = payload.get("profile") or payload.get("output_profile")
+        priority = payload.get("priority", 0)
+        crf = payload.get("crf")
+        row = m9_studio.create_render(comp, profile=profile, crf=crf, priority=priority or 0)
+        return JsonResponse({"ok": True, "render": m9_studio._render_summary(row), "poll_url": f"/studio-api/v1/m9/studio/compositions/{comp.id}/renders/{row.id}/", "export_center_url": "/exports#render-queue", "queue_position": m9_studio._render_summary(row).get("queue_position")}, status=202)
     except Exception as exc:  # noqa: BLE001
         return _exception_response(exc)
 
 
 @require_GET
 def composition_renders_view(request, composition_id: int):
+    _ensure_queue()
     try:
         comp = m9_studio.get_composition(composition_id)
         return JsonResponse({"ok": True, "renders": [m9_studio._render_summary(r) for r in comp.renders.all()[:50]]})
@@ -241,10 +264,24 @@ def composition_render_cancel_view(request, composition_id: int, render_id: int)
 
 @require_GET
 def composition_render_detail_view(request, composition_id: int, render_id: int):
+    _ensure_queue()
     try:
         comp = m9_studio.get_composition(composition_id)
         row = m9_studio.get_render(comp, render_id)
         return JsonResponse({"ok": True, "render": m9_studio._render_summary(row)})
+    except Exception as exc:  # noqa: BLE001
+        return _exception_response(exc)
+
+
+@csrf_protect
+@require_POST
+def composition_render_retry_view(request, composition_id: int, render_id: int):
+    try:
+        _ensure_queue()
+        comp = m9_studio.get_composition(composition_id)
+        payload = _json_body(request)
+        row = m9_studio.retry_render(comp, render_id, profile=payload.get("profile"), crf=payload.get("crf"))
+        return JsonResponse({"ok": True, "render": m9_studio._render_summary(row), "retry_of": render_id, "poll_url": f"/studio-api/v1/m9/studio/compositions/{comp.id}/renders/{row.id}/"}, status=202)
     except Exception as exc:  # noqa: BLE001
         return _exception_response(exc)
 

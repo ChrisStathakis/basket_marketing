@@ -9,6 +9,26 @@ import { AudioPreviewEngine, dbToGain } from './audio_preview'
 type Json = Record<string, any>
 
 const API = '/studio-api/v1/m9/studio'
+const EXPORT_PROFILES = [
+  { key: 'vertical_1080x1920_30', label: 'Vertical 1080×1920 · 30 fps (default)', width: 1080, height: 1920, fps: 30, crf: 19, description: 'Default full-resolution vertical Reel: native 1080×1920 layout at CFR 30 fps, H.264 High yuv420p CRF 19, faststart, silent by default (optional AAC stereo 48 kHz).' },
+  { key: 'vertical_1080x1920_60', label: 'Vertical 1080×1920 · 60 fps', width: 1080, height: 1920, fps: 60, crf: 20, description: 'Full-resolution vertical Reel at CFR 60 fps (smooth 60 Hz sampling of the same deterministic timeline), H.264 High yuv420p CRF 20, faststart, silent by default.' },
+  { key: 'draft_540x960_24', label: 'Draft 540×960 · 24 fps', width: 540, height: 960, fps: 24, crf: 21, description: 'Fast draft/QA profile: scaled 540×960 portrait at CFR 24 fps, H.264 High yuv420p CRF 21, faststart, silent by default.' },
+  { key: 'square_1080x1080_30', label: 'Square 1080×1080 · 30 fps', width: 1080, height: 1080, fps: 30, crf: 19, description: 'Square 1:1 export at CFR 30 fps. The full 1080×1920 composition is scaled to fit (contain) and centered on the themed background so no evidence or footer is cropped.' },
+  { key: 'feed_1080x1350_30', label: 'Feed 1080×1350 · 30 fps', width: 1080, height: 1350, fps: 30, crf: 19, description: 'Feed 4:5 export at CFR 30 fps. The full 1080×1920 composition is scaled to fit (contain) and centered on the themed background so no evidence or footer is cropped.' },
+] as const
+const EXPORT_CRF_RANGE = [18, 21] as const
+const EXPORT_ACTIVE_STATUSES = ['queued', 'preparing', 'rendering', 'encoding', 'validating']
+function isActiveRender(r: any): boolean { return Boolean(r && EXPORT_ACTIVE_STATUSES.includes(r.status)) }
+function profileSpecFor(key: string): any { return EXPORT_PROFILES.find((p) => p.key === key) || EXPORT_PROFILES[0] }
+function fmtEtaShort(seconds: any): string {
+  if (seconds === null || seconds === undefined) return ''
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+function renderStatusLabel(status: string | null | undefined): string {
+  const map: Record<string, string> = { queued: 'Queued', preparing: 'Preparing', rendering: 'Rendering', encoding: 'Encoding', validating: 'Validating', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' }
+  return map[String(status || '')] || String(status || 'Queued')
+}
 const COPY_LIMITS: Record<string, number> = { kicker: 48, headline: 92, subhead: 190, takeaway: 210, question: 170, footer_source: 140, footer_meta: 170 }
 const COPY_LABELS: Record<string, string> = { kicker: 'Kicker', headline: 'Headline / title', subhead: 'Subtitle / context', takeaway: 'Takeaway', question: 'Closing question', footer_source: 'Footer source line', footer_meta: 'Footer sample / units line' }
 
@@ -70,6 +90,7 @@ export function M9VideoDashboardPage() {
   const [templates, setTemplates] = useState<any[]>([])
   const [compositions, setCompositions] = useState<any[]>([])
   const [galleryUrl, setGalleryUrl] = useState('/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v2/gallery.html')
+  const [queueInfo, setQueueInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -83,10 +104,14 @@ export function M9VideoDashboardPage() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [tpl, comps] = await Promise.all([getJSON<any>(`${API}/templates/`), getJSON<any>(`${API}/compositions/`)])
+      const [tpl, comps, queue] = await Promise.all([
+        getJSON<any>(`${API}/templates/`), getJSON<any>(`${API}/compositions/`),
+        getJSON<any>('/studio-api/v1/m9/export-center/').catch(() => null),
+      ])
       setTemplates(tpl.templates || [])
       if (tpl.approved_gallery_url) setGalleryUrl(tpl.approved_gallery_url)
       setCompositions(comps.compositions || [])
+      setQueueInfo(queue)
     } catch (e: any) { setError(String(e?.message || e)) } finally { setLoading(false) }
   }, [])
 
@@ -148,9 +173,10 @@ export function M9VideoDashboardPage() {
         <div>
           <div className="eyebrow">M9.4 Video Studio · Timeline Editor</div>
           <h1>Video Studio &amp; Timeline Editor</h1>
-          <p>Editable vertical compositions for the six approved Wednesday and Sunday formats. Pin the validated snapshot, edit scenes and timing, preview the deterministic frame engine, refresh data explicitly, and export silent 1080×1920 H.264 MP4s locally. No publishing, audio or render queue.</p>
+          <p>Editable compositions for the six approved Wednesday and Sunday video formats plus converted/template/library Reels. Pin the validated snapshot, edit scenes and timing, preview the deterministic frame engine, refresh data explicitly, opt in to local audio, and queue MP4 exports (vertical 1080×1920 30/60 fps, draft 540×960 24 fps, square 1080×1080, feed 1080×1350 30 fps) through the persistent local render worker and Export Center.</p>
         </div>
         <div className="page-action">
+          <a className="button primary" href="/exports" data-testid="open-export-center">Export Center &amp; Render Queue{queueInfo?.counts ? ` · ${Number(queueInfo.counts.active || 0)} active / ${Number(queueInfo.counts.queued || 0)} queued` : ''}</a>
           <a className="button primary" href="/video/templates" onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/video/templates'); window.dispatchEvent(new PopStateEvent('popstate')) }} data-testid="open-template-library">Video Templates Library</a>
           <a className="button" href="/video/audio" onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/video/audio'); window.dispatchEvent(new PopStateEvent('popstate')) }} data-testid="open-audio-library">Audio Library</a>
           <a className="button" href={galleryUrl} target="_blank" rel="noreferrer" data-testid="approved-gallery-link">Open approved M9.3 v2 gallery ↗</a>
@@ -208,7 +234,7 @@ export function M9VideoDashboardPage() {
                     <span>Snapshot #{c.snapshot_meta?.snapshot_id || c.snapshot_id || '—'} · {c.snapshot_meta?.data_date || 'date TBC'}</span>
                     <span>Updated {fmtWhen(c.updated_at)}</span>
                     {c.claims_stale && <span className="m9v-chip warn">Stale claims: {c.stale_warnings?.length || 0}</span>}
-                    {c.latest_render && <span className={`m9v-chip ${c.latest_render.status === 'completed' ? 'ok' : 'warn'}`}>Latest MP4: {c.latest_render.status}</span>}
+                    {c.latest_render && <span className={`m9v-chip ${c.latest_render.status === 'completed' ? 'ok' : ['failed','cancelled'].includes(c.latest_render.status) ? 'bad' : 'warn'}`}>Latest MP4: {c.latest_render.status_label || c.latest_render.status}</span>}
                     {c.audio?.audio_mode === 'audio' ? <span className="m9v-chip warn">Audio: AAC 48k</span> : <span className="m9v-chip">Silent export</span>}
                   </div>
                 </div>
@@ -295,6 +321,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   const [exportOpen, setExportOpen] = useState(false)
   const [exportError, setExportError] = useState('')
   const [exportStarting, setExportStarting] = useState(false)
+  const [exportProfile, setExportProfile] = useState<string>('vertical_1080x1920_30')
   const exportStartingRef = useRef(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -389,8 +416,8 @@ export function M9VideoEditorPage({ id }: { id: number }) {
           const notice = sessionStorage.getItem('m9studio:notice')
           if (notice) { sessionStorage.removeItem('m9studio:notice'); setStatusLine(notice) }
         } catch { /* ignore */ }
-        const running = (c.renders || []).find((r: any) => r.status === 'rendering')
-        if (running) { setActiveRender(running); setExportOpen(true) } else setActiveRender(null)
+        const running = (c.renders || []).find((r: any) => isActiveRender(r))
+        if (running) { setActiveRender(running); setExportOpen(true); if (running.profile) setExportProfile(running.profile) } else setActiveRender(null)
         setDocHtml(''); setIframeReady(false)
         setRecovery(null)
         try {
@@ -725,12 +752,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     const saved = await handleSave('Saved automatically before export')
     if (!saved) { setExportError('Export needs a valid saved composition. Fix the save error shown above and try again.'); exportStartingRef.current = false; setExportStarting(false); return }
     try {
-      const res = await postRaw(`${API}/compositions/${id}/export/`, {})
+      const res = await postRaw(`${API}/compositions/${id}/export/`, { profile: exportProfile })
       if (res.ok && res.data?.render) {
         const r = res.data.render
         setActiveRender(r)
         setRenders((prev) => [r, ...prev.filter((x) => x.id !== r.id)])
-        setStatusLine(`Export started: ${r.sequence_id}`)
+        setStatusLine(`Export queued: ${r.sequence_id} · ${r.profile_label || exportProfile}${r.queue_position ? ` · queue position #${r.queue_position}` : ''}`)
       } else {
         setExportError(res.data?.error || `Export failed (HTTP ${res.status})`)
       }
@@ -739,24 +766,42 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   }
 
   async function cancelActiveRender() {
-    if (!activeRender || activeRender.status !== 'rendering') return
+    if (!activeRender || !isActiveRender(activeRender)) return
     setCancelRequested(true); setExportError('')
     try {
       const res = await postRaw(`${API}/compositions/${id}/renders/${activeRender.id}/cancel/`, {})
       if (!res.ok) { setExportError(res.data?.error || `Cancel failed (HTTP ${res.status})`); setCancelRequested(false) }
-      else setStatusLine('Cancel requested: the bounded render will stop without publishing an output.')
+      else {
+        setStatusLine(activeRender.status === 'queued' ? 'Queued render cancelled before it started.' : 'Cancel requested: the local worker will stop without publishing an output.')
+        const check = await getJSON<any>(`${API}/compositions/${id}/renders/${activeRender.id}/`).catch(() => null)
+        if (check?.render) { setActiveRender(check.render); setRenders((prev) => prev.map((x) => x.id === check.render.id ? check.render : x)) }
+      }
     } catch (e: any) { setExportError(String(e?.message || e)); setCancelRequested(false) }
+  }
+
+  async function retryActiveRender() {
+    if (!activeRender || !['failed', 'cancelled'].includes(activeRender.status)) return
+    setExportError(''); setCancelRequested(false)
+    try {
+      const res = await postRaw(`${API}/compositions/${id}/renders/${activeRender.id}/retry/`, { profile: activeRender.profile || exportProfile })
+      if (!res.ok || !res.data?.render) throw new Error(res.data?.error || `Retry failed (HTTP ${res.status})`)
+      const r = res.data.render
+      setActiveRender(r)
+      setRenders((prev) => [r, ...prev.filter((x) => x.id !== r.id)])
+      setStatusLine(`Retry queued as render #${r.id} (original #${activeRender.id} preserved) · ${r.profile_label || r.profile}`)
+    } catch (e: any) { setExportError(String(e?.message || e)) }
   }
 
   function openExportModal() {
     setExportOpen(true)
-    if (!activeRender && !exportStartingRef.current) void startExport()
+    setExportError('')
   }
 
   const activeRenderId = activeRender?.id
   const activeRenderStatus = activeRender?.status
+  const activeRenderFlag = isActiveRender(activeRender)
   useEffect(() => {
-    if (!activeRenderId || activeRenderStatus !== 'rendering') return
+    if (!activeRenderId || !activeRenderFlag) return
     let cancelled = false
     let timer = 0
     const poll = async () => {
@@ -766,11 +811,11 @@ export function M9VideoEditorPage({ id }: { id: number }) {
         const r = res.render
         setActiveRender(r)
         setRenders((prev) => prev.map((x) => x.id === r.id ? r : x))
-        if (r.status === 'rendering') {
-          timer = window.setTimeout(poll, 650)
+        if (isActiveRender(r)) {
+          timer = window.setTimeout(poll, 180)
         } else if (r.status === 'completed') {
           setCancelRequested(false); setLatestRender(r)
-          setStatusLine(`Export completed: ${r.frames} frames, ${Number(r.duration).toFixed(2)}s, ${(Number(r.bytes) / 1048576).toFixed(2)} MiB.`)
+          setStatusLine(`Export completed: ${r.width}×${r.height} @ ${r.fps} fps, ${r.frames} frames, ${Number(r.duration).toFixed(2)}s, ${(Number(r.bytes) / 1048576).toFixed(2)} MiB.`)
           try {
             const detail = await getJSON<any>(`${API}/compositions/${id}/`)
             if (!cancelled) {
@@ -780,9 +825,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
               setLatestRender(detail.composition.latest_render || r)
             }
           } catch { /* keep current metadata */ }
+        } else if (r.status === 'cancelled') {
+          setCancelRequested(false)
+          setStatusLine('Export cancelled. No output was published; retry queues a new render safely.')
         } else if (r.status === 'failed') {
           setCancelRequested(false)
-          setStatusLine(r.metadata?.cancelled ? 'Export cancelled. No output was published.' : 'Export failed. See the export panel for the actionable error.')
+          setStatusLine(r.metadata?.cancelled ? 'Export cancelled. No output was published.' : 'Export failed. See the export panel for the actionable error and safe retry.')
         }
       } catch {
         if (!cancelled) timer = window.setTimeout(poll, 1500)
@@ -790,7 +838,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
     }
     timer = window.setTimeout(poll, 450)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [activeRenderId, activeRenderStatus, id])
+  }, [activeRenderId, activeRenderFlag, id])
 
   /* ---- timeline / transport ---- */
   const timelineMeta = timeline?.scenes?.length ? timeline : (comp?.timeline || { fps: 30, total_frames: 0, duration: 0, scenes: [] })
@@ -1124,6 +1172,9 @@ export function M9VideoEditorPage({ id }: { id: number }) {
   }
 
   const exportAudioMode: 'silent' | 'audio' = draft.audio?.enabled ? 'audio' : 'silent'
+  const selectedExportProfile = profileSpecFor(exportProfile)
+  const modalProfile = activeRender?.profile_spec?.width ? { ...selectedExportProfile, ...activeRender.profile_spec } : selectedExportProfile
+  const modalActive = isActiveRender(activeRender)
   const saveStatusText = saving ? 'Saving…' : previewError ? 'Configuration error — not saved' : dirty ? (autosaveState === 'saving' ? 'Autosaving…' : autosaveState === 'error' ? 'Autosave failed — local draft kept' : 'Unsaved changes') : autosaveState === 'saved' ? `Saved ${fmtWhen(comp.updated_at)}` : `Saved ${fmtWhen(comp.updated_at)}`
 
   return (
@@ -1160,7 +1211,7 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             ? <button className="button" onClick={() => void openRefresh()} disabled title={comp.conversion?.is_template ? 'Video template compositions are pinned to the validated snapshot at creation. Create a new video from the Video Templates library to use newer data.' : 'Converted reels are pinned to the source revision and frozen snapshot. Create a new conversion from an updated source revision instead.'} data-testid="refresh-data-button">Refresh data (pinned)</button>
             : <button className="button" onClick={() => void openRefresh()} data-testid="refresh-data-button">Refresh data</button>}
           <button className="button" onClick={() => void handleSave()} disabled={saving || !dirty} data-testid="save-button">{saving ? 'Saving…' : 'Save'}</button>
-          <button className="button primary" onClick={openExportModal} data-testid="export-button">{activeRender?.status === 'rendering' ? `Exporting ${activeRender.progress}%…` : 'Export MP4'}</button>
+          <button className="button primary" onClick={openExportModal} data-testid="export-button">{isActiveRender(activeRender) ? `${renderStatusLabel(activeRender?.status)} ${activeRender.progress}%…` : 'Export MP4'}</button>
         </div>
         <div className="m9v-top-status">
           <span className={`m9v-save-state ${dirty ? 'dirty' : 'saved'}`} data-testid="save-status" data-dirty={dirty ? 'true' : 'false'}>{saveStatusText}</span>
@@ -1938,8 +1989,16 @@ export function M9VideoEditorPage({ id }: { id: number }) {
       {exportOpen && (
         <div className="m9v-modal-backdrop" role="dialog" aria-modal="true" aria-label="Export MP4" data-testid="export-modal">
           <div className="m9v-modal">
-            <div className="m9v-modal-head"><div><div className="eyebrow">{exportAudioMode === 'audio' ? 'Local vertical MP4 · audio enabled' : 'Local silent vertical MP4'}</div><h2>Export &amp; download</h2></div><button className="m9v-x" onClick={() => setExportOpen(false)} aria-label="Close" data-testid="export-close">×</button></div>
-            <div className="m9v-export-spec" data-testid="export-audio-spec">{exportAudioMode === 'audio' ? '1080x1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · AAC stereo 48 kHz audio (peak protected, trimmed/mixed to planned video duration) · bounded single render · new output folder (never overwrites)' : '1080x1920 · CFR 30 fps · H.264 High yuv420p · CRF 19 · faststart · silent (no audio stream) · bounded single render · new output folder (never overwrites)'}</div>
+            <div className="m9v-modal-head"><div><div className="eyebrow">{exportAudioMode === 'audio' ? 'Local audio MP4' : 'Local silent MP4'} · persistent local queue</div><h2>Export &amp; download</h2></div><button className="m9v-x" onClick={() => setExportOpen(false)} aria-label="Close" data-testid="export-close">×</button></div>
+            <div className="m99-export-profile-row">
+              <label className="m6-plan-field"><span>Output profile</span>
+                <select value={exportProfile} onChange={(e) => setExportProfile(e.target.value)} disabled={exportStarting || modalActive} data-testid="export-profile-select">
+                  {EXPORT_PROFILES.map((p) => <option key={p.key} value={p.key}>{p.label} — {p.width}×{p.height} @ {p.fps} fps CRF {p.crf}</option>)}
+                </select>
+              </label>
+              <span className="muted small" data-testid="export-profile-description">{modalProfile.description || ''}</span>
+            </div>
+            <div className="m9v-export-spec" data-testid="export-audio-spec">{modalProfile.width}×{modalProfile.height} · CFR {modalProfile.fps} fps · H.264 High yuv420p · CRF {modalProfile.crf} ({EXPORT_CRF_RANGE[0]}–{EXPORT_CRF_RANGE[1]}) · faststart · {exportAudioMode === 'audio' ? 'AAC stereo 48 kHz audio (peak protected, trimmed/mixed to planned video duration)' : 'silent (no audio stream)'} · local queue (1 concurrent) · new output folder (never overwrites)</div>
             <div className={`m9a-export-summary ${exportAudioMode}`} data-testid="export-audio-summary" data-audio-mode={exportAudioMode}>
               {exportAudioMode === 'audio' ? (
                 <><b>Audio export:</b> AAC stereo 48 kHz · {(audioResolved?.audible_track_count ?? 0)} audible track(s) · master {Number(draft.audio?.master_gain_db ?? 0)} dB · peak protection -1 dBFS · effects follow scene anchors and duration changes.
@@ -1952,34 +2011,50 @@ export function M9VideoEditorPage({ id }: { id: number }) {
             {exportError && <div className="warning error" data-testid="export-error">{exportError}</div>}
             {activeRender && (
               <div className="m9v-export-body" data-testid="export-body">
-                <div className="m9v-export-head"><div><b>{activeRender.status === 'completed' ? 'Export complete' : activeRender.status === 'failed' ? (activeRender.metadata?.cancelled ? 'Export cancelled' : 'Export failed') : 'Rendering locally…'}</b><span>{activeRender.sequence_id}</span></div><span className={`m9v-chip ${activeRender.status === 'completed' ? 'ok' : activeRender.status === 'failed' ? 'bad' : 'warn'}`} data-testid="render-status">{activeRender.status}</span></div>
-                <div className="m9v-progress" aria-label="Render progress"><div className={`m9v-progress-bar ${activeRender.status}`} style={{ width: `${Math.max(activeRender.status === 'completed' ? 100 : activeRender.progress || 0, activeRender.status === 'rendering' ? 2 : 0)}%` }} /></div>
-                <div className="m9v-export-stage" data-testid="render-stage"><span>{activeRender.progress || 0}%</span> {activeRender.stage || 'Preparing…'}</div>
-                {activeRender.status === 'rendering' && <div className="m9a-export-cancel"><button className="button small danger" type="button" onClick={() => void cancelActiveRender()} disabled={cancelRequested} data-testid="render-cancel-button">{cancelRequested ? 'Cancelling...' : 'Cancel render'}</button><span className="muted small">Single bounded render · cancel stops the worker without publishing an output · silent output is never altered</span></div>}
-                {activeRender.status === 'failed' && <div className="warning error" data-testid="render-error"><b>{activeRender.metadata?.cancelled ? 'Render cancelled:' : 'Renderer error:'}</b> {activeRender.error || 'Unknown renderer error.'}<div className="m9v-banner-actions"><button className="button primary" onClick={() => { setActiveRender(null); void startExport() }} data-testid="export-retry">Retry export</button></div></div>}
+                <div className="m9v-export-head"><div><b>{activeRender.status === 'completed' ? 'Export complete' : activeRender.status === 'failed' ? 'Export failed' : activeRender.status === 'cancelled' ? 'Export cancelled' : `${renderStatusLabel(activeRender.status)} in local queue…`}</b><span>{activeRender.sequence_id}{activeRender.profile_label ? ` · ${activeRender.profile_label}` : ''}</span></div><span className={`m9v-chip ${activeRender.status === 'completed' ? 'ok' : ['failed', 'cancelled'].includes(activeRender.status) ? 'bad' : 'warn'}`} data-testid="render-status">{activeRender.status}</span></div>
+                <div className="m9v-progress" aria-label="Render progress"><div className={`m9v-progress-bar ${activeRender.status}`} style={{ width: `${Math.max(activeRender.status === 'completed' ? 100 : activeRender.progress || 0, modalActive ? 2 : 0)}%` }} /></div>
+                <div className="m9v-export-stage" data-testid="render-stage"><span>{activeRender.progress || 0}%</span> {activeRender.stage || renderStatusLabel(activeRender.status)}</div>
+                {modalActive && (
+                  <div className="m99-modal-progress" data-testid="render-live-progress">
+                    {activeRender.status === 'queued' && activeRender.queue_position && <span className="m99-pill" data-testid="render-queue-position">queue position #{activeRender.queue_position}</span>}
+                    <span data-testid="render-frames">frames {Number(activeRender.frames_done || 0)}/{activeRender.frames_total ?? '—'}</span>
+                    {activeRender.render_fps && <span data-testid="render-fps">{Number(activeRender.render_fps).toFixed(1)} fps</span>}
+                    {activeRender.eta_seconds !== null && activeRender.eta_seconds !== undefined && <span data-testid="render-eta">ETA {fmtEtaShort(activeRender.eta_seconds)}</span>}
+                    {activeRender.eta_seconds === null && activeRender.status === 'rendering' && <span className="muted small">ETA available after enough frames</span>}
+                  </div>
+                )}
+                {modalActive && (
+                  <div className="m9a-export-cancel">
+                    <button className="button small danger" type="button" onClick={() => void cancelActiveRender()} disabled={cancelRequested || activeRender.cancel_requested} data-testid="render-cancel-button">{cancelRequested || activeRender.cancel_requested ? 'Cancelling…' : activeRender.status === 'queued' ? 'Cancel queued render' : 'Cancel render'}</button>
+                    <span className="muted small">One local worker (default concurrency 1) · cancel stops the queued/active render without publishing an output · completed exports are never altered</span>
+                  </div>
+                )}
+                {(activeRender.status === 'failed' || activeRender.status === 'cancelled') && <div className={`warning ${activeRender.status === 'failed' ? 'error' : ''}`} data-testid="render-error"><b>{activeRender.status === 'cancelled' || activeRender.metadata?.cancelled ? 'Render cancelled:' : 'Renderer error:'}</b> {activeRender.error || 'Render cancelled before completion.'}<div className="m9v-banner-actions"><button className="button primary" onClick={() => void retryActiveRender()} data-testid="export-retry">Retry safely (new queued render)</button><a className="button" href="/exports" data-testid="export-open-center-error">Open Export Center</a></div></div>}
                 {activeRender.status === 'completed' && (
                   <>
                     <div className="m9v-export-result" data-testid="export-result">
-                      <div className="m9v-export-video-wrap"><video controls muted={activeRender.metadata?.audio_mode !== 'audio'} playsInline preload="metadata" src={activeRender.mp4_url} poster={activeRender.frame_urls?.start || undefined} data-testid="export-video" /></div>
+                      <div className="m9v-export-video-wrap"><video controls muted={activeRender.audio_mode !== 'audio'} playsInline preload="metadata" src={activeRender.mp4_url} poster={activeRender.frame_urls?.start || undefined} data-testid="export-video" /></div>
                       <div className="m9v-export-details">
                         <div className="m9v-export-stats">
+                          <div><span>Output profile</span><b>{activeRender.width}×{activeRender.height} @ {activeRender.fps} fps · CRF {activeRender.crf}</b></div>
                           <div><span>Duration</span><b>{Number(activeRender.duration || 0).toFixed(2)}s</b></div>
-                          <div><span>Frames</span><b>{activeRender.frames}</b></div>
+                          <div><span>Frames</span><b>{activeRender.frames} @ {activeRender.fps} fps</b></div>
                           <div><span>Size</span><b>{(Number(activeRender.bytes || 0) / 1048576).toFixed(2)} MiB</b></div>
                           <div><span>Render time</span><b>{Number(activeRender.render_seconds || 0).toFixed(1)}s</b></div>
                         </div>
                         <div className="m9v-export-checks">
                           {Object.entries(activeRender.validation?.checks || {}).filter(([, v]) => v).length}/{Object.keys(activeRender.validation?.checks || {}).length} spec checks passed · faststart {activeRender.validation?.faststart?.ok ? 'OK' : 'FAIL'} · full decode {activeRender.validation?.decode?.ok ? 'OK' : 'FAIL'} · duration within 1 frame {activeRender.validation?.duration_within_one_frame ? 'OK' : 'FAIL'}
                         </div>
-                        <div className="m9v-export-checks m9a-export-result" data-testid="export-audio-result" data-audio-mode={activeRender.metadata?.audio_mode || 'silent'}>
-                          {activeRender.metadata?.audio_mode === 'audio' ? (
-                            <>Audio: AAC {activeRender.metadata?.audio_validation?.streams?.[0]?.sample_rate || 48000} Hz · {activeRender.metadata?.audio_validation?.streams?.[0]?.channels || 2} ch · {(activeRender.metadata?.audio_summary?.music || activeRender.metadata?.audio_summary?.narration || (activeRender.metadata?.audio_summary?.effects || []).length > 0) ? `${activeRender.metadata?.audio_tracks_count ?? 0} audible track(s)` : 'silent AAC track (no audible tracks)'} · peak {activeRender.metadata?.audio_validation?.pcm?.peak_dbfs ?? '—'} dBFS · clipped samples {activeRender.metadata?.audio_validation?.pcm?.clipped_samples ?? '—'} · mix {Number(activeRender.metadata?.audio_mix_seconds || 0).toFixed(2)}s {activeRender.metadata?.audio_validation?.ok ? '· audio validation OK' : '· audio validation FAILED'}</>
+                        <div className="m9v-export-checks m9a-export-result" data-testid="export-audio-result" data-audio-mode={activeRender.audio_mode || 'silent'}>
+                          {(activeRender.audio_mode || activeRender.metadata?.audio_mode) === 'audio' ? (
+                            <>Audio: AAC {activeRender.audio_validation?.streams?.[0]?.sample_rate || 48000} Hz · {activeRender.audio_validation?.streams?.[0]?.channels || 2} ch · {activeRender.audio_tracks_count || 0} audible track(s) · peak {activeRender.audio_validation?.pcm?.peak_dbfs ?? '—'} dBFS · clipped samples {activeRender.audio_validation?.pcm?.clipped_samples ?? '—'} · mix {Number(activeRender.metadata?.audio_mix_seconds || 0).toFixed(2)}s {activeRender.audio_validation?.ok ? '· audio validation OK' : '· audio validation FAILED'}</>
                           ) : <>Silent export: no audio stream (0 audio streams) · audio validation OK</>}
                         </div>
                         <div className="m9v-download-row">
                           <a className="button primary" href={activeRender.download_url} data-testid="download-render">Download MP4</a>
-                          <a className="button" href={activeRender.mp4_url} target="_blank" rel="noreferrer" data-testid="open-render-mp4">Open MP4 in new tab ↗</a>
-                          <a className="button" href={activeRender.mp4_url} download data-testid="direct-mp4-link">Direct file link</a>
+                          <a className="button" href={activeRender.zip_url} data-testid="download-render-zip">Download ZIP bundle</a>
+                          <a className="button" href={activeRender.mp4_url} target="_blank" rel="noreferrer" data-testid="open-render-mp4">Open MP4 in new tab</a>
+                          <a className="button" href="/exports" data-testid="export-open-center">Open Export Center</a>
                         </div>
                         <code className="m9v-path" data-testid="render-mp4-path">{activeRender.mp4_path}</code>
                       </div>
@@ -1991,11 +2066,12 @@ export function M9VideoEditorPage({ id }: { id: number }) {
                     </div>
                   </>
                 )}
-                {activeRender.status === 'rendering' && <div className="m9v-help">Bounded local render: one background render at a time. You can close this panel and keep editing; progress remains available from “Export MP4”. The preview and export share the same deterministic frame document and, when enabled, the same resolved audio plan (FFmpeg AAC stereo 48 kHz mix).</div>}
+                {modalActive && <div className="m9v-help">Local persistent queue: one worker (default concurrency 1) processes renders in priority/FIFO order. You can close this panel and keep editing; live status, ETA, preview, MP4/ZIP downloads, cancel and retry remain available in Export Center (/exports).</div>}
               </div>
             )}
             <div className="m9v-modal-actions">
-              {activeRender?.status !== 'rendering' && <button className="button" onClick={() => { setActiveRender(null); void startExport() }} disabled={saving || exportStarting} data-testid="export-render-again">{exportStarting ? 'Starting export...' : activeRender?.status === 'completed' ? 'Render new version' : 'Start export'}</button>}
+              {!modalActive && <button className="button" onClick={() => { setActiveRender(null); void startExport() }} disabled={saving || exportStarting} data-testid="export-render-again">{exportStarting ? 'Queueing export…' : activeRender?.status === 'completed' ? 'Render new version' : activeRender ? 'Start new export' : 'Start export'}</button>}
+              {activeRender && <a className="button" href="/exports" data-testid="export-open-center-bottom">Open Export Center</a>}
               <button className="button" onClick={() => setExportOpen(false)} data-testid="export-close-bottom">Close</button>
             </div>
           </div>

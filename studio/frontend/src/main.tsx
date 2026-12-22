@@ -4,6 +4,7 @@ import { M5DashboardPage, M5MatchupCenterPage, M5ProjectEditorPage } from './m5'
 import { M6CalendarPage, M6ExportHistoryPanel, M6ProjectsPage } from './m6'
 import { M7SundayPage, M7WednesdayPage } from './m7'
 import { M98PackagesPage } from './m9_8'
+import { M99ExportCenter } from './export_center'
 import { M9VideoDashboardPage, M9VideoEditorPage } from './video'
 import { M9VideoTemplatesPage } from './video_templates'
 import { M9AudioLibraryPage } from './audio_library'
@@ -433,7 +434,7 @@ const NAV = [
   ['/projects', 'My Projects'],
   ['/calendar', 'Content Calendar'],
   ['/asset-library', 'Asset Library'],
-  ['/exports', 'Export History'],
+  ['/exports', 'Export Center'],
   ['/data', 'Data Manager'],
   ['/settings', 'Settings'],
 ] as const
@@ -844,11 +845,12 @@ function ExportsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Export Center & History"
-        title="Every export is inspectable."
-        description="M6 packages validate responsive native, square and story renders, ordered slides, public captions/alt text/hashtags, source data, metadata and optional evidence CSV in unique ZIP versions. M3 and M2.2 history remains below."
+        eyebrow="M9.9 Render Queue - Export Center &amp; History"
+        title="Every export is inspectable and recoverable."
+        description="The persistent local render queue (one worker, default concurrency 1) shows live status, real progress/ETA, preview, cancel/retry, MP4 downloads and ZIP bundles for M9.4?M9.8 renders. M6 responsive image packages and M3/M2.2 history remain below."
         action={<Link href="/create" className="button primary">Create content</Link>}
       />
+      <M99ExportCenter />
       <M6ExportHistoryPanel />
       <div className="panel">
         <div className="panel-head"><h2>M3 project exports</h2><span>{m3Exports.length} files</span></div>

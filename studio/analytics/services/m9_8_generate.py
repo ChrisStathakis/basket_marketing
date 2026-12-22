@@ -419,18 +419,20 @@ def _render_reel_composition(job: GenerationJob, comp: VideoComposition, *, prog
     started = time.time()
     cancelled_by_job = False
     last_pct = -1
+    active_states = ("queued", "preparing", "rendering", "encoding", "validating")
+    terminal_states = ("completed", "failed", "cancelled")
     while True:
         row.refresh_from_db()
         job.refresh_from_db()
-        if job.cancel_requested and row.status == "rendering" and not cancelled_by_job:
+        if job.cancel_requested and row.status in active_states and not cancelled_by_job:
             cancelled_by_job = True
             try:
                 m9_studio.cancel_render(comp, row.id)
             except Exception:  # noqa: BLE001
                 pass
-        if row.status in ("completed", "failed"):
+        if row.status in terminal_states:
             break
-        if time.time() - started > 300.0:
+        if time.time() - started > 900.0:
             try:
                 m9_studio.cancel_render(comp, row.id)
             except Exception:  # noqa: BLE001
@@ -438,17 +440,18 @@ def _render_reel_composition(job: GenerationJob, comp: VideoComposition, *, prog
             deadline = time.time() + 25.0
             while time.time() < deadline:
                 row.refresh_from_db()
-                if row.status in ("completed", "failed"):
+                if row.status in terminal_states:
                     break
                 time.sleep(0.4)
-            raise M98Error("Reel MP4 export timed out after 300 seconds. The render was cancelled; completed outputs were not touched.", status=504, code="render_timeout")
+            raise M98Error("Reel MP4 export timed out after 900 seconds. The queued render was cancelled; completed outputs were not touched.", status=504, code="render_timeout")
         pct = progress_base + int((max(0, min(100, row.progress)) / 100.0) * max(1, 94 - progress_base))
         if pct != last_pct:
             last_pct = pct
-            GenerationJob.objects.filter(pk=job.id).update(progress=_pct(pct), stage=f"Rendering Reel MP4 {row.progress}% — {row.stage or 'working locally'}"[:160])
+            stage_txt = row.stage or ("Queued for local render" if row.status == "queued" else "working locally")
+            GenerationJob.objects.filter(pk=job.id).update(progress=_pct(pct), stage=f"Reel MP4 {row.progress}% ? {stage_txt}"[:160])
         time.sleep(0.45)
-    if cancelled_by_job or job.cancel_requested:
-        # The worker cleans cancelled outputs itself.
+    if row.status == "cancelled" or cancelled_by_job or job.cancel_requested:
+        # The queue worker cleans cancelled outputs itself.
         raise m7_generate.M7Cancelled("Generation cancelled by user.")
     if row.status != "completed":
         raise M98Error(f"Reel MP4 export failed: {row.error or 'unknown renderer error'}", status=500, code="render_failed", details={"render_id": row.id, "error": row.error})

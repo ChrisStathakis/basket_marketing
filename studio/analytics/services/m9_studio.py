@@ -24,6 +24,10 @@ APPROVED_GALLERY_URL = "/studio-exports/m9/prototypes/M9_2026-12-21_prototypes_v
 RENDER_LOCK = threading.Lock()
 RENDER_STALE_SECONDS = 15 * 60
 RENDER_CANCEL_EVENTS: dict[int, threading.Event] = {}
+STATUS_LABELS = {
+    "queued": "Queued", "preparing": "Preparing", "rendering": "Rendering", "encoding": "Encoding",
+    "validating": "Validating", "completed": "Completed", "failed": "Failed", "cancelled": "Cancelled",
+}
 
 
 class StudioError(RuntimeError):
@@ -166,13 +170,58 @@ def _revision_summary(rev: VideoCompositionRevision) -> dict:
     }
 
 
-def _render_summary(row: VideoRenderVersion) -> dict:
+def _render_summary(row: VideoRenderVersion, *, queue_positions_map: dict | None = None, light: bool = False) -> dict:
     meta = row.metadata or {}
+    status = row.status or "queued"
+    pm = meta.get("progress_metrics") or {}
+    profile_key = getattr(row, "profile", None) or meta.get("profile") or "vertical_1080x1920_30"
+    profile_spec = meta.get("profile_spec") or {}
+    profile_label = meta.get("profile_label") or profile_spec.get("label") or ""
+    if not profile_spec or not profile_label:
+        try:
+            from analytics.services import m9_queue as _q
+            profile_spec = profile_spec or _q.resolve_output_profile(profile_key, getattr(row, "crf", None))
+            profile_label = profile_label or profile_spec.get("label") or profile_key
+        except Exception:  # noqa: BLE001
+            profile_label = profile_label or profile_key
+    queued_pos = None
+    if status == "queued":
+        try:
+            if queue_positions_map is not None:
+                queued_pos = queue_positions_map.get(row.id)
+            else:
+                from analytics.services import m9_queue as _q
+                queued_pos = _q.queue_positions().get(row.id)
+        except Exception:  # noqa: BLE001
+            queued_pos = None
+    completed = status == "completed"
+    comp_name = meta.get("composition_name") or ""
+    comp_series = ""
+    try:
+        if row.composition_id and row.composition is not None:
+            comp_name = row.composition.name
+            comp_series = row.composition.series
+    except Exception:  # noqa: BLE001
+        pass
+    expected_frames = meta.get("expected_frames") or meta.get("frames")
+    frames_total = pm.get("frames_total") or expected_frames
+    frames_done = pm.get("frames_done")
+    if frames_done is None:
+        frames_done = meta.get("frames") if completed else 0
+    width = getattr(row, "width", None) or meta.get("width")
+    height = getattr(row, "height", None) or meta.get("height")
+    fps = getattr(row, "fps", None) or meta.get("fps")
+    crf = getattr(row, "crf", None) or meta.get("crf")
+    download_url = f"/studio-api/v1/m9/studio/compositions/{row.composition_id}/renders/{row.id}/download/" if completed else ""
+    zip_url = f"/studio-api/v1/m9/export-center/renders/{row.id}/zip/" if completed else ""
     return {
         "id": row.id,
         "composition_id": row.composition_id,
+        "composition_name": comp_name,
+        "series": comp_series,
         "sequence_id": row.sequence_id,
-        "status": row.status,
+        "status": status,
+        "status_label": STATUS_LABELS.get(status, status.title()),
         "progress": int(row.progress or 0),
         "stage": row.stage,
         "error": row.error,
@@ -180,24 +229,49 @@ def _render_summary(row: VideoRenderVersion) -> dict:
         "output_dir": row.output_dir,
         "mp4_path": row.mp4_path,
         "mp4_url": row.mp4_url,
-        "download_url": f"/studio-api/v1/m9/studio/compositions/{row.composition_id}/renders/{row.id}/download/" if row.status == "completed" else "",
+        "download_url": download_url,
+        "zip_url": zip_url,
+        "profile": profile_key,
+        "profile_label": profile_label,
+        "profile_spec": profile_spec,
+        "width": width,
+        "height": height,
+        "fps": fps,
+        "crf": crf,
+        "priority": getattr(row, "priority", 0),
+        "attempt": getattr(row, "attempt", 1),
+        "retry_of": getattr(row, "retry_of", None),
+        "cancel_requested": bool(getattr(row, "cancel_requested", False)),
+        "queue_position": queued_pos,
+        "worker_id": getattr(row, "worker_id", "") or "",
+        "frames_done": int(frames_done or 0),
+        "frames_total": int(frames_total) if frames_total is not None else None,
+        "render_fps": pm.get("render_fps") or meta.get("effective_render_fps"),
+        "eta_seconds": pm.get("eta_seconds"),
+        "eta_text": pm.get("eta_text") or ("0:00" if completed else ""),
+        "elapsed_seconds": pm.get("elapsed_seconds"),
         "created_at": row.created_at.isoformat() if row.created_at else None,
+        "started_at": row.started_at.isoformat() if getattr(row, "started_at", None) else None,
+        "heartbeat_at": row.heartbeat_at.isoformat() if getattr(row, "heartbeat_at", None) else None,
         "completed_at": row.completed_at.isoformat() if row.completed_at else None,
         "frames": meta.get("frames"),
         "duration": meta.get("duration"),
         "bytes": meta.get("bytes"),
         "render_seconds": meta.get("render_seconds"),
         "total_seconds": meta.get("total_seconds"),
-        "width": meta.get("width"),
-        "height": meta.get("height"),
-        "fps": meta.get("fps"),
-        "crf": meta.get("crf"),
+        "effective_render_fps": meta.get("effective_render_fps"),
+        "audio_mode": meta.get("audio_mode") or "silent",
+        "audio_summary": meta.get("audio_summary") or {},
+        "audio_tracks_count": int(meta.get("audio_tracks_count") or 0),
+        "audio_validation": meta.get("audio_validation"),
         "validation": meta.get("validation") or {},
         "frame_urls": meta.get("frame_urls") or {},
         "sample_times": meta.get("sample_times") or (meta.get("validation") or {}).get("sample_times") or {},
-        "metadata": meta,
+        "source_timeline": meta.get("source_timeline"),
+        "output_profile": meta.get("output_profile") or {},
+        "progress_metrics": pm,
+        **({} if light else {"metadata": meta}),
     }
-
 
 def _latest_render(comp: VideoComposition):
     return comp.renders.filter(status="completed").order_by("-created_at", "-id").first()
@@ -262,7 +336,15 @@ def serialize_composition(comp: VideoComposition, *, include_detail: bool = Fals
     }
     if include_detail:
         out["revisions"] = [_revision_summary(r) for r in comp.revisions.all()[:80]]
-        out["renders"] = [_render_summary(r) for r in comp.renders.all()[:30]]
+        render_rows = list(comp.renders.all()[:30])
+        qmap = None
+        if any(r.status == "queued" for r in render_rows):
+            try:
+                from analytics.services import m9_queue as _q
+                qmap = _q.queue_positions()
+            except Exception:  # noqa: BLE001
+                qmap = None
+        out["renders"] = [_render_summary(r, queue_positions_map=qmap) for r in render_rows]
     return out
 
 
@@ -733,19 +815,21 @@ def apply_refresh(comp: VideoComposition, expected_fingerprint: str | None = Non
 # ---------------------------------------------------------------------------
 
 def _recover_stale_renders() -> None:
-    cutoff = timezone.now() - timedelta(seconds=RENDER_STALE_SECONDS)
-    VideoRenderVersion.objects.filter(status="rendering", created_at__lt=cutoff).update(
-        status="failed", stage="Failed", error="Render interrupted before completion (stale after 15 minutes). No output was published; start a new export.",
-        completed_at=timezone.now(),
-    )
+    from analytics.services import m9_queue
+    m9_queue.recover_stale()
 
+def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: str, *, audio_mode: str = "silent", fps: int | None = None) -> dict:
+    """Verify MP4 video/audio spec, decode, exact frame count, duration within one frame and non-blank frames.
 
-def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: str, *, audio_mode: str = "silent") -> dict:
-    """Verify MP4 video/audio spec, decode, exact frame count, duration within one frame and non-blank frames."""
+    Supports any M9.9 output profile (dimensions/fps from ``meta``; ``fps`` override optional).
+    """
     errors: list[str] = []
-    fps = int(meta.get("fps", 30))
-    expected_frames = int(meta.get("total_frames") or 0)
+    fps = int(fps or meta.get("fps") or 30)
+    width = int(meta.get("width") or 1080)
+    height = int(meta.get("height") or 1920)
+    expected_frames = int(meta.get("total_frames") or meta.get("expected_frames") or 0)
     expected_duration = expected_frames / float(fps) if fps else 0.0
+    frame_tol = 1.0 / float(max(1, fps))
     try:
         probe = m9_validate.ffprobe_file(mp4_path)
     except Exception as exc:  # noqa: BLE001
@@ -761,19 +845,19 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
         "one_video_stream": len(vstreams) == 1,
         "codec_h264": vs.get("codec_name") == "h264",
         "profile_high": vs.get("profile") == "High",
-        "width_1080": int(vs.get("width") or 0) == 1080,
-        "height_1920": int(vs.get("height") or 0) == 1920,
+        "width_expected": int(vs.get("width") or 0) == width,
+        "height_expected": int(vs.get("height") or 0) == height,
         "pix_fmt_yuv420p": vs.get("pix_fmt") == "yuv420p",
-        "fps_30_cfr": vs.get("r_frame_rate") == "30/1" and vs.get("avg_frame_rate") == "30/1",
+        "fps_cfr": vs.get("r_frame_rate") == f"{fps}/1" and vs.get("avg_frame_rate") == f"{fps}/1",
         "format_mp4": "mp4" in str(fmt.get("format_name") or ""),
         "exact_frame_count": decoded_frames == expected_frames and int(vs.get("nb_frames") or 0) == expected_frames,
-        "duration_within_one_frame": abs(duration - expected_frames / float(fps)) <= (1.0 / fps) + 1e-6,
-        "duration_matches_composition": abs(duration - float(meta.get("duration") or 0)) <= (1.0 / fps) + 1e-6,
+        "duration_within_one_frame": abs(duration - expected_duration) <= frame_tol + 1e-6,
+        "duration_matches_composition": abs(duration - float(meta.get("duration") or expected_duration)) <= frame_tol + 1e-6,
         "size_nonzero": int(fmt.get("size") or 0) > 0,
     }
     if audio_mode == "audio":
         try:
-            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=True)
+            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=True, fps=fps)
             checks.update(audio_check.get("checks") or {})
             errors.extend(audio_check.get("errors") or [])
         except Exception as exc:  # noqa: BLE001
@@ -783,7 +867,7 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
     else:
         checks["no_audio_stream"] = len(astreams) == 0
         try:
-            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=False)
+            audio_check = m9_audio.validate_audio_output(mp4_path, expected_duration, expect_audio=False, fps=fps)
             checks.update(audio_check.get("checks") or {})
             errors.extend(audio_check.get("errors") or [])
         except Exception as exc:  # noqa: BLE001
@@ -800,9 +884,11 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
     decode = m9_validate.decode_file(mp4_path)
     if not decode.get("ok"):
         errors.append(f"full decode failed: {(decode.get('errors') or [])[:2]}")
-    # non-blank + readable sampled frames at start, middle, end (also review artifacts)
+    # non-blank + readable sampled frames at start, middle, end (proportional thumbnail dimensions)
     validation_dir = out_dir / "validation_frames"
     validation_dir.mkdir(parents=True, exist_ok=True)
+    thumb_w = min(540, width)
+    thumb_h = max(1, int(round(thumb_w * height / float(width))))
     sample_times = {
         "start": round(min(1.2, duration * 0.20), 3),
         "mid": round(duration * 0.50, 3),
@@ -813,7 +899,7 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
     for label, ts in sample_times.items():
         target = validation_dir / f"{label}.png"
         try:
-            info = m9_validate.extract_frame(mp4_path, ts, target, width=540, height=960)
+            info = m9_validate.extract_frame(mp4_path, ts, target, width=thumb_w, height=thumb_h)
             frames[label] = {"time": ts, "path": str(target), "width": info["width"], "height": info["height"], "mean_luma": info["mean_luma"], "std_luma": info["std_luma"], "nonblank": info["nonblank"]}
             frame_urls[label] = mp4_url.rsplit("/", 1)[0] + f"/validation_frames/{label}.png"
             if not info["nonblank"]:
@@ -838,238 +924,35 @@ def validate_rendered_video(mp4_path: Path, meta: dict, out_dir: Path, mp4_url: 
         "duration_within_one_frame": checks["duration_within_one_frame"],
         "expected_frames": expected_frames,
         "sample_times": sample_times,
+        "output": {"width": width, "height": height, "fps": fps, "expected_frames": expected_frames, "expected_duration": round(expected_duration, 6)},
     }
 
-
-def _render_worker(row_id: int, doc: str, meta: dict, mp4_path: Path, out_dir: Path, mp4_url: str,
-                   audio_spec: dict | None = None, cancel_event: threading.Event | None = None) -> None:
-    close_old_connections()
-    last_update = [0.0]
-    audio_spec = audio_spec if isinstance(audio_spec, dict) else {"mode": "silent", "resolved": m9_audio.resolve_audio_plan(m9_audio.default_audio_plan(), timeline_meta=meta), "summary": m9_audio.audio_summary_for_metadata(m9_audio.resolve_audio_plan(m9_audio.default_audio_plan(), timeline_meta=meta)), "track_meta": []}
-    audio_mode = str(audio_spec.get("mode") or "silent")
-    audio_summary = audio_spec.get("summary") or {}
-    audio_tracks_meta = audio_spec.get("track_meta") or []
-    temp_video = out_dir / "video_silent.mp4"
-    # Playwright's sync API runs an event loop in this thread; Django ORM calls
-    # must not happen inside that loop. Progress callbacks only update shared
-    # state and a plain reporter thread persists progress safely.
-    progress_state = {"stage": "Queued for bounded local render", "progress": 0}
-    stop_reporter = threading.Event()
-
-    def reporter():
-        close_old_connections()
-        last = None
-        while not stop_reporter.is_set():
-            snap = (progress_state["stage"], progress_state["progress"])
-            if snap != last:
-                try:
-                    VideoRenderVersion.objects.filter(pk=row_id).update(stage=snap[0][:180], progress=int(snap[1]))
-                    last = snap
-                except Exception:  # noqa: BLE001
-                    pass
-            stop_reporter.wait(0.35)
-        close_old_connections()
-
-    reporter_thread = threading.Thread(target=reporter, daemon=True, name=f"m9-progress-{row_id}")
-    reporter_thread.start()
-
-    def set_progress(stage: str, progress: int):
-        progress_state["stage"] = stage[:180]
-        progress_state["progress"] = max(0, min(99, int(progress)))
-
-    def _cancelled() -> bool:
-        return bool(cancel_event is not None and cancel_event.is_set())
-
-    def frame_progress(kind: str, done: int, total: int):
-        if _cancelled():
-            raise StudioError("Render cancelled by user. No output was published.", code="render_cancelled", status=409)
-        now = time.time()
-        if kind == "preflight":
-            set_progress("Preflight layout & safe-zone check", 1)
-        elif kind == "ready":
-            set_progress("Starting deterministic Chromium frame render", 3)
-        elif kind == "frame":
-            span = 80 if audio_mode == "audio" else 88
-            pct = 4 + int(span * (done / max(1, total)))
-            if now - last_update[0] >= 0.45 or done >= total:
-                last_update[0] = now
-                set_progress(f"Rendering frames {done}/{total} (1080x1920, 30 fps)", pct)
-        elif kind == "validating":
-            set_progress("Validating MP4 specs, decode, frame count and duration", 94)
-
-    try:
-        if audio_mode == "audio":
-            result_video = m9_engine.render_composition(doc, meta, temp_video, progress=frame_progress, frame_format="jpeg", jpeg_quality=96)
-            if _cancelled():
-                raise StudioError("Render cancelled by user. No output was published.", code="render_cancelled", status=409)
-            set_progress("Mixing timed audio track (FFmpeg AAC stereo 48 kHz)", 88)
-            mix = m9_audio.mix_audio_track(temp_video, mp4_path, audio_spec, cancel_event=cancel_event)
-            audio_mix_seconds = float(mix.get("audio_mix_seconds") or 0.0)
-            try:
-                temp_video.unlink()
-            except Exception:  # noqa: BLE001
-                pass
-            result = dict(result_video)
-            result["bytes"] = mp4_path.stat().st_size
-            result["audio_mix_seconds"] = round(audio_mix_seconds, 3)
-            result["total_seconds"] = round(float(result_video.get("total_seconds") or 0.0) + audio_mix_seconds, 3)
-            result["effective_render_fps"] = round(float(result_video.get("frames") or 0) / max(0.001, float(result_video.get("render_seconds") or 0.0) + audio_mix_seconds), 2)
-        else:
-            audio_mix_seconds = 0.0
-            result = m9_engine.render_composition(doc, meta, mp4_path, progress=frame_progress, frame_format="jpeg", jpeg_quality=96)
-        set_progress("Validating MP4/video and audio streams, decode, frames, duration and sampled frames", 94)
-        validation = validate_rendered_video(mp4_path, meta, out_dir, mp4_url, audio_mode=audio_mode)
-        if not validation.get("ok"):
-            raise m9_engine.M9RenderError("Export validation failed: " + "; ".join(validation.get("errors") or ["unknown validation error"]) + ". The MP4 was kept for diagnosis but is not offered as a completed export.")
-        preserved_meta = VideoRenderVersion.objects.filter(pk=row_id).values_list("metadata", flat=True).first() or {}
-        completed_meta = {
-            **(preserved_meta if isinstance(preserved_meta, dict) else {}),
-            "frames": result["frames"], "fps": result["fps"], "duration": result["duration"],
-            "width": result["width"], "height": result["height"], "crf": result["crf"],
-            "frame_format": result.get("frame_format"), "jpeg_quality": result.get("jpeg_quality"),
-            "bytes": result["bytes"], "render_seconds": result["render_seconds"],
-            "finalize_seconds": result["finalize_seconds"], "total_seconds": result["total_seconds"],
-            "effective_render_fps": result["effective_render_fps"], "preflight": result.get("preflight"),
-            "validation": validation, "frame_urls": validation.get("frame_urls") or {},
-            "sample_times": validation.get("sample_times") or {},
-            "audio_mode": audio_mode, "audio_enabled": audio_mode == "audio",
-            "audio_summary": audio_summary, "audio_tracks": audio_tracks_meta,
-            "audio_tracks_count": len(audio_tracks_meta), "audio_mix_seconds": round(audio_mix_seconds, 3),
-            "audio_peak_protection": (audio_spec.get("resolved") or {}).get("peak_protection"),
-            "audio_validation": validation.get("audio_validation"),
-            "cancelled": False,
-        }
-        stop_reporter.set()
-        reporter_thread.join(timeout=3)
-        VideoRenderVersion.objects.filter(pk=row_id).update(
-            status="completed", progress=100, stage="Completed", error="", mp4_path=str(mp4_path),
-            mp4_url=mp4_url, metadata=completed_meta, completed_at=timezone.now(),
-        )
-    except Exception as exc:  # noqa: BLE001
-        was_cancelled = (isinstance(exc, StudioError) and getattr(exc, "code", "") == "render_cancelled") or _cancelled()
-        if was_cancelled:
-            message = "Render cancelled by user. No output was published. Start a new export when ready."
-            for p in (mp4_path, temp_video):
-                try:
-                    if p.exists():
-                        p.unlink()
-                except Exception:  # noqa: BLE001
-                    pass
-        else:
-            message = str(exc) if isinstance(exc, (m9_engine.M9RenderError, StudioError, m9_audio.AudioError)) else f"Renderer failed: {type(exc).__name__}: {exc}"
-            if not isinstance(exc, (m9_engine.M9RenderError, m9_audio.AudioError)):
-                message += " Check the local FFmpeg/Chromium installation and disk space, then retry the export."
-        try:
-            (out_dir / "error.txt").write_text(message + "\n", encoding="utf-8")
-        except Exception:  # noqa: BLE001
-            pass
-        stop_reporter.set()
-        reporter_thread.join(timeout=3)
-        try:
-            existing_meta = VideoRenderVersion.objects.filter(pk=row_id).values_list("metadata", flat=True).first() or {}
-            fail_meta = {**(existing_meta if isinstance(existing_meta, dict) else {}), "cancelled": bool(was_cancelled), "audio_mode": audio_mode, "audio_summary": audio_summary}
-        except Exception:  # noqa: BLE001
-            fail_meta = {"cancelled": bool(was_cancelled), "audio_mode": audio_mode}
-        VideoRenderVersion.objects.filter(pk=row_id).update(status="failed", stage="Cancelled" if was_cancelled else "Failed", error=message[:4000], metadata=fail_meta, completed_at=timezone.now())
-    finally:
-        stop_reporter.set()
-        try:
-            if reporter_thread.is_alive():
-                reporter_thread.join(timeout=2)
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            if RENDER_LOCK.locked():
-                RENDER_LOCK.release()
-        except RuntimeError:
-            pass
-        RENDER_CANCEL_EVENTS.pop(row_id, None)
-        close_old_connections()
-
-
-def create_render(comp: VideoComposition) -> VideoRenderVersion:
-    key = comp.template_key
-    try:
-        doc, meta = saved_document(comp)
-        audio_spec = m9_audio.build_audio_render_spec(comp, meta)
-    except (StudioError, m9_audio.AudioError):
-        raise
-    _recover_stale_renders()
-    # Validate provider config before taking the lock so invalid data returns a clear 422.
-    controls = _controls_from(comp)
-    if not RENDER_LOCK.acquire(blocking=False):
-        raise RenderConflictError("A render is already running in this Studio process. Rendering is bounded to one video at a time; wait for it to finish, then export again.")
-    try:
-        active = VideoRenderVersion.objects.filter(status="rendering").order_by("-created_at").first()
-        if active:
-            raise RenderConflictError(
-                f"Another render is already running (composition #{active.composition_id}, {active.progress}%: {active.stage}). Rendering is bounded to one video at a time; wait for it to finish, then export again."
-            )
-        now = datetime.now(TZ)
-        short = uuid.uuid4().hex[:8]
-        seq = f"m9studio-{comp.id}-{now:%Y%m%d-%H%M%S}-{short}"
-        studio_root = Path(settings.DATA_ROOT) / "exports" / "m9" / "studio"
-        out_dir = studio_root / f"{comp.id}_{now:%Y%m%d_%H%M%S}_{short}"
-        while out_dir.exists():
-            short = uuid.uuid4().hex[:8]
-            out_dir = studio_root / f"{comp.id}_{now:%Y%m%d_%H%M%S}_{short}"
-        out_dir.mkdir(parents=True, exist_ok=False)
-        if m9_video_templates.is_template_key(key):
-            filename_base = f"CS_{key}"
-        elif key == m9_convert.CONVERT_TEMPLATE_KEY:
-            filename_base = "CS_ConvertedReel"
-        else:
-            filename_base = get_template(key)["filename_base"]
-        filename = f"{filename_base}_{now:%Y%m%d_%H%M%S}_{short}.mp4"
-        mp4_path = out_dir / filename
-        mp4_url = f"/studio-exports/m9/studio/{out_dir.name}/{filename}"
-        latest_rev = comp.revisions.first()
-        audio_mode = str(audio_spec.get("mode") or "silent")
-        row = VideoRenderVersion.objects.create(
-            composition=comp, sequence_id=seq, status="rendering", progress=0, stage="Queued for bounded local render",
-            revision_id=latest_rev.id if latest_rev else None, output_dir=str(out_dir.resolve()), mp4_path=str(mp4_path.resolve()),
-            mp4_url=mp4_url, metadata={"expected_frames": meta.get("total_frames"), "expected_duration": meta.get("duration"), "template": key, "composition_name": comp.name, "converted": key == m9_convert.CONVERT_TEMPLATE_KEY, "template_library": m9_video_templates.is_template_key(key), "template_id": key if m9_video_templates.is_template_key(key) else None, "idea_id": (comp.source_meta or {}).get("inspiration_idea_id"), "source_project_id": comp.source_project_id, "source_revision_id": comp.source_revision_id, "audio_mode": audio_mode, "audio_enabled": audio_mode == "audio", "audio_summary": audio_spec.get("summary") or {}, "audio_tracks": audio_spec.get("track_meta") or [], "audio_tracks_count": len(audio_spec.get("track_meta") or []), "audio_peak_protection": (audio_spec.get("resolved") or {}).get("peak_protection"), "cancelled": False},
-        )
-        cancel_event = threading.Event()
-        RENDER_CANCEL_EVENTS[row.id] = cancel_event
-    except Exception:
-        if RENDER_LOCK.locked():
-            try:
-                RENDER_LOCK.release()
-            except RuntimeError:
-                pass
-        raise
-    thread = threading.Thread(target=_render_worker, args=(row.id, doc, meta, mp4_path, out_dir, mp4_url, audio_spec, cancel_event), daemon=True, name=f"m9-render-{row.id}")
-    thread.start()
+def create_render(comp: VideoComposition, *, profile: str | None = None, crf=None, priority: int = 0, start_worker: bool = True) -> VideoRenderVersion:
+    """Enqueue a persistent local render (M9.9). Returns the queued VideoRenderVersion."""
+    from analytics.services import m9_queue
+    row = m9_queue.enqueue_render(comp, profile=profile, crf=crf, priority=priority, source="editor", data_root=Path(settings.DATA_ROOT), start_worker=start_worker)
     return row
+
+
+def retry_render(comp: VideoComposition, render_id: int, *, profile: str | None = None, crf=None, priority=None, start_worker: bool = True) -> VideoRenderVersion:
+    row = comp.renders.filter(pk=render_id).first()
+    if not row:
+        raise StudioError("Render version not found.", code="not_found", status=404)
+    from analytics.services import m9_queue
+    return m9_queue.retry_render_row(row, profile=profile, crf=crf, priority=priority, data_root=Path(settings.DATA_ROOT), start_worker=start_worker)
 
 
 def cancel_render(comp: VideoComposition, render_id: int) -> dict:
     row = comp.renders.filter(pk=render_id).first()
     if not row:
         raise StudioError("Render version not found.", code="not_found", status=404)
-    if row.status != "rendering":
-        raise StudioError(f"Render #{row.id} is already {row.status}; only a rendering export can be cancelled.", code="render_not_cancellable", status=409)
-    event = RENDER_CANCEL_EVENTS.get(row.id)
-    if event is None:
-        raise StudioError("This render is not attached to the active local worker (it may belong to another process or be stale). Wait for it to finish or for stale-render recovery, then try again.", code="render_not_cancellable", status=409)
-    event.set()
-    return {"ok": True, "cancel_requested": True, "render_id": row.id, "message": "Cancel requested. The bounded render will stop and no output will be published."}
+    from analytics.services import m9_queue
+    return m9_queue.cancel_render_row(row)
 
 
-def run_render_inline(comp: VideoComposition) -> VideoRenderVersion:
-    """Testing helper: acquire lock, create a row but execute the worker inline."""
-    doc, meta = saved_document(comp)
-    if not RENDER_LOCK.acquire(blocking=False):
-        raise RenderConflictError("A render is already running.")
-    # temporarily rely on create_render path? Simpler dedicated inline flow.
-    RENDER_LOCK.release()
-    row = create_render(comp)
-    # wait for daemon thread completion (bounded)
-    deadline = time.time() + 240
-    while time.time() < deadline:
-        row.refresh_from_db()
-        if row.status != "rendering":
-            break
-        time.sleep(0.25)
-    return row
+def run_render_inline(comp: VideoComposition, *, profile: str | None = None, crf=None, timeout: float = 300.0) -> VideoRenderVersion:
+    """Testing helper: enqueue and wait for the worker to reach a terminal state."""
+    from analytics.services import m9_queue
+    row = create_render(comp, profile=profile, crf=crf, start_worker=True)
+    waited = m9_queue.wait_for_render(row.id, timeout=timeout)
+    return waited or row

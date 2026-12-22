@@ -1323,9 +1323,10 @@ def window_rms_dbfs(pcm: bytes, start_seconds: float, end_seconds: float, *, sam
     return round(20 * math.log10(rms / 32768.0), 3) if rms > 0 else -999.0
 
 
-def validate_audio_output(mp4_path: Path, expected_duration: float, *, expect_audio: bool) -> dict:
+def validate_audio_output(mp4_path: Path, expected_duration: float, *, expect_audio: bool, fps: int = 30) -> dict:
     """Validate final container audio stream specs, duration, decode and peak/clipping."""
     errors: list[str] = []
+    frame_tol = 1.0 / max(1.0, float(fps or 30))
     try:
         probe = _ffprobe_json(mp4_path)
     except Exception as exc:  # noqa: BLE001
@@ -1349,6 +1350,7 @@ def validate_audio_output(mp4_path: Path, expected_duration: float, *, expect_au
         "expected_mode": "audio" if expect_audio else "silent",
         "audio_stream_count": len(astreams), "streams": [],
         "format_duration": round(fmt_dur, 4), "expected_duration": round(expected_duration, 4),
+        "fps": int(fps or 30),
     }
     for s in astreams:
         details["streams"].append({
@@ -1365,8 +1367,8 @@ def validate_audio_output(mp4_path: Path, expected_duration: float, *, expect_au
             "codec_aac": codec == "aac",
             "sample_rate_48000": sr == SAMPLE_RATE,
             "stereo_channels": ch == 2,
-            "audio_duration_within_one_video_frame": abs(audio_dur - expected_duration) <= (1.0 / 30.0) + 0.02,
-            "format_duration_within_one_video_frame": abs(fmt_dur - expected_duration) <= (1.0 / 30.0) + 1e-6,
+            "audio_duration_within_one_video_frame": abs(audio_dur - expected_duration) <= frame_tol + 0.02,
+            "format_duration_within_one_video_frame": abs(fmt_dur - expected_duration) <= frame_tol + 1e-6,
         })
         if not checks.get("format_duration_within_one_video_frame") and fmt_dur and expected_duration:
             # container duration is reset below via explicit checks in m9_studio; record error here only for audio-specific mismatch > tolerance
@@ -1385,7 +1387,7 @@ def validate_audio_output(mp4_path: Path, expected_duration: float, *, expect_au
             stats = pcm_stats(pcm)
             details["pcm"] = stats
             details["audio_duration_from_pcm"] = stats["duration_seconds"]
-            checks["audio_duration_from_pcm_within_one_frame"] = abs(stats["duration_seconds"] - expected_duration) <= (1.0 / 30.0) + 0.02
+            checks["audio_duration_from_pcm_within_one_frame"] = abs(stats["duration_seconds"] - expected_duration) <= frame_tol + 0.02
             checks["no_clipping"] = stats["clipped_samples"] == 0 and stats["near_clip_samples"] == 0 and stats["peak_dbfs"] <= -0.1
             checks["peak_protection_applied"] = stats["peak_dbfs"] <= -0.5
             details["silent_content"] = bool(stats["rms_dbfs"] <= -80.0)

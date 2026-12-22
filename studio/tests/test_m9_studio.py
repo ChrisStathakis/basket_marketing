@@ -456,7 +456,10 @@ def test_refresh_blocks_when_current_selection_disappears_from_new_data(studio, 
 # ---------------------------------------------------------------------------
 
 @pytest.mark.django_db
-def test_api_lifecycle_csrf_preview_errors_and_download_guards(studio, bundle, snapshot):
+def test_api_lifecycle_csrf_preview_errors_and_download_guards(studio, bundle, snapshot, settings, tmp_path):
+    from analytics.services import m9_queue
+    settings.DATA_ROOT = tmp_path / "data"
+    m9_queue.reset_worker_state_for_tests()
     c = Client()
     r = c.get("/studio-api/v1/m9/studio/templates/")
     assert r.status_code == 200 and len(r.json()["templates"]) == 6
@@ -508,49 +511,34 @@ def test_api_lifecycle_csrf_preview_errors_and_download_guards(studio, bundle, s
     token = csrf_client.cookies.get("csrftoken").value
     r = csrf_client.post("/studio-api/v1/m9/studio/compositions/", data=json.dumps({"template_key": "V01", "name": "CSRF ok"}), content_type="application/json", HTTP_X_CSRFTOKEN=token)
     assert r.status_code == 201
+    m9_queue.reset_worker_state_for_tests()
 
 
 @pytest.mark.django_db(transaction=True)
 def test_render_worker_failure_is_actionable_bounded_and_releases_lock(studio, bundle, snapshot, monkeypatch, tmp_path):
+    from analytics.services import m9_queue
     comp = m9_studio.create_composition("V01", "Renderer failure test")
+    m9_queue.reset_worker_state_for_tests()
     monkeypatch.setattr(m9_studio, "settings", SimpleNamespace(DATA_ROOT=tmp_path))
     def boom(*args, **kwargs):
         raise m9_engine.M9RenderError("FFmpeg failed for test.mp4 (exit 1): simulated encoder failure. Check that FFmpeg supports libx264 and retry.")
     monkeypatch.setattr(m9_engine, "render_composition", boom)
-    # concurrent render is rejected while lock is held
-    assert m9_studio.RENDER_LOCK.acquire(blocking=False)
-    try:
-        with pytest.raises(m9_studio.RenderConflictError) as exc:
-            m9_studio.create_render(comp)
-        assert "one video at a time" in str(exc.value)
-    finally:
-        m9_studio.RENDER_LOCK.release()
     row = m9_studio.create_render(comp)
-    assert row.status == "rendering" and row.mp4_path
-    deadline = time.time() + 15
-    while time.time() < deadline:
-        row.refresh_from_db()
-        if row.status != "rendering":
-            break
-        time.sleep(0.15)
+    assert row.status == "queued" and row.mp4_path
+    row = m9_queue.wait_for_render(row.id, timeout=15.0)
     assert row.status == "failed", row.status
     assert "simulated encoder failure" in row.error and "libx264" in row.error
-    assert row.stage == "Failed" and row.progress == 0
-    assert not m9_studio.RENDER_LOCK.locked()
+    assert row.stage == "Failed" and row.progress < 100
     out_dir = Path(row.output_dir)
     assert out_dir.exists() and str(out_dir).startswith(str(tmp_path))
     assert (out_dir / "error.txt").exists() and "simulated encoder failure" in (out_dir / "error.txt").read_text(encoding="utf-8")
-    # a second failure can start after the first releases the bounded lock
+    # The single local worker remains healthy and a second export uses a fresh output folder.
+    assert m9_queue.worker_status()["thread_alive"] is True
     row2 = m9_studio.create_render(comp)
     assert row2.id != row.id and row2.output_dir != row.output_dir
-    deadline = time.time() + 15
-    while time.time() < deadline:
-        row2.refresh_from_db()
-        if row2.status != "rendering":
-            break
-        time.sleep(0.15)
-    assert row2.status == "failed" and not m9_studio.RENDER_LOCK.locked()
-
+    row2 = m9_queue.wait_for_render(row2.id, timeout=15.0)
+    assert row2.status == "failed" and row2.output_dir != row.output_dir
+    m9_queue.reset_worker_state_for_tests()
 
 def test_tiny_composition_document_render_and_validation(tmp_path):
     """Shared composition renderer produces valid 1080x1920 30fps H.264/yuv420p/faststart MP4."""

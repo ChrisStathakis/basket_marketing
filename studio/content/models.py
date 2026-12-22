@@ -266,13 +266,19 @@ class VideoCompositionRevision(models.Model):
 
 class VideoRenderVersion(models.Model):
     STATUSES = [
+        ("queued", "Queued"),
+        ("preparing", "Preparing"),
         ("rendering", "Rendering"),
+        ("encoding", "Encoding"),
+        ("validating", "Validating"),
         ("completed", "Completed"),
         ("failed", "Failed"),
+        ("cancelled", "Cancelled"),
     ]
+    ACTIVE_STATUSES = ("preparing", "rendering", "encoding", "validating")
     composition = models.ForeignKey(VideoComposition, on_delete=models.CASCADE, related_name="renders")
     sequence_id = models.CharField(max_length=80, unique=True)
-    status = models.CharField(max_length=20, choices=STATUSES, default="rendering", db_index=True)
+    status = models.CharField(max_length=20, choices=STATUSES, default="queued", db_index=True)
     progress = models.IntegerField(default=0)
     stage = models.CharField(max_length=180, blank=True)
     error = models.TextField(blank=True)
@@ -280,13 +286,28 @@ class VideoRenderVersion(models.Model):
     output_dir = models.CharField(max_length=500, blank=True)
     mp4_path = models.CharField(max_length=500, blank=True)
     mp4_url = models.CharField(max_length=500, blank=True)
+    profile = models.CharField(max_length=40, default="vertical_1080x1920_30")
+    width = models.IntegerField(default=1080)
+    height = models.IntegerField(default=1920)
+    fps = models.IntegerField(default=30)
+    crf = models.IntegerField(default=19)
+    priority = models.IntegerField(default=0)
+    attempt = models.IntegerField(default=1)
+    retry_of = models.IntegerField(null=True, blank=True)
+    cancel_requested = models.BooleanField(default=False)
+    worker_id = models.CharField(max_length=80, blank=True, default="")
+    started_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
-        indexes = [models.Index(fields=["composition", "status", "created_at"])]
+        indexes = [
+            models.Index(fields=["composition", "status", "created_at"]),
+            models.Index(fields=["status", "priority", "created_at"]),
+        ]
 
     def __str__(self):
         return f"{self.sequence_id} {self.status}"

@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
 
-from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_8_api, m9_audio_api, m9_convert_api, m9_studio_api, m9_template_api
+from analytics import api, m3_api, m4_api, m5_api, m6_api, m7_api, m9_8_api, m9_9_api, m9_audio_api, m9_convert_api, m9_studio_api, m9_template_api
 from studio import views
 
 urlpatterns = [
@@ -90,6 +90,14 @@ urlpatterns = [
     path("studio-api/v1/m7/jobs/<int:job_id>/run/", m7_api.job_run),
     path("studio-api/v1/m7/jobs/<int:job_id>/cancel/", m7_api.job_cancel),
     path("studio-api/v1/m7/jobs/<int:job_id>/retry/", m7_api.job_retry),
+    # M9.9 persistent render queue and Export Center (local only)
+    path("studio-api/v1/m9/export-center/", m9_9_api.export_center_view),
+    path("studio-api/v1/m9/export-center/worker/start/", m9_9_api.worker_start_view),
+    path("studio-api/v1/m9/export-center/renders/<int:render_id>/", m9_9_api.render_detail_view),
+    path("studio-api/v1/m9/export-center/renders/<int:render_id>/cancel/", m9_9_api.render_cancel_view),
+    path("studio-api/v1/m9/export-center/renders/<int:render_id>/retry/", m9_9_api.render_retry_view),
+    path("studio-api/v1/m9/export-center/renders/<int:render_id>/download/", m9_9_api.render_download_view),
+    path("studio-api/v1/m9/export-center/renders/<int:render_id>/zip/", m9_9_api.render_zip_view),
     # M9.8 automatic Reels generation (connected packages; local only)
     path("studio-api/v1/m9/generate/formats/", m9_8_api.formats_view),
     path("studio-api/v1/m9/generate/reel-preview/", m9_8_api.reel_preview_view),
@@ -130,6 +138,7 @@ urlpatterns = [
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/export/", m9_studio_api.composition_export_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/", m9_studio_api.composition_renders_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/cancel/", m9_studio_api.composition_render_cancel_view),
+    path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/retry/", m9_studio_api.composition_render_retry_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/", m9_studio_api.composition_render_detail_view),
     path("studio-api/v1/m9/studio/compositions/<int:composition_id>/renders/<int:render_id>/download/", m9_studio_api.composition_render_download_view),
     path("studio-api/", include("rest_framework.urls")),

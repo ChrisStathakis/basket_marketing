@@ -564,7 +564,7 @@ def _composition_preflight(page, meta: dict, layout_js: str) -> dict:
 
 def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | None = None, progress=None,
                        crf: int = FFMPEG_CRF, frame_format: str = "jpeg", jpeg_quality: int = 96,
-                       layout_js: str | None = None) -> dict:
+                       layout_js: str | None = None, output_profile: dict | None = None) -> dict:
     """Render a full M9.4 composition document with the shared frame clock.
 
     The exact same HTML document (``doc``) is used by the preview iframe. A
@@ -586,19 +586,52 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
     if total_frames <= 0:
         raise M9RenderError("Composition has no frames to render.")
     duration = total_frames / float(fps)
+    # M9.9 output profile: deterministic frame sampling at the requested fps and
+    # a target-canvas transform (scale/contain) around the 1080x1920 layout.
+    prof = output_profile if isinstance(output_profile, dict) else {}
+    out_width = int(prof.get("width") or width)
+    out_height = int(prof.get("height") or height)
+    out_fps = int(prof.get("fps") or fps)
+    if out_width <= 0 or out_height <= 0 or out_fps <= 0:
+        raise M9RenderError("Output profile dimensions and fps must be positive.")
+    default_scale = min(out_width / float(width), out_height / float(height))
+    scale = float(prof.get("scale") if prof.get("scale") is not None else default_scale)
+    offset_x = float(prof.get("x") if prof.get("x") is not None else (out_width - width * scale) / 2.0)
+    offset_y = float(prof.get("y") if prof.get("y") is not None else (out_height - height * scale) / 2.0)
+    total_out_frames = int(round(total_frames * out_fps / float(fps)))
+    if total_out_frames <= 0:
+        raise M9RenderError("Output profile produced zero frames.")
+    out_duration = total_out_frames / float(out_fps)
+    profile_mode = (out_width != width or out_height != height or out_fps != fps or abs(scale - 1.0) > 1e-9 or abs(offset_x) > 1e-9 or abs(offset_y) > 1e-9)
+    fit = "native" if (out_width == width and out_height == height and out_fps == fps) else ("scaled" if abs(scale * width - out_width) < 0.5 and abs(scale * height - out_height) < 0.5 else "contain")
+    layout_meta = {"width": out_width, "height": out_height, "scale": scale, "x": offset_x, "y": offset_y}
+    layout_script = "<script>window.M9_LAYOUT = " + json.dumps(layout_meta, ensure_ascii=False) + ";</script>"
+    if profile_mode:
+        bg = str(prof.get("background") or "#0B1120")
+        profile_style = (
+            "<style id='m9-output-profile'>html,body{margin:0 !important;width:%dpx !important;height:%dpx !important;overflow:hidden !important;background:%s !important;}"
+            " .m9c-root{position:absolute !important;left:0 !important;top:0 !important;transform:translate(%.4fpx,%.4fpx) scale(%.8f) !important;transform-origin:top left !important;}</style>"
+        ) % (out_width, out_height, bg, offset_x, offset_y, scale)
+        inject = profile_style + layout_script
+    else:
+        inject = layout_script
+    if "</head>" in doc:
+        doc = doc.replace("</head>", inject + "</head>", 1)
+    else:
+        doc = inject + doc
     ffmpeg = ffmpeg or ffmpeg_binary()
     frame_format = "jpeg" if frame_format == "jpeg" else "png"
     input_codec = "mjpeg" if frame_format == "jpeg" else "png"
     cmd = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-        "-f", "image2pipe", "-vcodec", input_codec, "-framerate", str(fps), "-i", "-",
-        "-vf", f"scale={width}:{height}:flags=lanczos:in_range=full:out_range=tv,format=yuv420p",
+        "-f", "image2pipe", "-vcodec", input_codec, "-framerate", str(out_fps), "-i", "-",
+        "-vf", f"scale={out_width}:{out_height}:flags=lanczos:in_range=full:out_range=tv,format=yuv420p",
         "-c:v", "libx264", "-preset", "medium", "-crf", str(int(crf)),
         "-profile:v", "high", "-level", "4.2",
-        "-r", str(fps), "-fps_mode", "cfr",
-        "-g", str(fps * 2), "-keyint_min", str(fps),
+        "-r", str(out_fps), "-fps_mode", "cfr",
+        "-g", str(out_fps * 2), "-keyint_min", str(out_fps),
         "-an", "-pix_fmt", "yuv420p", "-color_range", "tv",
-        "-movflags", "+faststart", "-frames:v", str(total_frames),
+        "-movflags", "+faststart", "-frames:v", str(total_out_frames),
         str(out_path),
     ]
     t_start = time.time()
@@ -609,7 +642,7 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
     proc = None
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, args=["--font-render-hinting=none"])
-        context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, color_scheme="dark")
+        context = browser.new_context(viewport={"width": out_width, "height": out_height}, device_scale_factor=1, color_scheme="dark")
         page = context.new_page()
         page.set_default_timeout(60000)
         requests: list[str] = []
@@ -617,7 +650,7 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
         page.set_content(doc, wait_until="load")
         _wait_ready(page)
         if progress:
-            progress("preflight", 0, total_frames)
+            progress("preflight", 0, total_out_frames)
         preflight = _composition_preflight(page, meta, layout_js)
         if requests:
             preflight["issues"].append({"kind": "network-request", "urls": requests[:3]})
@@ -635,7 +668,7 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
                 "The video was not rendered. Shorten the copy, lower font sizes or raise the scene duration, then export again."
             )
         if progress:
-            progress("ready", 0, total_frames)
+            progress("ready", 0, total_out_frames)
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         except OSError as exc:
@@ -645,8 +678,10 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
                 f"Could not start FFmpeg ({ffmpeg}): {exc}. Verify FFmpeg is installed with libx264 support or set M9_FFMPEG, then retry the export."
             ) from exc
         try:
-            for frame in range(total_frames):
-                page.evaluate("(f) => window.M9.renderFrame(f)", frame)
+            last_progress_at = time.time()
+            for frame in range(total_out_frames):
+                src_frame = frame * fps / float(out_fps)
+                page.evaluate("(f) => (window.M9 && window.M9.renderFrameAt ? window.M9.renderFrameAt(f) : window.M9.renderFrame(f))", src_frame)
                 if frame_format == "jpeg":
                     frame_bytes = page.screenshot(type="jpeg", quality=int(jpeg_quality), full_page=False)
                 else:
@@ -663,8 +698,9 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
                     raise M9RenderError(
                         f"FFmpeg stopped while encoding {out_path.name}: {stderr_pipe or exc}. Check that FFmpeg supports libx264 and that the output disk is writable, then retry the export."
                     ) from exc
-                if progress and (frame % max(1, fps // 2) == 0 or frame == total_frames - 1):
-                    progress("frame", frame + 1, total_frames)
+                if progress and (frame == total_out_frames - 1 or (time.time() - last_progress_at) >= 0.35):
+                    last_progress_at = time.time()
+                    progress("frame", frame + 1, total_out_frames)
             proc.stdin.close()
             stderr = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
             rc = proc.wait()
@@ -685,13 +721,15 @@ def render_composition(doc: str, meta: dict, out_path: Path, *, ffmpeg: str | No
     if not out_path.exists() or out_path.stat().st_size == 0:
         raise M9RenderError(f"FFmpeg produced no output for {out_path}. Check the encoder log and retry.")
     return {
-        "path": str(out_path), "frames": total_frames, "fps": fps, "duration": round(duration, 6),
-        "width": width, "height": height, "crf": int(crf), "frame_format": frame_format,
+        "path": str(out_path), "frames": total_out_frames, "fps": out_fps, "duration": round(out_duration, 6),
+        "width": out_width, "height": out_height, "crf": int(crf), "frame_format": frame_format,
         "jpeg_quality": int(jpeg_quality) if frame_format == "jpeg" else None,
         "bytes": out_path.stat().st_size, "render_seconds": round(render_seconds, 3),
         "finalize_seconds": round(encode_seconds, 3), "total_seconds": round(time.time() - t_start, 3),
-        "effective_render_fps": round(total_frames / render_seconds, 2) if render_seconds else None,
+        "effective_render_fps": round(total_out_frames / render_seconds, 2) if render_seconds else None,
         "preflight": {"checked_frames": preflight["checked_frames"], "issue_count": 0},
+        "source_timeline": {"width": width, "height": height, "fps": fps, "total_frames": total_frames, "duration": round(duration, 6)},
+        "output_profile": {"width": out_width, "height": out_height, "fps": out_fps, "scale": round(scale, 6), "x": round(offset_x, 4), "y": round(offset_y, 4), "fit": fit, "crf": int(crf), "preset": "medium"},
     }
 
 
